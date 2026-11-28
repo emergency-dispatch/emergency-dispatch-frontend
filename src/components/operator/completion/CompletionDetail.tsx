@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, History, Loader2, Map as MapIcon, MapPin, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, Clock3, History, Loader2, Map as MapIcon, MapPin, RefreshCw } from 'lucide-react';
 import { SeverityBadge } from '../incidents/SeverityBadge';
 import { IncidentAuditTimeline } from '../incidents/IncidentAuditTimeline';
 import { TeamCompletionCard } from './TeamCompletionCard';
 import { EvidenceLightbox } from './EvidenceLightbox';
 import { completionMilestones, progressOf, type CompletionGroup } from './completionGroups';
+import { assignmentPlateLabel } from '../../../types/dispatch';
 import { INCIDENT_CATEGORY_META } from '../../../data/incidentMock';
 import { formatDateTime, formatWaitDuration } from '../../../utils/incidentFormat';
 import type { DispatchAssignmentResponseDto } from '../../../types/dispatch';
@@ -32,6 +33,16 @@ interface CompletionDetailProps {
 }
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
+
+const firstDispatch = (g: CompletionGroup) =>
+  Math.min(...g.assignments.map((a) => (a.dispatchedAt ? new Date(a.dispatchedAt).getTime() : Infinity)));
+
+/** Tab mặc định: tổ vừa ký gần nhất (groups đã xếp tổ đã nộp theo giờ ký mới nhất), chưa ai ký thì tổ đầu. */
+const defaultGroup = (groups: CompletionGroup[]) => groups.find((g) => g.state === 'submitted') ?? groups[0] ?? null;
+
+/** Tổ chờ → đã ký thì `key` đổi (team:… → report:…) → tìm lại theo tổ để không mất tab đang mở. */
+const findGroup = (groups: CompletionGroup[], key: string, teamId: string | null) =>
+  groups.find((g) => g.key === key) ?? (teamId ? groups.find((g) => g.teamId === teamId) : undefined) ?? null;
 
 export const CompletionDetail: React.FC<CompletionDetailProps> = ({
   incident,
@@ -60,7 +71,48 @@ export const CompletionDetail: React.FC<CompletionDetailProps> = ({
   const milestones = useMemo(() => completionMilestones(assignments), [assignments]);
   const progress = progressOf(groups);
 
-  // Tổ chuyển sang "Đã nghiệm thu" trong lúc đang xem (realtime) → làm nổi thẻ đó vài giây.
+  // Tab tổ đang mở (≥ 2 tổ). Giữ theo sự cố; chọn một lần lúc mở sự cố, sau đó không tự đổi khi tổ khác ký.
+  const [selected, setSelected] = useState<{ incidentId: string; key: string; teamId: string | null } | null>(null);
+  // Tổ vừa ký trong lúc đang xem tab khác → chấm "mới" trên tab, mất khi mở tab đó.
+  const [unseen, setUnseen] = useState<Set<string>>(new Set());
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const tabGroups = useMemo(
+    // Thứ tự tab cố định theo lúc giao xe → tab không nhảy chỗ khi một tổ chuyển từ "chờ" sang "đã ký".
+    () => [...groups].sort((a, b) => firstDispatch(a) - firstDispatch(b) || a.key.localeCompare(b.key)),
+    [groups]
+  );
+  const ownSelection = selected?.incidentId === incident.id ? selected : null;
+  const activeGroup =
+    (ownSelection && findGroup(groups, ownSelection.key, ownSelection.teamId)) ?? defaultGroup(groups);
+
+  // Chốt tab mặc định lần đầu có dữ liệu của sự cố này (để tổ ký sau không kéo màn sang tab khác).
+  useEffect(() => {
+    if (loading || ownSelection) return;
+    const g = defaultGroup(groups);
+    if (g) setSelected({ incidentId: incident.id, key: g.key, teamId: g.teamId });
+  }, [loading, ownSelection, groups, incident.id]);
+
+  const selectGroup = (g: CompletionGroup) => {
+    setSelected({ incidentId: incident.id, key: g.key, teamId: g.teamId });
+    setUnseen((prev) => {
+      if (!prev.has(g.key)) return prev;
+      const next = new Set(prev);
+      next.delete(g.key);
+      return next;
+    });
+  };
+
+  const onTabKeyDown = (e: React.KeyboardEvent, index: number) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const nextIndex = (index + step + tabGroups.length) % tabGroups.length;
+    selectGroup(tabGroups[nextIndex]);
+    tabRefs.current[nextIndex]?.focus();
+  };
+
+  // Tổ chuyển sang "Đã nghiệm thu" trong lúc đang xem (realtime) → làm nổi thẻ / tab đó vài giây.
   const [justSigned, setJustSigned] = useState<Set<string>>(new Set());
   const seenRef = useRef<{ incidentId: string; keys: Set<string> } | null>(null);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -70,15 +122,39 @@ export const CompletionDetail: React.FC<CompletionDetailProps> = ({
     const submitted = new Set(groups.filter((g) => g.state === 'submitted').map((g) => g.key));
     const seen = seenRef.current;
     seenRef.current = { incidentId: incident.id, keys: submitted };
-    if (!seen || seen.incidentId !== incident.id) return;
+    if (!seen || seen.incidentId !== incident.id) {
+      setUnseen(new Set());
+      return;
+    }
     const fresh = [...submitted].filter((k) => !seen.keys.has(k));
     if (fresh.length === 0) return;
     setJustSigned((prev) => new Set([...prev, ...fresh]));
+    // Tab đang mở thì người dùng đã thấy; các tab khác mới cần chấm "mới".
+    const freshHidden = fresh.filter((k) => {
+      const g = groups.find((x) => x.key === k);
+      return !(selected?.incidentId === incident.id && (selected.key === k || (!!g?.teamId && g.teamId === selected.teamId)));
+    });
+    if (freshHidden.length > 0) setUnseen((prev) => new Set([...prev, ...freshHidden]));
     // Không hủy hẹn giờ khi `groups` đổi tiếp (cập nhật realtime khác) — chỉ hủy lúc rời màn.
     timersRef.current.push(
       setTimeout(() => setJustSigned((prev) => new Set([...prev].filter((k) => !fresh.includes(k)))), JUST_SIGNED_MS)
     );
+    // `selected` chỉ đọc để biết tab đang mở, đổi tab không phải là "có tổ vừa ký".
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groups, incident.id, loading]);
+
+  // Số liệu cộng dồn của các tổ đã nộp (một tổ nhiều xe chỉ có một báo cáo).
+  const totals = useMemo(
+    () =>
+      groups.reduce(
+        (acc, g) => ({
+          victims: acc.victims + (g.report?.victimsAssistedCount ?? 0),
+          photos: acc.photos + (g.report?.evidenceMediaUrls.length ?? 0),
+        }),
+        { victims: 0, photos: 0 }
+      ),
+    [groups]
+  );
   useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
 
   const steps = [
@@ -189,7 +265,7 @@ export const CompletionDetail: React.FC<CompletionDetailProps> = ({
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-4xl mx-auto px-5 sm:px-6 py-5 space-y-4">
+        <div className="max-w-5xl mx-auto px-5 sm:px-6 py-5 space-y-4">
           {error && (
             <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -216,37 +292,91 @@ export const CompletionDetail: React.FC<CompletionDetailProps> = ({
             </p>
           ) : (
             <>
-              {/* Tiến độ: mỗi đoạn là một tổ */}
-              <section className="rounded-xl border border-slate-200 bg-white px-4 py-3 space-y-2">
-                <div className="flex items-center justify-between gap-3 text-xs">
-                  <span className="font-mono-data uppercase tracking-wider text-slate-500 font-bold text-[10px]">
-                    {t('incidents.completion.detail.progressTitle')}
-                  </span>
-                  <span className={`font-semibold ${progress.done === progress.total ? 'text-emerald-700' : 'text-slate-700'}`}>
-                    {progress.done === progress.total
-                      ? t('incidents.completion.detail.allDone')
-                      : t('incidents.completion.detail.progressValue', { ...progress })}
-                  </span>
-                </div>
-                <div className="flex gap-1" role="img" aria-label={t('incidents.completion.progress', { ...progress })}>
-                  {groups.map((g) => (
+              {/* ≥ 2 tổ (Cấp 3 tới 5 tổ): dòng tổng + mỗi tổ một tab — tab vừa là tiến độ, xem từng tổ không phải cuộn. */}
+              {tabGroups.length > 1 && (
+                <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pt-3 pb-2 text-xs">
                     <span
-                      key={g.key}
-                      className={`h-1.5 flex-1 rounded-full ${g.state === 'submitted' ? 'bg-emerald-500' : 'bg-amber-300'}`}
-                    />
-                  ))}
-                </div>
-              </section>
+                      className={`font-semibold ${progress.done === progress.total ? 'text-emerald-700' : 'text-slate-800'}`}
+                    >
+                      {progress.done === progress.total
+                        ? t('incidents.completion.detail.allDone')
+                        : t('incidents.completion.detail.progressDone', { ...progress })}
+                    </span>
+                    {progress.done > 0 && (
+                      <span className="text-slate-500">
+                        {t('incidents.completion.detail.totals', { victims: totals.victims, photos: totals.photos })}
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    role="tablist"
+                    aria-label={t('incidents.completion.detail.teamsLabel')}
+                    className="flex overflow-x-auto border-t border-slate-100 px-2"
+                  >
+                    {tabGroups.map((g, i) => {
+                      const active = g.key === activeGroup?.key;
+                      const submitted = g.state === 'submitted';
+                      const label = g.teamName ?? g.assignments.map((a) => assignmentPlateLabel(a)).join(', ');
+                      return (
+                        <button
+                          key={g.key}
+                          ref={(el) => {
+                            tabRefs.current[i] = el;
+                          }}
+                          type="button"
+                          role="tab"
+                          id={`completion-tab-${g.key}`}
+                          aria-selected={active}
+                          aria-controls="completion-team-panel"
+                          tabIndex={active ? 0 : -1}
+                          title={`${label} · ${t(
+                            submitted ? 'incidents.completion.team.submittedBadge' : 'incidents.completion.team.pendingBadge'
+                          )}`}
+                          onClick={() => selectGroup(g)}
+                          onKeyDown={(e) => onTabKeyDown(e, i)}
+                          className={`relative -mb-px inline-flex items-center gap-1.5 shrink-0 max-w-[12rem] px-3 py-2.5 border-b-2 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 ${
+                            active
+                              ? 'border-slate-900 text-slate-900'
+                              : 'border-transparent text-slate-500 hover:text-slate-800'
+                          } ${justSigned.has(g.key) && !active ? 'bg-emerald-50 motion-safe:animate-pulse' : ''}`}
+                        >
+                          {submitted ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                          ) : (
+                            <Clock3 className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                          )}
+                          <span className="truncate">{label}</span>
+                          {unseen.has(g.key) && (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
+                              aria-label={t('incidents.completion.detail.newReport')}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
 
-              {groups.map((g) => (
-                <TeamCompletionCard
-                  key={g.key}
-                  group={g}
-                  now={now}
-                  justSigned={justSigned.has(g.key)}
-                  onOpenMedia={(urls, index, caption, variant = 'photo') => setLightbox({ urls, index, caption, variant })}
-                />
-              ))}
+              {activeGroup && (
+                <div
+                  id="completion-team-panel"
+                  role={tabGroups.length > 1 ? 'tabpanel' : undefined}
+                  aria-labelledby={tabGroups.length > 1 ? `completion-tab-${activeGroup.key}` : undefined}
+                >
+                  <TeamCompletionCard
+                    key={activeGroup.key}
+                    group={activeGroup}
+                    now={now}
+                    justSigned={justSigned.has(activeGroup.key)}
+                    onOpenMedia={(urls, index, caption, variant = 'photo') =>
+                      setLightbox({ urls, index, caption, variant })
+                    }
+                  />
+                </div>
+              )}
             </>
           )}
 
