@@ -30,14 +30,16 @@ const NAV_SHORT_KEY = {
  * = ca chờ người thẩm định (Hàng đợi), badge vàng = ca còn tổ chưa nghiệm thu.
  */
 export const OperatorSidebar: React.FC = () => {
-  const { incidents, assignmentsByIncident, autoDispatchSettings } = useDispatchStore();
+  const { incidents, assignmentsByIncident, autoDispatchSettings, queueHiddenCount } = useDispatchStore();
   // Chỉ để ca "AI chưa quyết" quá hạn rơi về đếm của người — không cần chính xác từng giây.
   const now = useNow(30_000);
   const { t } = useTranslation();
   // §31.E: chỉ đếm ca cần Operator (AI đang phân tích / điều phối thì chưa tới lượt người) — badge đỏ trên icon Hàng đợi.
-  const pendingCount = incidents.filter(
-    (i) => i.status === 'pending' && needsOperator(autoDispatchVerdictAt(i, autoDispatchSettings, now))
-  ).length;
+  // §66: + ca chờ duyệt backend chưa trả về (hàng đợi giới hạn 200 mục).
+  const pendingCount =
+    incidents.filter(
+      (i) => i.status === 'pending' && needsOperator(autoDispatchVerdictAt(i, autoDispatchSettings, now))
+    ).length + queueHiddenCount;
   // §26.2: sự cố đang xử lý còn tổ chưa ký nghiệm thu (badge vàng — không khẩn như ca chờ thẩm định).
   const awaitingCompletionCount = incidents.filter(
     (i) => i.status === 'approved' && hasPendingCompletion(assignmentsByIncident.get(i.id))

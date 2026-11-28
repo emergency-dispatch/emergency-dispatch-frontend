@@ -39,12 +39,15 @@ export type AuditAction =
   | 'AutoDispatched'
   | 'AutoDispatchSkipped'
   // 33: §59 chưa xác minh quá hạn → hệ thống đánh dấu cần rà soát.
-  | 'StaleFlagged';
+  | 'StaleFlagged'
+  // 34: §64 tổ cứu hộ tự phát hiện sự cố ngoài hiện trường và tự nhận xử lý.
+  | 'FieldReportedByTeam';
 
 // Thứ tự trong ô lọc: gom theo vòng đời sự cố.
 export const AUDIT_ACTIONS: AuditAction[] = [
   'Created',
   'CreatedByOperator',
+  'FieldReportedByTeam',
   'SupplementAdded',
   'AiAnalyzed',
   'Verified',

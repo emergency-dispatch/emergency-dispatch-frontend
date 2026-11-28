@@ -40,6 +40,7 @@ export const IncidentQueuePage: React.FC = () => {
     unlinkLinkedReport,
     supplementVersions,
     autoDispatchSettings,
+    queueHiddenCount,
   } = useDispatchStore();
   const { t } = useTranslation();
   // Sự cố vừa duyệt đang ở bước "Điều xe" (giao xe lần đầu ngay trong Hàng đợi).
@@ -135,6 +136,7 @@ export const IncidentQueuePage: React.FC = () => {
         isLoading={incidentsLoading}
         loadError={incidentsError}
         activeIncidentCount={activeIncidentCount}
+        hiddenCount={queueHiddenCount}
         onOpenLiveMap={() => navigate(LIVE_MAP_PATH)}
         autoDispatchSettings={autoDispatchSettings}
         autoDispatchedIncidents={autoDispatchedIncidents}

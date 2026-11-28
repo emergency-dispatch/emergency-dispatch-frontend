@@ -592,7 +592,9 @@ export type IncidentAuditAction =
   | 'AutoDispatched'
   | 'AutoDispatchSkipped'
   // §59: chưa xác minh quá `autoExpireHours` → hệ thống đánh dấu cần rà soát (không tự hủy).
-  | 'StaleFlagged';
+  | 'StaleFlagged'
+  // §64: tổ cứu hộ tự phát hiện sự cố ngoài hiện trường và tự nhận xử lý.
+  | 'FieldReportedByTeam';
 
 /** Mirror AuditTrailEntryDto (GET /api/incidents/{id}/audit-trail). */
 export interface IncidentAuditEntryDto {

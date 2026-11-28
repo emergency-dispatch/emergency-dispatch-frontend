@@ -32,6 +32,8 @@ interface IncidentQueueListProps {
   loadError?: string | null;
   /** Số ca đã duyệt đang xử lý — hàng đợi trống thì mời sang Live Map theo dõi. */
   activeIncidentCount?: number;
+  /** §66: số ca chờ duyệt backend chưa trả (hàng đợi chỉ trả 200 mục ưu tiên cao nhất) — cộng vào số đếm. */
+  hiddenCount?: number;
   onOpenLiveMap?: () => void;
   /** §31.E: cài đặt AI tự điều phối; bật → hàng đợi chia 3 tab theo ai đang cầm ca. */
   autoDispatchSettings?: AutoDispatchSettings | null;
@@ -74,6 +76,7 @@ export const IncidentQueueList: React.FC<IncidentQueueListProps> = ({
   isLoading = false,
   loadError = null,
   activeIncidentCount = 0,
+  hiddenCount = 0,
   onOpenLiveMap,
   autoDispatchSettings = null,
   autoDispatchedIncidents = [],
@@ -160,7 +163,13 @@ export const IncidentQueueList: React.FC<IncidentQueueListProps> = ({
   );
 
   const tabs: { key: QueueTab; label: string; count: number; tone: string }[] = [
-    { key: 'human', label: t('incidents.queue.tabs.human'), count: humanIncidents.length, tone: 'bg-red-600 text-white' },
+    // Ca backend chưa trả là nhóm ưu tiên thấp, chờ lâu → tính vào phần cần người.
+    {
+      key: 'human',
+      label: t('incidents.queue.tabs.human'),
+      count: humanIncidents.length + hiddenCount,
+      tone: 'bg-red-600 text-white',
+    },
     { key: 'ai', label: t('incidents.queue.tabs.ai'), count: aiIncidents.length, tone: 'bg-indigo-600 text-white' },
     {
       key: 'dispatched',
@@ -181,7 +190,7 @@ export const IncidentQueueList: React.FC<IncidentQueueListProps> = ({
           <span className="text-slate-600">
             <Trans
               i18nKey="incidents.queue.waitingCount"
-              values={{ count: humanIncidents.length }}
+              values={{ count: humanIncidents.length + hiddenCount }}
               components={{ b: <span className="font-bold text-slate-900 tabular-nums" /> }}
             />
           </span>
@@ -318,6 +327,13 @@ export const IncidentQueueList: React.FC<IncidentQueueListProps> = ({
               </section>
             )}
           </>
+        )}
+        {/* §66: backend chỉ trả 200 ca ưu tiên cao nhất → báo còn ca chưa hiện thay vì để số đếm lệch danh sách. */}
+        {!isLoading && activeTab === 'human' && hiddenCount > 0 && (
+          <p className="mx-6 my-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            {t('incidents.queue.hiddenMore', { count: hiddenCount })}
+          </p>
         )}
       </div>
     </div>
