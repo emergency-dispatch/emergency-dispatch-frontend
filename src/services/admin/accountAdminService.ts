@@ -73,6 +73,12 @@ export const accountAdminService = {
     );
   },
 
+  /** Gợi ý tài khoản theo tên / email (mọi vai trò) — ô "Người thao tác" của trang Nhật ký. */
+  async searchUsers(search: string, limit = 8): Promise<UserResponseDto[]> {
+    const page = await getUsersPage({ pageIndex: 1, pageSize: limit, search: search.trim() });
+    return page.items;
+  },
+
   /** Số tài khoản theo vai trò (đọc totalCount, không tải danh sách). */
   async countByRole(role: UserRole): Promise<number> {
     const page = await getUsersPage({ pageIndex: 1, pageSize: 1, role });

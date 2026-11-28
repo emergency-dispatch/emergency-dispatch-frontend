@@ -3,6 +3,7 @@ import { Lock, X } from 'lucide-react';
 import { DateRangeFilter, YMD_PATTERN } from '../common/DateRangeFilter';
 import { SystemAuditDetailDrawer } from './SystemAuditDetailDrawer';
 import { SystemAuditTable } from './SystemAuditTable';
+import { ActorFilter, type ActorOption } from './ActorFilter';
 import { entityDisplayName, entityTypeMeta, systemActionMeta } from './auditMeta';
 import { Notice, Pagination } from '../common/ui';
 import { inputClass, labelClass } from '../common/styles';
@@ -36,6 +37,7 @@ export const SystemAuditTab: React.FC = () => {
     const id = initial.text('entityId');
     return GUID_PATTERN.test(id) ? { id, label: initial.text('entityName') || id } : null;
   });
+  const [actor, setActor] = useState<ActorOption | null>(null);
   const [pageIndex, setPageIndex] = useState(1);
   const [selected, setSelected] = useState<SystemAuditLogDto | null>(null);
 
@@ -43,6 +45,7 @@ export const SystemAuditTab: React.FC = () => {
     entityType: entityType || undefined,
     entityId: entity?.id,
     action: action || undefined,
+    actorId: actor?.id,
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
   };
@@ -58,10 +61,11 @@ export const SystemAuditTab: React.FC = () => {
       setPageIndex(1);
     };
 
-  const hasFilter = !!(entityType || action || fromDate || toDate || entity);
+  const hasFilter = !!(entityType || action || actor || fromDate || toDate || entity);
   const clearFilters = () => {
     setEntityType('');
     setAction('');
+    setActor(null);
     setFromDate('');
     setToDate('');
     setEntity(null);
@@ -71,7 +75,7 @@ export const SystemAuditTab: React.FC = () => {
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
           <div className="space-y-1.5">
             <label className={labelClass}>{t('admin.monitoring.audit.system.entityType')}</label>
             <select
@@ -90,6 +94,7 @@ export const SystemAuditTab: React.FC = () => {
               ))}
             </select>
           </div>
+          <ActorFilter value={actor} onChange={withPageReset(setActor)} />
           <div className="space-y-1.5">
             <label className={labelClass}>{t('admin.monitoring.audit.action')}</label>
             <select
@@ -161,6 +166,7 @@ export const SystemAuditTab: React.FC = () => {
         loading={query.loading}
         selectedId={selected?.id ?? null}
         onSelect={setSelected}
+        onFilterActor={withPageReset<ActorOption | null>(setActor)}
       />
 
       {query.data && (

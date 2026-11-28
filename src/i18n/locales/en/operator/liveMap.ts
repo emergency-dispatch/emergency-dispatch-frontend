@@ -64,9 +64,10 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
   },
   triage: {
     gone: 'The case you opened is no longer waiting for review (cancelled, merged, auto-dispatched by AI or already handled).',
-    leavePrompt: 'You have unsaved input. Leaving this case will discard it.',
+    leaveTitle: 'Leave the case under review?',
+    leavePrompt: 'You have unsaved input (notes, cancel or transfer reason…). Leaving this case will discard it.',
     leave: 'Leave case',
-    stay: 'Stay',
+    stay: 'Keep editing',
   },
   dossier: {
     title: 'Case file',

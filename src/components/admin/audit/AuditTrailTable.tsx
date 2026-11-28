@@ -1,6 +1,8 @@
 import React from 'react';
 import { thClass } from '../common/styles';
-import { actorNameLabel, actorRoleLabel, auditActionMeta, formatAuditTime } from './auditMeta';
+import { auditActionMeta, formatAuditTime } from './auditMeta';
+import { ActorCell } from './ActorCell';
+import type { ActorOption } from './ActorFilter';
 import type { AuditTrailEntryDto } from '../../../types/auditTrail';
 import { useTranslation } from '../../../i18n';
 
@@ -9,9 +11,11 @@ interface AuditTrailTableProps {
   loading: boolean;
   selectedId: string | null;
   onSelect: (entry: AuditTrailEntryDto) => void;
+  /** Bấm tên người thao tác → lọc theo người đó. */
+  onFilterActor?: (actor: ActorOption) => void;
 }
 
-export const AuditTrailTable: React.FC<AuditTrailTableProps> = ({ entries, loading, selectedId, onSelect }) => {
+export const AuditTrailTable: React.FC<AuditTrailTableProps> = ({ entries, loading, selectedId, onSelect, onFilterActor }) => {
   const { t } = useTranslation();
   return (
   <div
@@ -57,8 +61,7 @@ export const AuditTrailTable: React.FC<AuditTrailTableProps> = ({ entries, loadi
             >
               <td className="px-4 py-3 font-mono-data text-xs text-slate-600 whitespace-nowrap">{formatAuditTime(e.timestamp)}</td>
               <td className="px-4 py-3 whitespace-nowrap">
-                <div className="font-semibold text-slate-900">{actorNameLabel(e.actorName, e.actorRole)}</div>
-                <div className="text-[11px] text-slate-500">{actorRoleLabel(e.actorRole)}</div>
+                <ActorCell entry={e} onFilterActor={onFilterActor} />
               </td>
               <td className="px-4 py-3">
                 <span
