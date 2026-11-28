@@ -17,6 +17,7 @@ import { COMPLETION_PATH, INCIDENT_QUEUE_PATH } from '../../data/dashboardMock';
 import { useTeamByVehicle } from '../../hooks/useStationTeams';
 import { LiveMapView } from '../../components/operator/livemap/LiveMapView';
 import { CreateIncidentPanel, type IncidentCreatedInfo } from '../../components/operator/livemap/CreateIncidentPanel';
+import { loadCreateIncidentDraft } from '../../components/operator/livemap/createIncidentDraft';
 import type { PickedPoint } from '../../components/operator/livemap/MapPickLocation';
 import { showToast } from '../../components/admin/common/toastStore';
 import { ASSIGNING_MANY } from '../../utils/dispatchPlan';
@@ -97,8 +98,21 @@ export const LiveMapPage: React.FC = () => {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const createOpen = searchParams.get('create') === '1';
-  const [pickPosition, setPickPosition] = useState<PickedPoint | null>(null);
-  const [pickFlyKey, setPickFlyKey] = useState(0);
+  const { user } = useAuth();
+  // Mở form mà còn nháp (rời trang giữa chừng) → đặt lại ghim cũ ngay trong lượt render đó, để form không lưu đè
+  // nháp bằng ghim rỗng, và bay camera tới.
+  const draftPosition = () => loadCreateIncidentDraft(user?.id)?.position ?? null;
+  const [pickPosition, setPickPosition] = useState<PickedPoint | null>(() => (createOpen ? draftPosition() : null));
+  const [pickFlyKey, setPickFlyKey] = useState(() => (pickPosition ? 1 : 0));
+  const [prevCreateOpen, setPrevCreateOpen] = useState(createOpen);
+  if (createOpen !== prevCreateOpen) {
+    setPrevCreateOpen(createOpen);
+    if (createOpen) {
+      const restored = draftPosition();
+      setPickPosition(restored);
+      if (restored) setPickFlyKey((k) => k + 1);
+    }
+  }
   const [createdNotice, setCreatedNotice] = useState<IncidentCreatedInfo | null>(null);
   const nearby = useMemo(
     () => (createOpen && pickPosition ? findNearbyIncidents(incidents, pickPosition) : []),
@@ -109,7 +123,6 @@ export const LiveMapPage: React.FC = () => {
   const vehiclesById = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
   const incidentsById = useMemo(() => new Map(incidents.map((i) => [i.id, i])), [incidents]);
   const routes = useDispatchRoutes(incidents, vehicles);
-  const { user } = useAuth();
   const planProgressOf = usePlanProgress();
 
   // Danh sách ca là màn chính → không tự mở ca nào; số ca cần xử lý hiện cạnh nút quay lại ở Chi tiết ca.
@@ -183,7 +196,7 @@ export const LiveMapPage: React.FC = () => {
     [fieldRequests, servingRequestId, selectedIncidentId]
   );
 
-  // Bấm lại icon Live Map ở thanh bên khi đang ở đây → về "Theo dõi ca" (đang tạo sự cố thì hỏi bỏ dữ liệu trước).
+  // Bấm lại icon Live Map ở thanh bên khi đang ở đây → về "Theo dõi ca" (đang tạo sự cố thì đóng form, giữ nháp).
   // Bản đồ giữ nguyên. Bỏ qua state còn lưu trong lịch sử khi vừa mở / tải lại trang.
   const liveMapHome = !!(location.state as { liveMapHome?: boolean } | null)?.liveMapHome;
   const initialLocationKeyRef = useRef(location.key);

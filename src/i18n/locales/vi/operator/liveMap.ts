@@ -233,6 +233,7 @@ export const liveMapVi = {
     discardBody: 'Tin báo chưa được tạo. Nội dung đã nhập sẽ mất.',
     keepEditing: 'Tiếp tục nhập',
     discard: 'Bỏ',
+    draftRestored: 'Đã khôi phục bản nháp lưu lúc {{time}}. Bấm Hủy nếu muốn bỏ.',
   },
   legend: {
     open: 'Chú thích',

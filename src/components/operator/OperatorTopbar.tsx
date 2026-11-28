@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck, ChevronDown, LogOut, MapPin, Plus, Settings, Siren, User } from 'lucide-react';
+import { Bell, CheckCheck, ChevronDown, FilePen, LogOut, MapPin, Plus, Settings, Siren, User } from 'lucide-react';
 import { useDispatchStore } from '../../context/DispatchContext';
 import { useAuth } from '../../hooks/useAuth';
+import { useHasCreateIncidentDraft } from './livemap/createIncidentDraft';
 import { useNotifications } from '../../hooks/useNotifications';
 import type { NotificationDto } from '../../services/notificationService';
 import { incidentHubService, type HubStatus } from '../../services/realtime/incidentHubService';
@@ -69,6 +70,8 @@ export const OperatorTopbar: React.FC = () => {
 
   // Tạo sự cố từ tin báo ngoài app: mở form trên Live Map.
   const openCreateIncident = () => navigate('/dashboard/command-center/live-map?create=1');
+  // Đang có tin báo nhập dở → nút mở lại nháp thay vì form trống.
+  const hasDraft = useHasCreateIncidentDraft(user?.id);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -136,11 +139,16 @@ export const OperatorTopbar: React.FC = () => {
       <div className="flex items-center gap-3 shrink-0">
         <button
           onClick={openCreateIncident}
-          title={t('layout.topbar.createIncidentHint')}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-sm transition-colors"
+          title={t(hasDraft ? 'layout.topbar.resumeDraftHint' : 'layout.topbar.createIncidentHint')}
+          className="relative flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-sm transition-colors"
         >
-          <Plus className="w-4 h-4" />
-          <span className="hidden sm:inline">{t('layout.topbar.createIncident')}</span>
+          {hasDraft ? <FilePen className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+          <span className="hidden sm:inline">
+            {t(hasDraft ? 'layout.topbar.resumeDraft' : 'layout.topbar.createIncident')}
+          </span>
+          {hasDraft && (
+            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white" aria-hidden />
+          )}
         </button>
         <div className="relative" ref={notifRef}>
           <button

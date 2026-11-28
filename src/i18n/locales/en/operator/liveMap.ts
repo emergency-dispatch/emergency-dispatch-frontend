@@ -233,6 +233,7 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     discardBody: 'The incident has not been created. What you entered will be lost.',
     keepEditing: 'Keep editing',
     discard: 'Discard',
+    draftRestored: 'Restored your draft saved at {{time}}. Press Cancel to discard it.',
   },
   legend: {
     open: 'Legend',

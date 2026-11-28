@@ -32,6 +32,8 @@ export const layoutVi = {
     notifications: 'Thông báo',
     createIncident: 'Tạo sự cố',
     createIncidentHint: 'Tạo sự cố từ tin báo ngoài app',
+    resumeDraft: 'Tiếp tục bản nháp',
+    resumeDraftHint: 'Mở lại tin báo đang nhập dở',
     unreadSuffix: ' ({{count}} chưa đọc)',
     markAllRead: 'Đọc tất cả',
     escalatingBanner: '{{count}} sự cố đang leo thang, chưa có đơn vị nhận',

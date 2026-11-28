@@ -34,6 +34,8 @@ export const layoutEn: Messages<typeof layoutVi> = {
     notifications: 'Notifications',
     createIncident: 'New incident',
     createIncidentHint: 'Create an incident from an off-app report',
+    resumeDraft: 'Resume draft',
+    resumeDraftHint: 'Reopen the report you were entering',
     unreadSuffix: ' ({{count}} unread)',
     markAllRead: 'Mark all read',
     escalatingBanner: 'Escalating incidents with no responding unit: {{count}}',
