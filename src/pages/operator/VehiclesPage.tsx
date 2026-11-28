@@ -67,7 +67,7 @@ export const VehiclesPage: React.FC = () => {
   const teamByVehicle = useTeamByVehicle();
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { unitTypeLabel } = useDispatchStore();
+  const { unitTypeLabel, autoDispatchSettings } = useDispatchStore();
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
   const [target, setTarget] = useState<Vehicle | null>(null);
@@ -322,7 +322,12 @@ export const VehiclesPage: React.FC = () => {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <VehicleStatusBadge label={status.label} color={status.color} />
+                        <VehicleStatusBadge
+                          label={status.label}
+                          color={status.color}
+                          coolDown={v.coolDown}
+                          recoveryMinutes={autoDispatchSettings?.recoveryMinutes}
+                        />
                       </td>
                       <td className="px-4 py-3">
                         {team ? (

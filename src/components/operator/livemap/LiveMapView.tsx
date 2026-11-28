@@ -32,6 +32,8 @@ import { dateLocale, useTranslation } from '../../../i18n';
 import { IncidentCode } from '../incidents/IncidentCode';
 import { gpsFarFromStationKm, isGpsSignalLost, readyAwayFromStationKm } from '../../../utils/vehicleLocation';
 import { useNow } from '../../../hooks/useNow';
+import { coolDownTitle } from '../../../utils/coolDown';
+import { CoolDownRemaining } from '../../admin/common/ui';
 import { trackingHubService } from '../../../services/realtime/incidentHubService';
 
 // Bán kính gom cụm (px trên màn hình) — các xe nằm gần nhau hơn mức này ở zoom hiện tại sẽ gộp lại.
@@ -102,7 +104,7 @@ const VehiclePopup: React.FC<{
   signalLost?: boolean;
 }> = ({ vehicle, incident, trafficJam, signalLost = false }) => {
   const { t } = useTranslation();
-  const { unitTypeLabel, assignmentsByIncident, stations } = useDispatchStore();
+  const { unitTypeLabel, assignmentsByIncident, stations, autoDispatchSettings } = useDispatchStore();
   const station = stations.find((s) => s.id === vehicle.stationId);
   const awayKm = readyAwayFromStationKm(vehicle, station);
   const isFar = gpsFarFromStationKm(vehicle, station) !== null;
@@ -127,10 +129,17 @@ const VehiclePopup: React.FC<{
         <div className="flex items-center justify-between gap-2 mt-0.5">
           <span className="text-sm font-bold text-slate-900 font-mono-data">{vehicle.plate}</span>
           <span
-            className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0"
+            className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 whitespace-nowrap"
             style={{ color: statusMeta.color, backgroundColor: `${statusMeta.color}1A` }}
+            title={vehicle.coolDown ? coolDownTitle(vehicle.coolDown, autoDispatchSettings?.recoveryMinutes) : undefined}
           >
             {statusMeta.label}
+            {vehicle.coolDown && (
+              <>
+                {' '}
+                <CoolDownRemaining info={vehicle.coolDown} />
+              </>
+            )}
           </span>
         </div>
         <p className="flex items-center gap-1 text-xs text-slate-600 mt-0.5">

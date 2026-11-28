@@ -1,4 +1,5 @@
 import type { RescueUnitType } from './rescueUnit';
+import type { CoolDownInfo } from '../utils/coolDown';
 
 // Vòng đời nhiệm vụ của xe phía Command Center: giao xe → chờ đội Chấp nhận / Từ chối (không giới hạn giờ) →
 // Accepted → EnRoute → OnScene → nộp báo cáo → hồi sức → Available.
@@ -44,6 +45,8 @@ export interface Vehicle {
   hasLiveGps: boolean;
   /** Mốc (ms) nhận GPS gần nhất, hoặc lúc xuất phát / nhận lệnh nếu muộn hơn — để phát hiện mất tín hiệu (§51). */
   lastSignalAt?: number;
+  /** BR-27: xe đang hồi sức → giờ sẵn sàng lại (chính xác từ realtime hoặc ước lượng); null = không hồi sức / không rõ. */
+  coolDown?: CoolDownInfo | null;
 }
 
 export interface Station {

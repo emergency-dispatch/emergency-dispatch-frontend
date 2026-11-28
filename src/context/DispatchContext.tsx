@@ -48,6 +48,7 @@ import type { IncidentTypeDto, RescueUnitTypeDto } from '../types/typeCatalog';
 import { unitTypeLabel as catalogUnitTypeLabel } from '../components/admin/fleetMeta';
 import { typeCatalogService } from '../services/typeCatalogService';
 import type { DispatchAlgorithm, DispatchVehicleType, Station, Vehicle, VehicleStatus } from '../types/vehicle';
+import { coolDownInfo } from '../utils/coolDown';
 
 // Poll dự phòng: sự cố, lượt phân công, trạng thái xe, khóa mềm đều có sự kiện SignalR — poll chỉ để bù khi mất kết nối.
 const POLL_MS = 60000;
@@ -186,6 +187,9 @@ interface RescueUnitStatusEvent {
   latitude?: number | null;
   longitude?: number | null;
   isDeleted?: boolean;
+  /** BR-27: giờ hết hồi sức (chỉ có khi status = CoolDown). */
+  coolDownUntil?: string | null;
+  changedAt?: string;
 }
 
 interface IncidentLockEvent {
@@ -966,6 +970,9 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   stationId: evt.stationId,
                   currentLat: evt.latitude ?? u.currentLat,
                   currentLng: evt.longitude ?? u.currentLng,
+                  // BR-27: giữ giờ hết hồi sức chính xác (API danh sách xe chưa trả trường này).
+                  coolDownUntil: evt.status === 'CoolDown' ? evt.coolDownUntil ?? null : null,
+                  updatedAt: evt.changedAt ?? u.updatedAt,
                 }
               : u
           );
@@ -1330,6 +1337,7 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [units, user?.stationId]
   );
 
+  const recoveryMinutes = autoDispatchSettings?.recoveryMinutes;
   const vehicles = useMemo<Vehicle[]>(() => {
     const now = Date.now();
     return units.flatMap((unit) => {
@@ -1375,10 +1383,11 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             (!!assignment &&
               !!unit.lastLocationUpdateAt &&
               new Date(unit.lastLocationUpdateAt).getTime() >= new Date(assignment.dispatchedAt).getTime()),
+          coolDown: coolDownInfo(unit, recoveryMinutes),
         },
       ];
     });
-  }, [units, activeAssignmentByUnit, positions]);
+  }, [units, activeAssignmentByUnit, positions, recoveryMinutes]);
 
   const assignmentsByIncident = useMemo(() => {
     const byIncident = new Map<string, DispatchAssignmentResponseDto[]>();

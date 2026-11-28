@@ -10,6 +10,7 @@ import { stationAdminService } from '../../services/admin/stationAdminService';
 import { typeCatalogService } from '../../services/typeCatalogService';
 import { vehicleAdminService, type VehicleStatusFilter } from '../../services/admin/vehicleAdminService';
 import { getApiErrorMessage } from '../../services/apiClient';
+import { adminSettingsService } from '../../services/admin/adminSettingsService';
 import { HubEvents, incidentHubService } from '../../services/realtime/incidentHubService';
 import { unitTypeLabel } from '../../components/admin/fleetMeta';
 import {
@@ -50,6 +51,14 @@ const VehiclesPage: React.FC = () => {
   const unitTypes = useServiceQuery(() => typeCatalogService.listUnitTypes(true), 'vehicle-unit-types');
   const typeOptions: RescueUnitType[] = unitTypes.data?.map((u) => u.code) ?? RESCUE_UNIT_TYPES;
 
+  // BR-27: số phút hồi sức (ước lượng giờ xe sẵn sàng lại) + giờ chính xác nhận qua realtime.
+  const dispatchSettings = useServiceQuery(() => adminSettingsService.getDispatchSettings(), 'vehicle-dispatch-settings');
+  const recoveryMinutes = dispatchSettings.data?.values.recoveryMinutes ?? null;
+  const [coolDownUntil, setCoolDownUntil] = useState<Map<string, string>>(new Map());
+  const vehicles = (query.data?.items ?? []).map((v) =>
+    coolDownUntil.has(v.id) && !v.coolDownUntil ? { ...v, coolDownUntil: coolDownUntil.get(v.id) } : v
+  );
+
   // Realtime: xe đổi trạng thái (giao xe, tới nơi, hồi sức, hết hồi sức, Operator đổi tay, thêm / xóa xe) → tải lại
   // trang hiện tại để giữ đúng bộ lọc và phân trang. Kết nối lại sau khi rớt mạng cũng tải lại vì có thể đã lỡ sự kiện.
   const reloadRef = useRef(query.reload);
@@ -63,7 +72,19 @@ const VehiclesPage: React.FC = () => {
       timer = setTimeout(() => reloadRef.current(), REALTIME_RELOAD_DELAY_MS);
     };
     const unsubscribers = [
-      incidentHubService.on(HubEvents.ReceiveRescueUnitStatus, scheduleReload),
+      incidentHubService.on<{ rescueUnitId: string; status: string; coolDownUntil?: string | null }>(
+        HubEvents.ReceiveRescueUnitStatus,
+        (evt) => {
+          // BR-27: API danh sách xe chưa trả giờ hết hồi sức → nhớ giờ chính xác từ sự kiện (thiếu thì ước lượng).
+          setCoolDownUntil((prev) => {
+            const next = new Map(prev);
+            if (evt.status === 'CoolDown' && evt.coolDownUntil) next.set(evt.rescueUnitId, evt.coolDownUntil);
+            else next.delete(evt.rescueUnitId);
+            return next;
+          });
+          scheduleReload();
+        }
+      ),
       incidentHubService.onReconnected(scheduleReload),
     ];
     incidentHubService.start();
@@ -205,9 +226,10 @@ const VehiclesPage: React.FC = () => {
       {query.error && <Notice notice={{ kind: 'error', message: query.error }} />}
 
       <VehiclesTable
-        vehicles={query.data?.items ?? []}
+        vehicles={vehicles}
         loading={query.loading}
         unitTypes={unitTypes.data ?? null}
+        recoveryMinutes={recoveryMinutes}
         pendingId={pendingId}
         onEdit={setFormVehicle}
         onToggleMaintenance={handleToggleMaintenance}

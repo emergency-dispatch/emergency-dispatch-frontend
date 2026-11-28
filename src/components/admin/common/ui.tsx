@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, CircleCheck, CircleAlert, Copy, X } from 'lucide-react';
 import { labelClass } from './styles';
 import { useTranslation } from '../../../i18n';
+import { useNow } from '../../../hooks/useNow';
+import { coolDownRemainingText, coolDownTitle, type CoolDownInfo } from '../../../utils/coolDown';
 
 export const FormField: React.FC<{
   label: string;
@@ -210,15 +212,32 @@ export const ConfirmModal: React.FC<{
   );
 };
 
-export const VehicleStatusBadge: React.FC<{ label: string; color: string }> = ({ label, color }) => (
+/**
+ * Nhãn trạng thái xe. `coolDown` (BR-27, xe đang hồi sức) → thêm "· còn N phút" và tooltip giờ sẵn sàng lại.
+ * `recoveryMinutes` = số phút hồi sức Admin cấu hình, chỉ để ghi trong tooltip.
+ */
+export const VehicleStatusBadge: React.FC<{
+  label: string;
+  color: string;
+  coolDown?: CoolDownInfo | null;
+  recoveryMinutes?: number | null;
+}> = ({ label, color, coolDown, recoveryMinutes }) => (
   <span
     className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10px] font-bold font-mono-data whitespace-nowrap"
     style={{ color, backgroundColor: `${color}14`, borderColor: `${color}55` }}
+    title={coolDown ? coolDownTitle(coolDown, recoveryMinutes) : undefined}
   >
     <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
     {label}
+    {coolDown && <CoolDownRemaining info={coolDown} />}
   </span>
 );
+
+/** "· còn N phút" — tách riêng để chỉ nhãn xe đang hồi sức mới chạy đồng hồ (popup xe Live Map dùng lại). */
+export const CoolDownRemaining: React.FC<{ info: CoolDownInfo }> = ({ info }) => {
+  const now = useNow(15_000);
+  return <span className="font-semibold opacity-80">· {coolDownRemainingText(info, now)}</span>;
+};
 
 /**
  * §38: Guid kỹ thuật (id bản ghi, entityId) — rút gọn 8 ký tự + "…", tooltip là Guid đầy đủ, nút sao chép.
