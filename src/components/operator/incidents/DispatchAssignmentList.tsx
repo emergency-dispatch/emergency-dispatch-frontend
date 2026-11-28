@@ -67,7 +67,7 @@ const AssignmentRow: React.FC<{ assignment: DispatchAssignmentResponseDto }> = (
           {team?.name ?? t('liveMap.incidentList.vehicleNoTeam')}
           {assignment.isSelfDispatched && (
             <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              Tổ tự nhận · Đang xử lý tại hiện trường
+              {t('incidents.selfDispatch.badge')}
             </span>
           )}
         </p>

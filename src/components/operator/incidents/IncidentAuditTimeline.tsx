@@ -21,6 +21,7 @@ import {
   RefreshCw,
   Repeat,
   RotateCcw,
+  ShieldAlert,
   ShieldCheck,
   Siren,
   SlidersHorizontal,
@@ -78,6 +79,8 @@ const ACTION_META: Record<IncidentAuditAction, { icon: LucideIcon; color: string
   AutoDispatchSkipped: { icon: BotOff, color: '#D97706' },
   // §59: hệ thống đánh dấu ca chưa xác minh quá hạn.
   StaleFlagged: { icon: TimerOff, color: '#DC2626' },
+  // §64: tổ cứu hộ tự phát hiện và tự nhận xử lý.
+  FieldReportedByTeam: { icon: ShieldAlert, color: '#059669' },
 };
 
 const UNKNOWN_ACTION = { icon: CircleDot, color: '#64748B' };

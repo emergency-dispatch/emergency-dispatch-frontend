@@ -12,7 +12,7 @@ export const SourceChip: React.FC<{ source: IncidentSource }> = ({ source }) => 
     return (
       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-bold text-emerald-700 whitespace-nowrap">
         <Icon className="w-2.5 h-2.5 shrink-0" />
-        {t('enums.incidentSource.RescueTeam', 'Tổ tự phát hiện')}
+        {t('enums.incidentSource.RescueTeam')}
       </span>
     );
   }

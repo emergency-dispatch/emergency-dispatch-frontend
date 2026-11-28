@@ -259,6 +259,7 @@ export const adminMonitoringVi = {
       AutoDispatched: 'AI tự điều phối',
       AutoDispatchSkipped: 'AI bỏ qua tự điều phối',
       StaleFlagged: 'Hệ thống đánh dấu quá hạn',
+      FieldReportedByTeam: 'Tổ cứu hộ tự phát hiện và nhận xử lý',
     },
     systemAction: {
       Created: 'Tạo mới',

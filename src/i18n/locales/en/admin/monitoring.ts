@@ -261,6 +261,7 @@ export const adminMonitoringEn: Messages<typeof adminMonitoringVi> = {
       AutoDispatched: 'AI auto-dispatched',
       AutoDispatchSkipped: 'AI auto-dispatch skipped',
       StaleFlagged: 'Flagged as overdue by the system',
+      FieldReportedByTeam: 'Reported in the field by a rescue team',
     },
     systemAction: {
       Created: 'Created',

@@ -166,6 +166,9 @@ export const layoutVi = {
     fieldRequestBackupContent: 'cần thêm {{count}} xe {{type}}',
     teamCompletedTitle: 'Tổ đã nghiệm thu',
     teamCompletedMessage: '{{team}} đã ký nghiệm thu · {{incident}}',
+    fieldReportTitle: 'Tổ cứu hộ báo sự cố hiện trường',
+    fieldReportMessage: '{{reporter}} phát hiện "{{incident}}" tại {{address}}. Tổ đang xử lý tại hiện trường.',
+    fieldReportUnknownReporter: 'Nhân viên cứu hộ',
     // Đội từ chối / không phản hồi: báo ở mọi trang vì Operator có thể đang xem ca khác.
     crewRejectedTitle: 'Đội từ chối nhiệm vụ',
     crewTimeoutTitle: 'Đội không phản hồi',

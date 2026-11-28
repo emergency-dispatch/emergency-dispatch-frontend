@@ -85,6 +85,7 @@ const ACTION_GROUP: Record<AuditAction, AuditGroup> = {
   AutoDispatched: 'autoDispatch',
   AutoDispatchSkipped: 'autoDispatch',
   StaleFlagged: 'escalation',
+  FieldReportedByTeam: 'incident',
 };
 
 const has = <T extends object>(obj: T, key: string): key is Extract<keyof T, string> => Object.prototype.hasOwnProperty.call(obj, key);
