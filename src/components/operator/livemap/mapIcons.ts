@@ -7,11 +7,12 @@ import type { VehicleStatus, VehicleType } from '../../../types/vehicle';
 import type { IncidentCategory, SeverityLevel } from '../../../types/incident';
 
 /**
- * Trạng thái nhiệm vụ Live Map vẽ xe: đội đã nhận / đang di chuyển / tại hiện trường (xe tại hiện trường xếp hàng dưới
- * ghim sự cố để thấy ca đã có tổ tới). Xe Sẵn sàng của trạm mình vẽ riêng (LiveMapView `readyVehicles`); xe chờ đội
- * xác nhận, hồi sức, bảo trì không vẽ.
+ * Trạng thái nhiệm vụ Live Map vẽ xe: chờ đội xác nhận / đội đã nhận / đang di chuyển / tại hiện trường (xe tại hiện
+ * trường xếp hàng dưới ghim sự cố để thấy ca đã có tổ tới). Xe chờ xác nhận vẫn đứng trong bãi trạm (chấm tím) → giao
+ * hết xe thì bãi không trống như thể xe đã đi. Xe Sẵn sàng của trạm mình vẽ riêng (LiveMapView `readyVehicles`);
+ * xe hồi sức, bảo trì không vẽ.
  */
-export const MAP_VISIBLE_VEHICLE_STATUSES: VehicleStatus[] = ['accepted', 'en_route', 'on_scene'];
+export const MAP_VISIBLE_VEHICLE_STATUSES: VehicleStatus[] = ['awaiting_ack', 'accepted', 'en_route', 'on_scene'];
 
 // Các hàm dưới đây trả về HTML cho phần tử marker của mapbox-gl (Marker neo ở tâm phần tử).
 
