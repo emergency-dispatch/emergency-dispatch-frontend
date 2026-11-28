@@ -135,60 +135,61 @@ export const HowItWorksSection: React.FC = () => {
         </div>
 
         {/* 4-Step Stepper Header */}
-        <div className="relative mb-10">
-          {/* Connecting Track Line */}
-          <div className="hidden md:block absolute top-7 left-[10%] right-[10%] h-0.5 bg-slate-200 z-0">
-            <div 
-              className="h-full bg-red-600 transition-all duration-500"
-              style={{ width: `${((activeStep - 1) / 3) * 100}%` }}
-            ></div>
-          </div>
-
+        <div className="mb-10">
           {/* Stepper Buttons */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 relative z-10 items-stretch">
-            {steps.map((item) => {
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 items-stretch">
+            {steps.map((item, idx) => {
               const Icon = item.icon;
               const isActive = activeStep === item.step;
               const isPast = activeStep > item.step;
 
               return (
-                <button
-                  key={item.step}
-                  onClick={() => setActiveStep(item.step)}
-                  className={`text-left p-4 rounded-xl transition-all duration-200 border flex flex-col justify-between h-full cursor-pointer ${
-                    isActive 
-                      ? 'bg-red-50/60 border-red-500 shadow-sm' 
-                      : isPast
-                        ? 'bg-white border-slate-300 hover:border-red-300'
-                        : 'bg-white border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-3">
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center font-bold text-sm shadow-sm transition-transform duration-200 shrink-0 ${
+                <div key={item.step} className="relative h-full">
+                  {idx < steps.length - 1 && (
+                    <span
+                      aria-hidden="true"
+                      className={`hidden md:block pointer-events-none absolute top-9 -right-[17px] w-[18px] h-0.5 transition-colors duration-300 ${
+                        isPast ? 'bg-red-600' : 'bg-slate-200'
+                      }`}
+                    />
+                  )}
+                  <button
+                    onClick={() => setActiveStep(item.step)}
+                    className={`w-full text-left p-4 rounded-xl transition-all duration-200 border flex flex-col justify-between h-full cursor-pointer ${
                       isActive 
-                        ? 'bg-red-600 text-white' 
-                        : isPast 
-                          ? 'bg-red-100 text-red-600 border border-red-200' 
-                          : 'bg-slate-100 text-slate-500 border border-slate-200'
-                    }`}>
-                      <Icon className="w-5 h-5" />
+                        ? 'bg-red-50 border-red-500 shadow-sm' 
+                        : isPast
+                          ? 'bg-white border-slate-300 hover:border-red-300'
+                          : 'bg-white border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center font-bold text-sm shadow-sm transition-transform duration-200 shrink-0 ${
+                        isActive 
+                          ? 'bg-red-600 text-white' 
+                          : isPast 
+                            ? 'bg-red-100 text-red-600 border border-red-200' 
+                            : 'bg-slate-100 text-slate-500 border border-slate-200'
+                      }`}>
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      <span className={`font-mono text-xs font-bold ${isActive ? 'text-red-600' : 'text-slate-400'}`}>
+                        0{item.step}
+                      </span>
                     </div>
-                    <span className={`font-mono text-xs font-bold ${isActive ? 'text-red-600' : 'text-slate-400'}`}>
-                      0{item.step}
-                    </span>
-                  </div>
 
-                  <div>
-                    <span className="text-[11px] uppercase tracking-wider text-slate-500 block mb-1 font-semibold">
-                      {item.subtitle}
-                    </span>
-                    <h3 className={`text-sm font-bold leading-snug transition-colors ${
-                      isActive ? 'text-slate-900' : 'text-slate-700'
-                    }`}>
-                      {item.title}
-                    </h3>
-                  </div>
-                </button>
+                    <div>
+                      <span className="text-[11px] uppercase tracking-wider text-slate-500 block mb-1 font-semibold">
+                        {item.subtitle}
+                      </span>
+                      <h3 className={`text-sm font-bold leading-snug transition-colors ${
+                        isActive ? 'text-slate-900' : 'text-slate-700'
+                      }`}>
+                        {item.title}
+                      </h3>
+                    </div>
+                  </button>
+                </div>
               );
             })}
           </div>
