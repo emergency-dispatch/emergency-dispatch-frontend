@@ -14,6 +14,8 @@ export const incidentsVi = {
     loading: 'Đang tải hàng đợi sự cố...',
     empty: 'Không có sự cố nào đang chờ xử lý',
     emptyFollowUp: 'Theo dõi {{count}} ca đang xử lý trên Live Map',
+    hiddenMore:
+      'Còn {{count}} ca chờ duyệt ưu tiên thấp hơn chưa hiện (hàng đợi chỉ tải 200 ca ưu tiên cao nhất). Xử lý bớt các ca trên để thấy ca còn lại.',
     escalatedSection: 'Sự cố leo thang',
     escalatedGroup: 'Leo thang, cần thẩm định ngay',
     waitingSection: 'Sự cố đang chờ',
@@ -47,6 +49,13 @@ export const incidentsVi = {
   assignmentLabel: {
     teamDisbanded: '{{name}} (đã giải thể)',
     unitDeleted: '{{plate}} (đã xóa)',
+  },
+  // §64: tổ tự phát hiện sự cố ngoài hiện trường và tự nhận xử lý (lượt isSelfDispatched, sự cố nguồn RescueTeam).
+  selfDispatch: {
+    badge: 'Tổ tự nhận · Đang xử lý tại hiện trường',
+    vehicleStatus: 'Tổ tự nhận · Đang tại hiện trường',
+    externalIncident: 'Đang xử lý sự cố bên ngoài ({{code}})',
+    vehicleBadge: 'Tổ tự nhận tại hiện trường',
   },
   code: {
     label: 'Mã sự cố',
@@ -181,6 +190,7 @@ export const incidentsVi = {
       AutoDispatched: 'AI tự xác minh và điều xe',
       AutoDispatchSkipped: 'AI bỏ qua tự điều phối, chuyển Operator',
       StaleFlagged: 'Hệ thống đánh dấu quá hạn',
+      FieldReportedByTeam: 'Tổ cứu hộ tự phát hiện và nhận xử lý',
     },
     trafficJamConfirmed: 'Xác nhận ùn tắc giao thông',
     trafficJamDismissed: 'Bác bỏ cảnh báo ùn tắc',
@@ -414,6 +424,10 @@ export const incidentsVi = {
       progressTitle: 'Tiến độ nghiệm thu',
       progressValue: '{{done}}/{{total}} tổ',
       allDone: 'Tất cả các tổ đã nghiệm thu',
+      progressDone: '{{done}}/{{total}} tổ đã nghiệm thu',
+      totals: 'Tổng {{victims}} nạn nhân được hỗ trợ · {{photos}} ảnh hiện trường',
+      teamsLabel: 'Báo cáo nghiệm thu theo tổ',
+      newReport: 'Vừa nghiệm thu, chưa xem',
       noAssignments: 'Sự cố chưa có xe nào được giao nên chưa có báo cáo nghiệm thu.',
       loadFailed: 'Không tải được báo cáo nghiệm thu mới nhất.',
       reload: 'Tải lại',

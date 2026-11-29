@@ -2,7 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { CheckCircle2, Clock3, ImageOff, PenLine, PlayCircle, ShieldCheck, Truck, Users } from 'lucide-react';
 import { VEHICLE_STATUS_META } from '../../../data/liveMapMeta';
 import { formatDateTime, formatWaitDuration } from '../../../utils/incidentFormat';
-import { assignmentPlateLabel, type DispatchAssignmentResponseDto } from '../../../types/dispatch';
+import {
+  assignmentPlateLabel,
+  type CompletionReportDto,
+  type DispatchAssignmentResponseDto,
+} from '../../../types/dispatch';
 import { ASSIGNMENT_VEHICLE_STATUS, isVideoUrl, reportTime, type CompletionGroup } from './completionGroups';
 import { useTranslation } from '../../../i18n';
 
@@ -53,6 +57,18 @@ const SafeSignatureImage: React.FC<{ src: string; alt: string }> = ({ src, alt }
   );
 };
 
+/**
+ * Staff web tự ghép ghi chú "Bàn giao cho: X - Đại diện: Y (SĐT)" khi người ký để trống ô ghi chú
+ * (`useStaffMission.ts`) → trùng với 2 dòng trên, ẩn đi. Ghi chú do người ký tự viết vẫn hiện.
+ */
+const isAutoHandoverNote = (r: CompletionReportDto) =>
+  !!r.handoverNotes &&
+  !!r.handoverEntity &&
+  r.handoverNotes.trim() ===
+    `Bàn giao cho: ${r.handoverEntity.trim()} - Đại diện: ${r.handoverContactName?.trim() || 'N/A'} (${
+      r.handoverContactPhone?.trim() || 'N/A'
+    })`;
+
 export const TeamCompletionCard: React.FC<TeamCompletionCardProps> = ({ group, now, justSigned, onOpenMedia }) => {
   const { t } = useTranslation();
   const isPending = group.state === 'pending';
@@ -80,9 +96,21 @@ export const TeamCompletionCard: React.FC<TeamCompletionCardProps> = ({ group, n
         >
           {group.teamName ? <Users className="w-4 h-4" /> : <Truck className="w-4 h-4" />}
         </span>
-        <h3 className="flex-1 min-w-0 text-sm font-bold text-slate-900 truncate" title={name}>
-          {name}
-        </h3>
+        <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h3 className="min-w-0 text-sm font-bold text-slate-900 truncate" title={name}>
+            {name}
+          </h3>
+          {/* Đã nộp: biển số lên đầu thẻ (tiết kiệm một mục); đang chờ: danh sách xe + trạng thái ở thân thẻ. */}
+          {!isPending &&
+            group.assignments.map((a) => (
+              <span
+                key={a.id}
+                className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono-data text-[11px] font-semibold text-slate-700"
+              >
+                {plateOf(a)}
+              </span>
+            ))}
+        </div>
         {justSigned && (
           <span className="text-[11px] font-semibold text-emerald-700">{t('incidents.completion.team.justSigned')}</span>
         )}
@@ -96,11 +124,11 @@ export const TeamCompletionCard: React.FC<TeamCompletionCardProps> = ({ group, n
         </span>
       </header>
 
-      <div className="p-4 space-y-4">
-        {/* Xe của tổ */}
-        <section className="space-y-1.5">
-          <p className={sectionLabelClass}>{t('incidents.completion.team.vehicles')}</p>
-          {isPending ? (
+      {isPending ? (
+        <div className="p-4 space-y-3">
+          {/* Xe của tổ đang làm: trạng thái + đã ở trạng thái đó bao lâu */}
+          <section className="space-y-1.5">
+            <p className={sectionLabelClass}>{t('incidents.completion.team.vehicles')}</p>
             <ul className="space-y-1">
               {group.assignments.map((a) => {
                 const status = ASSIGNMENT_VEHICLE_STATUS[a.status];
@@ -119,26 +147,15 @@ export const TeamCompletionCard: React.FC<TeamCompletionCardProps> = ({ group, n
                 );
               })}
             </ul>
-          ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {group.assignments.map((a) => (
-                <span
-                  key={a.id}
-                  className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 font-mono-data text-[11px] font-semibold text-slate-700"
-                >
-                  {plateOf(a)}
-                </span>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {isPending ? (
+          </section>
           <p className="text-xs text-slate-500">{t('incidents.completion.team.pendingHint')}</p>
-        ) : !report ? (
-          <p className="text-xs text-slate-500">{t('incidents.completion.team.noReport')}</p>
-        ) : (
-          <>
+        </div>
+      ) : !report ? (
+        <p className="p-4 text-xs text-slate-500">{t('incidents.completion.team.noReport')}</p>
+      ) : (
+        // Hai cột từ lg: trái = kết quả + số liệu + ảnh, phải = bàn giao + chữ ký → một tổ vừa một màn, không phải cuộn.
+        <div className="p-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
+          <div className="min-w-0 space-y-4">
             {/* Kết quả xử lý */}
             <section className="space-y-1.5">
               <p className={sectionLabelClass}>{t('incidents.completion.team.summary')}</p>
@@ -187,12 +204,14 @@ export const TeamCompletionCard: React.FC<TeamCompletionCardProps> = ({ group, n
                 />
               )}
             </section>
+          </div>
 
+          <aside className="min-w-0 space-y-4 pt-4 border-t border-slate-100 lg:pt-0 lg:border-t-0 lg:pl-5 lg:border-l">
             {/* Bàn giao */}
             {(report.handoverEntity || report.handoverContactName || report.handoverContactPhone || report.handoverNotes) && (
               <section className="space-y-1.5">
                 <p className={sectionLabelClass}>{t('incidents.completion.team.handover')}</p>
-                <dl className="rounded-lg border border-slate-200 divide-y divide-slate-100 text-xs">
+                <dl className="space-y-2 text-xs">
                   {report.handoverEntity && (
                     <HandoverRow label={t('incidents.completion.team.handoverTo')} value={report.handoverEntity} />
                   )}
@@ -203,7 +222,7 @@ export const TeamCompletionCard: React.FC<TeamCompletionCardProps> = ({ group, n
                       mono={!report.handoverContactName}
                     />
                   )}
-                  {report.handoverNotes && (
+                  {report.handoverNotes && !isAutoHandoverNote(report) && (
                     <HandoverRow label={t('incidents.completion.team.handoverNotes')} value={report.handoverNotes} />
                   )}
                 </dl>
@@ -211,47 +230,46 @@ export const TeamCompletionCard: React.FC<TeamCompletionCardProps> = ({ group, n
             )}
 
             {/* Chữ ký — đọc như phần cuối biên bản */}
-            <section className="pt-3 border-t border-dashed border-slate-200">
-              <p className={`${sectionLabelClass} mb-2`}>{t('incidents.completion.team.signature')}</p>
-              <div className="flex flex-col sm:flex-row sm:items-end gap-3">
-                {report.signatureUrl ? (
-                  <button
-                    type="button"
-                    onClick={() => onOpenMedia([report.signatureUrl!], 0, name, 'signature')}
-                    title={t('incidents.completion.team.zoomSignature')}
-                    aria-label={t('incidents.completion.team.zoomSignature')}
-                    className="group w-full sm:w-56 h-24 shrink-0 rounded-lg border border-slate-300 bg-white p-2 hover:border-slate-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
-                  >
-                    <SafeSignatureImage
-                      src={report.signatureUrl}
-                      alt={t('incidents.completion.team.signature')}
-                    />
-                  </button>
-                ) : (
-                  <div className="w-full sm:w-56 h-24 shrink-0 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center px-3 text-center text-[11px] text-slate-500">
-                    {t('incidents.completion.team.noSignature')}
-                  </div>
-                )}
-                <div className="text-xs text-slate-600 space-y-0.5">
-                  <p className="flex items-center gap-1.5 font-semibold text-slate-800">
-                    <PenLine className="w-3.5 h-3.5 text-slate-400" />
-                    {t('incidents.completion.team.signedBy', {
-                      name: report.signerName || t('incidents.completion.team.unknownSigner'),
-                    })}
-                  </p>
-                  {signedAt && <p className="font-mono-data text-slate-500 pl-5">{formatDateTime(signedAt)}</p>}
-                </div>
+            <section className="space-y-1.5">
+              <p className={sectionLabelClass}>{t('incidents.completion.team.signature')}</p>
+              {report.signatureUrl ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenMedia([report.signatureUrl!], 0, name, 'signature')}
+                  title={t('incidents.completion.team.zoomSignature')}
+                  aria-label={t('incidents.completion.team.zoomSignature')}
+                  className="block w-44 h-16 rounded-lg border border-slate-300 bg-white p-1.5 hover:border-slate-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+                >
+                  <SafeSignatureImage
+                    src={report.signatureUrl}
+                    alt={t('incidents.completion.team.signature')}
+                  />
+                </button>
+              ) : (
+                <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
+                  {t('incidents.completion.team.noSignature')}
+                </p>
+              )}
+              <div className="text-xs space-y-0.5">
+                <p className="flex items-center gap-1.5 font-semibold text-slate-800">
+                  <PenLine className="w-3.5 h-3.5 text-slate-400" />
+                  {t('incidents.completion.team.signedBy', {
+                    name: report.signerName || t('incidents.completion.team.unknownSigner'),
+                  })}
+                </p>
+                {signedAt && <p className="font-mono-data text-slate-500 pl-5">{formatDateTime(signedAt)}</p>}
               </div>
             </section>
-          </>
-        )}
-      </div>
+          </aside>
+        </div>
+      )}
     </article>
   );
 };
 
+// Cột phải hẹp → nhãn trên, giá trị dưới.
 const HandoverRow: React.FC<{ label: string; value: string; mono?: boolean }> = ({ label, value, mono }) => (
-  <div className="grid grid-cols-[8.5rem_1fr] gap-3 px-3 py-2">
+  <div className="space-y-0.5">
     <dt className="text-slate-500">{label}</dt>
     <dd className={`text-slate-800 break-words ${mono ? 'font-mono-data' : ''}`}>{value}</dd>
   </div>

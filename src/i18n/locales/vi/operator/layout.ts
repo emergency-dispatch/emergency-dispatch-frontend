@@ -32,6 +32,8 @@ export const layoutVi = {
     notifications: 'Thông báo',
     createIncident: 'Tạo sự cố',
     createIncidentHint: 'Tạo sự cố từ tin báo ngoài app',
+    resumeDraft: 'Tiếp tục bản nháp',
+    resumeDraftHint: 'Mở lại tin báo đang nhập dở',
     unreadSuffix: ' ({{count}} chưa đọc)',
     markAllRead: 'Đọc tất cả',
     escalatingBanner: '{{count}} sự cố đang leo thang, chưa có đơn vị nhận',
@@ -166,6 +168,9 @@ export const layoutVi = {
     fieldRequestBackupContent: 'cần thêm {{count}} xe {{type}}',
     teamCompletedTitle: 'Tổ đã nghiệm thu',
     teamCompletedMessage: '{{team}} đã ký nghiệm thu · {{incident}}',
+    fieldReportTitle: 'Tổ cứu hộ báo sự cố hiện trường',
+    fieldReportMessage: '{{reporter}} phát hiện "{{incident}}" tại {{address}}. Tổ đang xử lý tại hiện trường.',
+    fieldReportUnknownReporter: 'Nhân viên cứu hộ',
     // Đội từ chối / không phản hồi: báo ở mọi trang vì Operator có thể đang xem ca khác.
     crewRejectedTitle: 'Đội từ chối nhiệm vụ',
     crewTimeoutTitle: 'Đội không phản hồi',

@@ -65,6 +65,8 @@ const CONGESTION_LEVELS: readonly TrafficCongestionLevel[] = ['Low', 'Moderate',
 export interface AutoDispatchSettings {
   enabled: boolean;
   minConfidence: number;
+  /** BR-27: số phút xe hồi sức sau nghiệm thu (cùng bản ghi /settings/dispatch) — ước lượng giờ xe sẵn sàng lại. */
+  recoveryMinutes?: number;
 }
 
 /** Mirror EscalationSettingsDto (GET /api/settings/escalation). */
@@ -232,13 +234,16 @@ export const liveMapService = {
    */
   async getAutoDispatchSettings(): Promise<AutoDispatchSettings> {
     const record = await unwrapApi(
-      apiClient.get<ApiResponse<{ values: { autoDispatchEnabled?: boolean; autoDispatchMinConfidence?: number } }>>(
-        '/settings/dispatch'
-      )
+      apiClient.get<
+        ApiResponse<{
+          values: { autoDispatchEnabled?: boolean; autoDispatchMinConfidence?: number; recoveryMinutes?: number };
+        }>
+      >('/settings/dispatch')
     );
     return {
       enabled: !!record.values.autoDispatchEnabled,
       minConfidence: record.values.autoDispatchMinConfidence ?? 0.9,
+      recoveryMinutes: record.values.recoveryMinutes,
     };
   },
 

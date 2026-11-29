@@ -3,6 +3,7 @@ import { Lock, Search, X } from 'lucide-react';
 import { DateRangeFilter, YMD_PATTERN } from '../common/DateRangeFilter';
 import { AuditDetailDrawer } from './AuditDetailDrawer';
 import { AuditTrailTable } from './AuditTrailTable';
+import { ActorFilter, type ActorOption } from './ActorFilter';
 import { auditActionMeta } from './auditMeta';
 import { Notice, Pagination } from '../common/ui';
 import { inputClass, labelClass } from '../common/styles';
@@ -21,6 +22,7 @@ export const IncidentAuditTab: React.FC = () => {
 
   const [incidentId, setIncidentId] = useState(() => initial.text('incident'));
   const [action, setAction] = useState<AuditAction | ''>(() => initial.oneOf('action', AUDIT_ACTIONS));
+  const [actor, setActor] = useState<ActorOption | null>(null);
   const [fromDate, setFromDate] = useState(() => dateParam('from'));
   const [toDate, setToDate] = useState(() => dateParam('to'));
   const [pageIndex, setPageIndex] = useState(1);
@@ -33,6 +35,7 @@ export const IncidentAuditTab: React.FC = () => {
     incidentId: isGuid ? debouncedIncident : undefined,
     incidentCode: !isGuid && debouncedIncident ? debouncedIncident : undefined,
     action: action || undefined,
+    actorId: actor?.id,
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
   };
@@ -48,11 +51,12 @@ export const IncidentAuditTab: React.FC = () => {
       setPageIndex(1);
     };
 
-  const hasFilter = !!(incidentId || action || fromDate || toDate);
+  const hasFilter = !!(incidentId || action || actor || fromDate || toDate);
 
   const clearFilters = () => {
     setIncidentId('');
     setAction('');
+    setActor(null);
     setFromDate('');
     setToDate('');
     setPageIndex(1);
@@ -61,7 +65,7 @@ export const IncidentAuditTab: React.FC = () => {
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
           <div className="space-y-1.5">
             <label className={labelClass}>{t('admin.monitoring.audit.incidentId')}</label>
             <div className="relative">
@@ -75,6 +79,7 @@ export const IncidentAuditTab: React.FC = () => {
             </div>
             <p className="text-[11px] text-slate-500">{t('admin.monitoring.audit.incidentIdHint')}</p>
           </div>
+          <ActorFilter value={actor} onChange={withPageReset(setActor)} />
           <div className="space-y-1.5">
             <label className={labelClass}>{t('admin.monitoring.audit.action')}</label>
             <select
@@ -126,6 +131,7 @@ export const IncidentAuditTab: React.FC = () => {
         loading={query.loading}
         selectedId={selected?.id ?? null}
         onSelect={setSelected}
+        onFilterActor={withPageReset<ActorOption | null>(setActor)}
       />
 
       {query.data && (

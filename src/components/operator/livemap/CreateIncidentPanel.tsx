@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ChevronDown,
@@ -30,8 +31,10 @@ import {
 } from '../../../types/incident';
 import type { NearbyIncident } from '../../../utils/nearbyIncidents';
 import type { PickedPoint } from './MapPickLocation';
-import i18n, { useTranslation } from '../../../i18n';
+import i18n, { dateLocale, useTranslation } from '../../../i18n';
 import { IncidentTypePicker } from '../incidents/IncidentTypePicker';
+import { useAuth } from '../../../hooks/useAuth';
+import { clearCreateIncidentDraft, loadCreateIncidentDraft, saveCreateIncidentDraft } from './createIncidentDraft';
 
 // Khớp CreateOperatorIncidentDtoValidator của backend.
 const NOTES_MIN_LENGTH = 5;
@@ -61,7 +64,7 @@ interface CreateIncidentPanelProps {
   nearby: NearbyIncident[];
   onViewIncident: (id: string) => void;
   onClose: () => void;
-  /** Tăng lên = trang yêu cầu đóng form (bấm lại icon Live Map) → như nút Hủy, có dữ liệu thì hỏi. */
+  /** Tăng lên = trang yêu cầu đóng form (bấm lại icon Live Map) → đóng, giữ bản nháp. */
   closeRequestKey?: number;
   /** Tạo xong → trang chọn sự cố mới để mở gợi ý xe. */
   onCreated: (info: IncidentCreatedInfo) => void;
@@ -108,23 +111,32 @@ export const CreateIncidentPanel: React.FC<CreateIncidentPanelProps> = ({
   const area = resolveServiceArea(serviceArea);
   const outsideKm = position ? distanceOutsideAreaKm(position, area) : 0;
 
-  const [source, setSource] = useState<OperatorIncidentSource | null>(null);
-  const [category, setCategory] = useState<ConfirmableCategory | null>(null);
+  // Bản nháp lần trước (rời trang giữa chừng) → điền lại; ghim do trang khôi phục và truyền vào qua `position`.
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const [draft] = useState(() => loadCreateIncidentDraft(userId));
+
+  const [source, setSource] = useState<OperatorIncidentSource | null>(draft?.source ?? null);
+  const [category, setCategory] = useState<ConfirmableCategory | null>(draft?.category ?? null);
   // §31: loại chi tiết trong nhóm (mặc định loại chung của nhóm, mã trùng tên nhóm).
-  const [typeCode, setTypeCode] = useState<string | null>(null);
-  const [severity, setSeverity] = useState<SeverityLevel | null>(null);
-  const [address, setAddress] = useState('');
+  const [typeCode, setTypeCode] = useState<string | null>(draft?.typeCode ?? null);
+  const [severity, setSeverity] = useState<SeverityLevel | null>(draft?.severity ?? null);
+  const [address, setAddress] = useState(draft?.address ?? '');
   // Địa chỉ do Operator gõ thì không bị địa chỉ tra ngược từ ghim ghi đè.
-  const addressTypedRef = useRef(false);
+  const addressTypedRef = useRef(draft?.addressTyped ?? false);
+  // Nháp đã có địa chỉ cho đúng ghim này → khỏi tra ngược lại lúc mở.
+  const skipGeocodeRef = useRef(draft?.position && draft.address ? draft.position : null);
   const [resolvingAddress, setResolvingAddress] = useState(false);
-  const [notes, setNotes] = useState('');
-  const [reporterOpen, setReporterOpen] = useState(false);
-  const [reporterName, setReporterName] = useState('');
-  const [reporterPhone, setReporterPhone] = useState('');
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [mediaUrls, setMediaUrls] = useState<string[]>([]);
+  const [notes, setNotes] = useState(draft?.notes ?? '');
+  const [reporterName, setReporterName] = useState(draft?.reporterName ?? '');
+  const [reporterPhone, setReporterPhone] = useState(draft?.reporterPhone ?? '');
+  const [reporterOpen, setReporterOpen] = useState(
+    !!(draft?.reporterName || draft?.reporterPhone) || (!!draft?.source && SOURCES_WITH_REPORTER.includes(draft.source))
+  );
+  const [title, setTitle] = useState(draft?.title ?? '');
+  const [description, setDescription] = useState(draft?.description ?? '');
+  const [mediaUrls, setMediaUrls] = useState<string[]>(draft?.mediaUrls ?? []);
+  const [moreOpen, setMoreOpen] = useState(!!(draft?.title || draft?.description || draft?.mediaUrls.length));
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
@@ -143,6 +155,9 @@ export const CreateIncidentPanel: React.FC<CreateIncidentPanelProps> = ({
   // Ghim mới → tra ngược địa chỉ (chỉ khi Operator chưa tự gõ).
   useEffect(() => {
     if (!position || addressTypedRef.current) return;
+    const skip = skipGeocodeRef.current;
+    skipGeocodeRef.current = null;
+    if (skip && skip.lat === position.lat && skip.lng === position.lng) return;
     let cancelled = false;
     setResolvingAddress(true);
     mapboxService
@@ -167,19 +182,52 @@ export const CreateIncidentPanel: React.FC<CreateIncidentPanelProps> = ({
     else onClose();
   };
 
+  const keepEditing = () => setConfirmDiscard(false);
+  // Chỉ Hủy / X / Esc mới bỏ nháp; rời trang bằng đường khác thì nháp còn đó.
+  const discard = () => {
+    clearCreateIncidentDraft();
+    onClose();
+  };
+
+  // Lưu nháp sau mỗi thay đổi; xóa hết dữ liệu thì xóa luôn nháp.
+  useEffect(() => {
+    if (!userId) return;
+    if (!dirty) {
+      clearCreateIncidentDraft();
+      return;
+    }
+    saveCreateIncidentDraft({
+      userId,
+      position,
+      address,
+      addressTyped: addressTypedRef.current,
+      source,
+      category,
+      typeCode,
+      severity,
+      notes,
+      reporterName,
+      reporterPhone,
+      title,
+      description,
+      mediaUrls,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, dirty, position?.lat, position?.lng, address, source, category, typeCode, severity, notes, reporterName, reporterPhone, title, description, mediaUrls]);
+
   // Chỉ phản ứng với yêu cầu mới, không với số đã có từ lúc mở form.
   const handledCloseRequestRef = useRef(closeRequestKey);
   useEffect(() => {
     if (closeRequestKey === handledCloseRequestRef.current) return;
     handledCloseRequestRef.current = closeRequestKey;
-    if (!submitting) requestClose();
+    if (!submitting) onClose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [closeRequestKey]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || submitting) return;
-      if (confirmDiscard) setConfirmDiscard(false);
+      if (confirmDiscard) keepEditing();
       else requestClose();
     };
     window.addEventListener('keydown', onKey);
@@ -261,6 +309,7 @@ export const CreateIncidentPanel: React.FC<CreateIncidentPanelProps> = ({
       setErrorJump((n) => n + 1);
       return;
     }
+    clearCreateIncidentDraft();
     onCreated(
       {
         incidentId: result.incidentId,
@@ -301,6 +350,13 @@ export const CreateIncidentPanel: React.FC<CreateIncidentPanelProps> = ({
 
       {/* Body */}
       <div ref={bodyRef} className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-5">
+        {draft && (
+          <p className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-800">
+            {t('liveMap.create.draftRestored', {
+              time: new Date(draft.savedAt).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }),
+            })}
+          </p>
+        )}
         {error && (
           <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
             <p className="font-semibold">{error.message}</p>
@@ -641,30 +697,45 @@ export const CreateIncidentPanel: React.FC<CreateIncidentPanelProps> = ({
       </div>
 
       {/* Xác nhận bỏ dữ liệu đang nhập */}
-      {confirmDiscard && (
-        <div className="absolute inset-0 z-10 bg-slate-900/40 flex items-end" role="dialog" aria-modal="true">
-          <div className="w-full bg-white rounded-t-2xl p-4 space-y-3 shadow-2xl">
-            <p className="text-sm font-bold text-slate-900">{t('liveMap.create.discardTitle')}</p>
-            <p className="text-xs text-slate-500">{t('liveMap.create.discardBody')}</p>
+      {/* Giữa màn hình, phủ cả bản đồ: yêu cầu đóng thường đến từ ngoài form (nav, nút trên bản đồ) → hộp ở đáy form dễ bị lỡ. */}
+      {confirmDiscard && createPortal(
+        <div
+          className="fixed inset-0 z-[1500] flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('liveMap.create.discardTitle')}
+          onClick={keepEditing}
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start gap-3">
+              <span className="w-9 h-9 rounded-full bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </span>
+              <div className="space-y-1">
+                <p className="text-sm font-bold text-slate-900">{t('liveMap.create.discardTitle')}</p>
+                <p className="text-xs text-slate-500">{t('liveMap.create.discardBody')}</p>
+              </div>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 autoFocus
-                onClick={() => setConfirmDiscard(false)}
+                onClick={keepEditing}
                 className="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs"
               >
                 {t('liveMap.create.keepEditing')}
               </button>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={discard}
                 className="py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs"
               >
                 {t('liveMap.create.discard')}
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

@@ -48,6 +48,7 @@ import type { IncidentTypeDto, RescueUnitTypeDto } from '../types/typeCatalog';
 import { unitTypeLabel as catalogUnitTypeLabel } from '../components/admin/fleetMeta';
 import { typeCatalogService } from '../services/typeCatalogService';
 import type { DispatchAlgorithm, DispatchVehicleType, Station, Vehicle, VehicleStatus } from '../types/vehicle';
+import { coolDownInfo } from '../utils/coolDown';
 
 // Poll dự phòng: sự cố, lượt phân công, trạng thái xe, khóa mềm đều có sự kiện SignalR — poll chỉ để bù khi mất kết nối.
 const POLL_MS = 60000;
@@ -186,6 +187,9 @@ interface RescueUnitStatusEvent {
   latitude?: number | null;
   longitude?: number | null;
   isDeleted?: boolean;
+  /** BR-27: giờ hết hồi sức (chỉ có khi status = CoolDown). */
+  coolDownUntil?: string | null;
+  changedAt?: string;
 }
 
 interface IncidentLockEvent {
@@ -254,7 +258,9 @@ export interface OperatorAlert {
     /** §31.E: AI đủ tin cậy nhưng bỏ qua (nghi trùng, hết xe…) → Operator xử lý. */
     | 'auto_dispatch_skipped'
     /** BR-07: hệ thống vừa gộp thêm SOS trùng vào sự cố này (một thẻ cho mỗi sự cố, cộng dồn số người báo). */
-    | 'linked_report';
+    | 'linked_report'
+    /** §64: tổ cứu hộ phát hiện sự cố ngoài hiện trường và tự nhận xử lý (sự cố tới thẳng trạng thái đang xử lý). */
+    | 'field_report';
   /** Sự cố liên quan; `traffic_escalation` dùng `trafficJamId` (incidentId = id điểm ùn tắc). */
   incidentId: string;
   trafficJamId?: string;
@@ -482,6 +488,11 @@ interface DispatchContextValue {
   supplementVersions: Map<string, number>;
   /** Tài khoản chưa được Admin gán trạm phụ trách → các màn Operator hiện hướng dẫn thay vì dữ liệu. */
   stationNotAssigned: string | null;
+  /**
+   * §66: số ca chờ duyệt backend chưa trả (hàng đợi chỉ trả 200 mục ưu tiên cao nhất, tổng ở X-Total-Count).
+   * Bộ đếm "ca chờ duyệt" = ca đang có trong store + số này. Tính lại mỗi lần tải hàng đợi.
+   */
+  queueHiddenCount: number;
   /** Lượt điều phối đã biết theo sự cố (đang chạy + đã kết thúc) — màn Nghiệm thu nhóm theo tổ (§26.2). */
   assignmentsByIncident: Map<string, DispatchAssignmentResponseDto[]>;
 }
@@ -536,6 +547,7 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [supplementVersions, setSupplementVersions] = useState<Map<string, number>>(new Map());
   const [fieldRequests, setFieldRequests] = useState<FieldRequestDto[]>([]);
   const [stationNotAssigned, setStationNotAssigned] = useState<string | null>(null);
+  const [queueHiddenCount, setQueueHiddenCount] = useState(0);
   const knownIncidentIdsRef = useRef<Set<string> | null>(null);
   const [incomingTransferNotes, setIncomingTransferNotes] = useState<Map<string, IncomingTransferNote>>(new Map());
   // Chuyển trạm tới mình, đang chờ ReceiveNewIncident (backend gửi ngay sau) để biết sự cố có lên modal không.
@@ -769,6 +781,8 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         announceIncoming(arrived.filter((id) => !selfUnlinkedIdsRef.current.delete(id)));
       }
       knownIncidentIdsRef.current = new Set([...(knownIncidentIdsRef.current ?? []), ...freshIds]);
+      // §66: ca SignalR đẩy tới sau đó vẫn vào store như cũ → tổng = ca trong store + phần backend chưa trả.
+      setQueueHiddenCount(Math.max(0, (queueRes.totalCount ?? queueRes.data.length) - queueRes.data.length));
       setIncidentsError(null);
       setStationNotAssigned(null);
     } catch (err) {
@@ -880,7 +894,25 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const createdByMe = !!dto.source && dto.source !== 'CitizenApp' && dto.verifiedByUserId === myUserIdRef.current;
         // Báo cáo chính mình vừa tách khỏi sự cố gốc → vẫn vào hàng đợi (đã tô sáng), không bật popup.
         const unlinkedByMe = selfUnlinkedIdsRef.current.delete(dto.id);
-        if (!createdByMe && !unlinkedByMe) announceIncoming([dto.id]);
+        // §64: tổ tự phát hiện → sự cố đã xác minh, tổ đang ở hiện trường: không lên modal tin báo mới (chỉ ca chờ duyệt),
+        // báo bằng thẻ thông báo + âm nhẹ (khác còi / bíp SOS); Cấp 3 vẫn bíp ưu tiên.
+        if (dto.source === 'RescueTeam' || dto.isFieldReportedByTeam) {
+          pushOperatorAlert(
+            {
+              kind: 'field_report',
+              incidentId: dto.id,
+              title: i18n.t('layout.operatorAlerts.fieldReportTitle'),
+              message: i18n.t('layout.operatorAlerts.fieldReportMessage', {
+                reporter: dto.reporterName || i18n.t('layout.operatorAlerts.fieldReportUnknownReporter'),
+                incident: dto.title,
+                address: dto.locationAddress,
+              }),
+            },
+            INFO_ALERT_MS
+          );
+          if (mapIncidentResponseToIncident(dto, getLanguage()).severity === 3) staffAudioService.playPriorityBeep();
+          else staffAudioService.playSuccessChime();
+        } else if (!createdByMe && !unlinkedByMe) announceIncoming([dto.id]);
         // Sự cố chuyển tới đã qua thẩm định → không lên modal (chỉ hiện sự cố chờ duyệt) → báo bằng toast.
         const transfer = awaitingTransferredRef.current.get(dto.id);
         if (transfer) {
@@ -938,6 +970,9 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   stationId: evt.stationId,
                   currentLat: evt.latitude ?? u.currentLat,
                   currentLng: evt.longitude ?? u.currentLng,
+                  // BR-27: giữ giờ hết hồi sức chính xác (API danh sách xe chưa trả trường này).
+                  coolDownUntil: evt.status === 'CoolDown' ? evt.coolDownUntil ?? null : null,
+                  updatedAt: evt.changedAt ?? u.updatedAt,
                 }
               : u
           );
@@ -1302,6 +1337,7 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [units, user?.stationId]
   );
 
+  const recoveryMinutes = autoDispatchSettings?.recoveryMinutes;
   const vehicles = useMemo<Vehicle[]>(() => {
     const now = Date.now();
     return units.flatMap((unit) => {
@@ -1347,10 +1383,11 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             (!!assignment &&
               !!unit.lastLocationUpdateAt &&
               new Date(unit.lastLocationUpdateAt).getTime() >= new Date(assignment.dispatchedAt).getTime()),
+          coolDown: coolDownInfo(unit, recoveryMinutes),
         },
       ];
     });
-  }, [units, activeAssignmentByUnit, positions]);
+  }, [units, activeAssignmentByUnit, positions, recoveryMinutes]);
 
   const assignmentsByIncident = useMemo(() => {
     const byIncident = new Map<string, DispatchAssignmentResponseDto[]>();
@@ -1895,6 +1932,7 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         markLinkedReportsSeen,
         supplementVersions,
         stationNotAssigned,
+        queueHiddenCount,
         assignmentsByIncident,
       }}
     >

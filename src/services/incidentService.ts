@@ -164,9 +164,12 @@ export const incidentService = {
    * Hàng đợi sự cố chờ Operator xác minh (Pending + AiProcessed), đã sắp xếp
    * ưu tiên sẵn ở backend (Unclassified/Severity giảm dần, cùng mức thì FIFO).
    */
-  async getQueue(): Promise<ApiResponse<IncidentResponseDto[]>> {
+  async getQueue(): Promise<ApiResponse<IncidentResponseDto[]> & { totalCount?: number }> {
     const response = await apiClient.get<ApiResponse<IncidentResponseDto[]>>('/Incidents/queue');
-    return response.data;
+    // §66: backend chỉ trả tối đa 200 mục ưu tiên cao nhất; tổng số ca chờ thật nằm ở header X-Total-Count.
+    const raw = response.headers?.['x-total-count'];
+    const total = raw === undefined || raw === null || raw === '' ? NaN : Number(raw);
+    return { ...response.data, totalCount: Number.isFinite(total) ? total : undefined };
   },
 
   /**

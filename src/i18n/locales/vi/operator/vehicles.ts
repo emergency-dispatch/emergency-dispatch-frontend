@@ -19,6 +19,14 @@ export const vehiclesVi = {
     onHotspot: 'Xe đang giải tỏa điểm ùn tắc — hủy giao hoặc đóng điểm ùn tắc trước.',
     other: 'Không đổi được trạng thái lúc này.',
   },
+  // BR-27: thời gian hồi sức còn lại (Operator + Admin dùng chung).
+  coolDown: {
+    remaining: 'còn {{count}} phút',
+    almostDone: 'sắp xong',
+    readyAt: 'Sẵn sàng lại lúc {{time}}',
+    readyAround: 'Sẵn sàng lại khoảng {{time}}',
+    configured: 'Hồi sức {{minutes}} phút sau nghiệm thu (Admin cấu hình)',
+  },
   page: {
     setMaintenanceDone: 'Đã đặt xe {{plate}} sang Bảo trì.',
     setAvailableDone: 'Xe {{plate}} đã Sẵn sàng.',

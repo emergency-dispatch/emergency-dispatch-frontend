@@ -130,7 +130,7 @@ export const CaseAssignments: React.FC<CaseAssignmentsProps> = ({
                     </span>
                   ) : (
                     <span style={{ color: statusMeta.color }} className="font-semibold">
-                      {isSelf ? 'Tổ tự nhận · Đang tại hiện trường' : t(`enums.vehicleStatus.${vehicle.status}`)}
+                      {isSelf ? t('incidents.selfDispatch.vehicleStatus') : t(`enums.vehicleStatus.${vehicle.status}`)}
                     </span>
                   )}
                   {!hasReported &&

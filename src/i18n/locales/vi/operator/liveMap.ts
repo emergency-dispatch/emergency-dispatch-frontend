@@ -63,9 +63,10 @@ export const liveMapVi = {
   // Thẩm định ca chờ duyệt (drawer của Hàng đợi; key giữ tên cũ).
   triage: {
     gone: 'Ca bạn đang mở không còn chờ thẩm định (đã hủy, đã gộp, AI đã tự điều phối hoặc đã có người xử lý).',
-    leavePrompt: 'Bạn đang nhập dở. Rời ca này thì nội dung chưa lưu sẽ mất.',
+    leaveTitle: 'Rời ca đang thẩm định?',
+    leavePrompt: 'Bạn đang nhập dở (ghi chú, lý do hủy hoặc chuyển trạm…). Rời ca này thì nội dung chưa lưu sẽ mất.',
     leave: 'Rời ca',
-    stay: 'Ở lại',
+    stay: 'Tiếp tục nhập',
   },
   // Hồ sơ ca đã duyệt / đã điều.
   dossier: {
@@ -233,6 +234,7 @@ export const liveMapVi = {
     discardBody: 'Tin báo chưa được tạo. Nội dung đã nhập sẽ mất.',
     keepEditing: 'Tiếp tục nhập',
     discard: 'Bỏ',
+    draftRestored: 'Đã khôi phục bản nháp lưu lúc {{time}}. Bấm Hủy nếu muốn bỏ.',
   },
   legend: {
     open: 'Chú thích',

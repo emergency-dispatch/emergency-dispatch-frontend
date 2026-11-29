@@ -178,8 +178,16 @@ const Ticket: React.FC<{
   );
 };
 
-/** Bảng chi tiết của một ca dưới dải AI. */
-const TicketPanel: React.FC<{ item: AiWorkingItem; now: number; onClose: () => void }> = ({ item, now, onClose }) => {
+/**
+ * Bảng chi tiết của một ca dưới dải AI. Cũng dùng trong popup marker AI trên Live Map (`embedded`: bỏ viền màu và
+ * khoảng đệm vì popup đã có; không truyền `onClose` thì không có nút X — popup có nút đóng riêng).
+ */
+export const TicketPanel: React.FC<{ item: AiWorkingItem; now: number; onClose?: () => void; embedded?: boolean }> = ({
+  item,
+  now,
+  onClose,
+  embedded = false,
+}) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { incidentKindLabel } = useDispatchStore();
@@ -193,21 +201,23 @@ const TicketPanel: React.FC<{ item: AiWorkingItem; now: number; onClose: () => v
 
   return (
     <div className="flex">
-      <span aria-hidden className="w-1 shrink-0 bg-indigo-400" style={railStyle(item)} />
-      <div className="flex-1 min-w-0 p-3.5 space-y-3">
+      {!embedded && <span aria-hidden className="w-1 shrink-0 bg-indigo-400" style={railStyle(item)} />}
+      <div className={`flex-1 min-w-0 space-y-3 ${embedded ? '' : 'p-3.5'}`}>
         <div className="flex items-start gap-2">
           <div className="flex-1 min-w-0">
             <p className="font-mono-data text-sm font-bold text-slate-900">{incident.code || '—'}</p>
             <p className="mt-0.5 text-xs text-slate-600 line-clamp-2">{incident.area}</p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('layout.aiLane.close')}
-            className="p-1 -m-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('layout.aiLane.close')}
+              className="p-1 -m-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -253,7 +263,7 @@ const TicketPanel: React.FC<{ item: AiWorkingItem; now: number; onClose: () => v
           <button
             type="button"
             onClick={() => {
-              onClose();
+              onClose?.();
               navigate(INCIDENT_QUEUE_PATH, { state: { queueTab: 'ai' } });
             }}
             title={t('layout.aiLane.viewInQueueHint')}

@@ -22,6 +22,13 @@ export const vehiclesEn: Messages<typeof vehiclesVi> = {
     onHotspot: 'Vehicle is clearing a traffic jam — unassign it or close the jam first.',
     other: 'The status cannot be changed right now.',
   },
+  coolDown: {
+    remaining: '{{count}} min left',
+    almostDone: 'almost done',
+    readyAt: 'Available again at {{time}}',
+    readyAround: 'Available again around {{time}}',
+    configured: 'Cool-down of {{minutes}} min after sign-off (set by Admin)',
+  },
   page: {
     setMaintenanceDone: 'Vehicle {{plate}} set to maintenance.',
     setAvailableDone: 'Vehicle {{plate}} is now available.',

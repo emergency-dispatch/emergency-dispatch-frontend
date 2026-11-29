@@ -9,6 +9,7 @@ import {
   MapPinOff,
   MessageSquarePlus,
   Radio,
+  ShieldAlert,
   TrafficCone,
   UserX,
   X,
@@ -113,6 +114,13 @@ const KIND_META: Record<
     className: 'border-blue-200 bg-white text-slate-800',
     iconClassName: 'text-blue-600',
     action: 'viewLinked',
+  },
+  // §64: tổ tự phát hiện + đang xử lý tại hiện trường → xem ca trên Live Map (điều thêm tổ / hủy như ca thường).
+  field_report: {
+    icon: ShieldAlert,
+    className: 'border-emerald-200 bg-white text-slate-800',
+    iconClassName: 'text-emerald-600',
+    action: 'viewOnMap',
   },
 };
 

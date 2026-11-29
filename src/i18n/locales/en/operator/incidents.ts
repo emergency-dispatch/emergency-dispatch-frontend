@@ -17,6 +17,8 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
     loading: 'Loading the incident queue...',
     empty: 'No incidents waiting',
     emptyFollowUp: 'Follow {{count}} active case(s) on the Live Map',
+    hiddenMore:
+      '{{count}} lower-priority case(s) waiting for review are not shown yet (the queue loads only the top 200). Handle the cases above to see the rest.',
     escalatedSection: 'Escalated incidents',
     escalatedGroup: 'Escalated — verify now',
     waitingSection: 'Waiting incidents',
@@ -50,6 +52,12 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
   assignmentLabel: {
     teamDisbanded: '{{name}} (disbanded)',
     unitDeleted: '{{plate}} (deleted)',
+  },
+  selfDispatch: {
+    badge: 'Self-assigned · Handling on scene',
+    vehicleStatus: 'Self-assigned · On scene',
+    externalIncident: 'Handling a field incident ({{code}})',
+    vehicleBadge: 'Self-assigned on scene',
   },
   code: {
     label: 'Incident code',
@@ -184,6 +192,7 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
       AutoDispatched: 'AI verified and dispatched vehicles',
       AutoDispatchSkipped: 'AI skipped auto-dispatch, handed to an Operator',
       StaleFlagged: 'Flagged as overdue by the system',
+      FieldReportedByTeam: 'Reported in the field by a rescue team',
     },
     trafficJamConfirmed: 'Traffic congestion confirmed',
     trafficJamDismissed: 'Congestion alert dismissed',
@@ -415,6 +424,10 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
       progressTitle: 'Sign-off progress',
       progressValue: '{{done}}/{{total}} teams',
       allDone: 'All teams have signed off',
+      progressDone: '{{done}}/{{total}} teams signed off',
+      totals: '{{victims}} people assisted · {{photos}} scene photos in total',
+      teamsLabel: 'Sign-off reports by team',
+      newReport: 'Just signed off, not viewed yet',
       noAssignments: 'No vehicle has been dispatched to this incident, so there is no completion report yet.',
       loadFailed: 'Could not load the latest completion reports.',
       reload: 'Reload',

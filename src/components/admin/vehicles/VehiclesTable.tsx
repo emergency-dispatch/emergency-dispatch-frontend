@@ -7,6 +7,7 @@ import { isOffMission } from '../../../services/admin/vehicleAdminService';
 import { ON_MISSION_UNIT_STATUSES, type RescueUnitResponseDto } from '../../../types/rescueUnit';
 import type { RescueUnitTypeDto } from '../../../types/typeCatalog';
 import { dateLocale, useTranslation } from '../../../i18n';
+import { coolDownInfo } from '../../../utils/coolDown';
 
 interface VehiclesTableProps {
   vehicles: RescueUnitResponseDto[];
@@ -20,6 +21,8 @@ interface VehiclesTableProps {
   /** §35: xe ở trạng thái nhiệm vụ → thử đưa về Sẵn sàng (backend từ chối nếu còn nhiệm vụ thật). */
   onUnstick: (vehicle: RescueUnitResponseDto) => void;
   onDelete: (vehicle: RescueUnitResponseDto) => void;
+  /** BR-27: số phút hồi sức đang cấu hình (ước lượng giờ xe sẵn sàng lại); null khi chưa tải được. */
+  recoveryMinutes?: number | null;
 }
 
 const formatTime = (iso: string | null) =>
@@ -34,6 +37,7 @@ export const VehiclesTable: React.FC<VehiclesTableProps> = ({
   onToggleMaintenance,
   onUnstick,
   onDelete,
+  recoveryMinutes,
 }) => {
   const { t } = useTranslation();
   return (
@@ -91,6 +95,8 @@ export const VehiclesTable: React.FC<VehiclesTableProps> = ({
                   <VehicleStatusBadge
                     label={statusLabel}
                     color={RESCUE_UNIT_STATUS_META[vehicle.status]?.color ?? '#94A3B8'}
+                    coolDown={coolDownInfo(vehicle, recoveryMinutes)}
+                    recoveryMinutes={recoveryMinutes}
                   />
                 </td>
                 <td className="px-4 py-3 text-xs text-slate-500 font-mono-data whitespace-nowrap">

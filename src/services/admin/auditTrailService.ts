@@ -17,6 +17,8 @@ export interface AuditTrailFilter {
   /** §38: mã sự cố SC-… đầy đủ hoặc một phần (VD "0042") — backend so khớp "chứa", không phân biệt hoa thường. */
   incidentCode?: string;
   action?: AuditAction;
+  /** Id tài khoản người thao tác. AI / Hệ thống không có tài khoản nên không lọc được theo cách này. */
+  actorId?: string;
   /** "yyyy-MM-dd" theo giờ địa phương, tính trọn ngày. */
   fromDate?: string;
   toDate?: string;
@@ -27,6 +29,7 @@ export interface SystemAuditFilter {
   /** Mọi bản ghi của một đối tượng (mở từ drawer chi tiết). */
   entityId?: string;
   action?: SystemAuditAction;
+  actorId?: string;
   /** "yyyy-MM-dd" theo giờ địa phương, tính trọn ngày. */
   fromDate?: string;
   toDate?: string;
@@ -53,6 +56,7 @@ export const auditTrailService = {
           incidentId: filter.incidentId || undefined,
           incidentCode: filter.incidentCode || undefined,
           action: filter.action,
+          actorId: filter.actorId,
           from: filter.fromDate ? startOfDay(filter.fromDate) : undefined,
           to: filter.toDate ? endOfDay(filter.toDate) : undefined,
           pageIndex: page.pageIndex ?? 1,
@@ -73,6 +77,7 @@ export const auditTrailService = {
           entityType: filter.entityType,
           entityId: filter.entityId,
           action: filter.action,
+          actorId: filter.actorId,
           from: filter.fromDate ? startOfDay(filter.fromDate) : undefined,
           to: filter.toDate ? endOfDay(filter.toDate) : undefined,
           pageIndex: page.pageIndex ?? 1,

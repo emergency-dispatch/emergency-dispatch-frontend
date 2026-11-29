@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { 
-  Camera, 
-  BrainCircuit, 
-  Truck, 
-  Navigation, 
-  CheckCircle2, 
+import {
+  Camera,
+  BrainCircuit,
+  Truck,
+  Navigation,
+  CheckCircle2,
   ArrowRight,
   Layers
 } from 'lucide-react';
@@ -112,7 +112,7 @@ export const HowItWorksSection: React.FC = () => {
   return (
     <section id="workflow" className="py-20 bg-white border-t border-slate-200 relative overflow-hidden">
       <div className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 relative z-10">
-        
+
         {/* Section Header */}
         <div className="text-center max-w-5xl mx-auto space-y-4 mb-12 sm:mb-14">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-50 border border-red-200 shadow-sm whitespace-nowrap">
@@ -138,7 +138,7 @@ export const HowItWorksSection: React.FC = () => {
         <div className="relative mb-10">
           {/* Connecting Track Line */}
           <div className="hidden md:block absolute top-7 left-[10%] right-[10%] h-0.5 bg-slate-200 z-0">
-            <div 
+            <div
               className="h-full bg-red-600 transition-all duration-500"
               style={{ width: `${((activeStep - 1) / 3) * 100}%` }}
             ></div>
@@ -155,22 +155,20 @@ export const HowItWorksSection: React.FC = () => {
                 <button
                   key={item.step}
                   onClick={() => setActiveStep(item.step)}
-                  className={`text-left p-4 rounded-xl transition-all duration-200 border flex flex-col justify-between h-full cursor-pointer ${
-                    isActive 
-                      ? 'bg-red-50/60 border-red-500 shadow-sm' 
-                      : isPast
-                        ? 'bg-white border-slate-300 hover:border-red-300'
-                        : 'bg-white border-slate-200 hover:border-slate-300'
-                  }`}
+                  className={`text-left p-4 rounded-xl transition-all duration-200 border flex flex-col justify-between h-full cursor-pointer ${isActive
+                    ? 'bg-red-50/60 border-red-500 shadow-sm'
+                    : isPast
+                      ? 'bg-white border-slate-300 hover:border-red-300'
+                      : 'bg-white border-slate-200 hover:border-slate-300'
+                    }`}
                 >
                   <div className="flex items-center justify-between mb-3">
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center font-bold text-sm shadow-sm transition-transform duration-200 shrink-0 ${
-                      isActive 
-                        ? 'bg-red-600 text-white' 
-                        : isPast 
-                          ? 'bg-red-100 text-red-600 border border-red-200' 
-                          : 'bg-slate-100 text-slate-500 border border-slate-200'
-                    }`}>
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center font-bold text-sm shadow-sm transition-transform duration-200 shrink-0 ${isActive
+                      ? 'bg-red-600 text-white'
+                      : isPast
+                        ? 'bg-red-100 text-red-600 border border-red-200'
+                        : 'bg-slate-100 text-slate-500 border border-slate-200'
+                      }`}>
                       <Icon className="w-5 h-5" />
                     </div>
                     <span className={`font-mono text-xs font-bold ${isActive ? 'text-red-600' : 'text-slate-400'}`}>
@@ -182,9 +180,8 @@ export const HowItWorksSection: React.FC = () => {
                     <span className="text-[11px] uppercase tracking-wider text-slate-500 block mb-1 font-semibold">
                       {item.subtitle}
                     </span>
-                    <h3 className={`text-sm font-bold leading-snug transition-colors ${
-                      isActive ? 'text-slate-900' : 'text-slate-700'
-                    }`}>
+                    <h3 className={`text-sm font-bold leading-snug transition-colors ${isActive ? 'text-slate-900' : 'text-slate-700'
+                      }`}>
                       {item.title}
                     </h3>
                   </div>
@@ -199,12 +196,12 @@ export const HowItWorksSection: React.FC = () => {
           if (item.step !== activeStep) return null;
 
           return (
-            <div 
+            <div
               key={item.step}
               className="rounded-2xl bg-white p-6 sm:p-8 border border-slate-200 shadow-md transition-all duration-300"
             >
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-                
+
                 {/* Left Step Overview */}
                 <div className="lg:col-span-7 space-y-6">
                   <div className="flex items-center gap-3">

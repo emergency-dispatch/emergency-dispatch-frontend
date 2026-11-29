@@ -70,6 +70,11 @@ export interface RescueUnitResponseDto {
   stationName: string;
   createdAt: string;
   updatedAt: string | null;
+  /**
+   * BR-27: hết hồi sức lúc nào. API danh sách xe hiện chưa trả (chỉ sự kiện `ReceiveRescueUnitStatus` có) — FE ghi vào
+   * từ realtime; không có thì ước lượng (`utils/coolDown.ts`).
+   */
+  coolDownUntil?: string | null;
 }
 
 /** Body của POST /api/rescue-units. Bỏ trống tọa độ → backend lấy tọa độ của trạm. */

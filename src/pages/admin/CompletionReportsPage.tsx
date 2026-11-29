@@ -189,6 +189,8 @@ const CompletionReportsPage: React.FC = () => {
         loading={list.loading}
         selectedId={selected?.id ?? null}
         onSelect={setSelected}
+        onFilterIncident={withPageReset(setIncident)}
+        incidentFiltered={!!incident}
       />
 
       {list.data && (

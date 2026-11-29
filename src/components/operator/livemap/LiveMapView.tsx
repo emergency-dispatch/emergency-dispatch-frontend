@@ -17,6 +17,7 @@ import {
   vehicle3dMarkerHtml,
 } from './glowMarkers';
 import { MapMarker } from './MapMarker';
+import { AiWorkingMarkers } from './AiWorkingMarkers';
 import { TrafficJamPopup } from './TrafficJamPopup';
 import { useDispatchStore, type ActionResult } from '../../../context/DispatchContext';
 import type { RescueUnitResponseDto } from '../../../types/rescueUnit';
@@ -32,6 +33,8 @@ import { dateLocale, useTranslation } from '../../../i18n';
 import { IncidentCode } from '../incidents/IncidentCode';
 import { gpsFarFromStationKm, isGpsSignalLost, readyAwayFromStationKm } from '../../../utils/vehicleLocation';
 import { useNow } from '../../../hooks/useNow';
+import { coolDownTitle } from '../../../utils/coolDown';
+import { CoolDownRemaining } from '../../admin/common/ui';
 import { trackingHubService } from '../../../services/realtime/incidentHubService';
 
 // Bán kính gom cụm (px trên màn hình) — các xe nằm gần nhau hơn mức này ở zoom hiện tại sẽ gộp lại.
@@ -102,7 +105,7 @@ const VehiclePopup: React.FC<{
   signalLost?: boolean;
 }> = ({ vehicle, incident, trafficJam, signalLost = false }) => {
   const { t } = useTranslation();
-  const { unitTypeLabel, assignmentsByIncident, stations } = useDispatchStore();
+  const { unitTypeLabel, assignmentsByIncident, stations, autoDispatchSettings } = useDispatchStore();
   const station = stations.find((s) => s.id === vehicle.stationId);
   const awayKm = readyAwayFromStationKm(vehicle, station);
   const isFar = gpsFarFromStationKm(vehicle, station) !== null;
@@ -127,10 +130,17 @@ const VehiclePopup: React.FC<{
         <div className="flex items-center justify-between gap-2 mt-0.5">
           <span className="text-sm font-bold text-slate-900 font-mono-data">{vehicle.plate}</span>
           <span
-            className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0"
+            className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 whitespace-nowrap"
             style={{ color: statusMeta.color, backgroundColor: `${statusMeta.color}1A` }}
+            title={vehicle.coolDown ? coolDownTitle(vehicle.coolDown, autoDispatchSettings?.recoveryMinutes) : undefined}
           >
             {statusMeta.label}
+            {vehicle.coolDown && (
+              <>
+                {' '}
+                <CoolDownRemaining info={vehicle.coolDown} />
+              </>
+            )}
           </span>
         </div>
         <p className="flex items-center gap-1 text-xs text-slate-600 mt-0.5">
@@ -495,7 +505,8 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
   }, [vehicles, stations, pinnedIncidentsById]);
   const myStationId = user?.stationId ?? null;
   const ownIncidentIds = useMemo(() => new Set(allIncidents.map((i) => i.id)), [allIncidents]);
-  // Vẽ xe đang làm nhiệm vụ (đã nhận / đang đi / tại hiện trường); hình xe theo loại (vehicle3dMarkerHtml, xoay theo heading).
+  // Vẽ xe đang làm nhiệm vụ (chờ xác nhận / đã nhận / đang đi / tại hiện trường); hình xe theo loại (vehicle3dMarkerHtml,
+  // xoay theo heading). Xe chờ xác nhận chưa có GPS nhiệm vụ → đứng ở chỗ của nó trong bãi trạm, kể cả khi phóng xa.
   const movingVehicles = useMemo(
     () =>
       mapVehicles.filter(
@@ -542,7 +553,7 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
     return readyVehicles.filter((v) => gpsFarFromStationKm(v, stationsById.get(v.stationId)) === null);
   }, [movingVehicles, readyVehicles, stations]);
   const selectedVehicle = drawnVehicles.find((v) => v.id === selectedVehicleId) ?? null;
-  // Xe không vẽ thì không có vị trí marker → đường đi (VD xe chờ đội xác nhận) bắt đầu từ điểm đầu của tuyến (trạm).
+  // Xe không vẽ thì không có vị trí marker → đường đi bắt đầu từ điểm đầu của tuyến (trạm).
   const placements = useMemo(
     () => computeVehiclePlacements(drawnVehicles, vehicles, stations, pinnedIncidentsById),
     [drawnVehicles, vehicles, stations, pinnedIncidentsById]
@@ -752,7 +763,9 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
             );
           })}
 
-          {/* Ca chờ duyệt (AI đang phân tích / chờ người) không vẽ ở đây: thẩm định thuộc Hàng đợi (FR-OP-02). */}
+          {/* Ca AI đang xử lý: chỉ để thấy vị trí, mở ca thì sang Hàng đợi. Ca chờ người thẩm định không vẽ: thẩm định
+              thuộc Hàng đợi (FR-OP-02). */}
+          <AiWorkingMarkers map={map} />
 
           {nearbyOffMap.map((incident) => (
             <MapMarker

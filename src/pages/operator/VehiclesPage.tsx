@@ -67,7 +67,7 @@ export const VehiclesPage: React.FC = () => {
   const teamByVehicle = useTeamByVehicle();
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { unitTypeLabel } = useDispatchStore();
+  const { unitTypeLabel, autoDispatchSettings } = useDispatchStore();
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
   const [target, setTarget] = useState<Vehicle | null>(null);
@@ -322,7 +322,12 @@ export const VehiclesPage: React.FC = () => {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <VehicleStatusBadge label={status.label} color={status.color} />
+                        <VehicleStatusBadge
+                          label={status.label}
+                          color={status.color}
+                          coolDown={v.coolDown}
+                          recoveryMinutes={autoDispatchSettings?.recoveryMinutes}
+                        />
                       </td>
                       <td className="px-4 py-3">
                         {team ? (
@@ -384,12 +389,12 @@ export const VehiclesPage: React.FC = () => {
                               title={incident.title}
                             >
                               {(incident.isFieldReportedByTeam || incident.source === 'RescueTeam')
-                                ? `Đang xử lý sự cố bên ngoài (${incident.code || incident.title})`
+                                ? t('incidents.selfDispatch.externalIncident', { code: incident.code || incident.title })
                                 : incident.title}
                             </button>
                             {(incident.isFieldReportedByTeam || incident.source === 'RescueTeam') && (
                               <span className="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                Tổ tự nhận tại hiện trường
+                                {t('incidents.selfDispatch.vehicleBadge')}
                               </span>
                             )}
                           </div>
