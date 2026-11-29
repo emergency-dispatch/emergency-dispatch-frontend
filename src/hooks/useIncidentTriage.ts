@@ -105,11 +105,12 @@ export function useIncidentTriage({ onApproved }: { onApproved: (incidentId: str
     overrideReason: string | undefined,
     category: IncidentCategory | undefined,
     trafficJam: TrafficJamDecision | undefined,
-    incidentTypeCode: string | undefined
+    incidentTypeCode: string | undefined,
+    createTrafficHotspot = false
   ) =>
     submit(
       id,
-      () => approveIncident(id, severity, overrideReason, category, trafficJam, incidentTypeCode),
+      () => approveIncident(id, severity, overrideReason, category, trafficJam, incidentTypeCode, createTrafficHotspot),
       t('incidents.page.approveFailed'),
       () => {
         close();

@@ -117,6 +117,8 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
     dismissShort: 'Clear',
     decisionGroup: 'Congestion review',
     savedOnApprove: '"{{decision}}" will be saved when you click Approve to map. Click again to clear.',
+    createHotspot: 'Add a traffic jam point to the map to assign a vehicle to direct traffic',
+    createHotspotHint: 'Shown on the Live Map for {{minutes}} minutes; skipped if a traffic jam point already exists within {{radius}} m.',
   },
   engine: {
     label: 'AI model',

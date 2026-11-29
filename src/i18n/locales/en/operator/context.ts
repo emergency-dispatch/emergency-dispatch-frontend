@@ -7,6 +7,8 @@ export const contextEn: Messages<typeof contextVi> = {
   sessionEnded: 'Your session has ended.',
   verifyFailed: 'Failed to verify the incident.',
   trafficJamReviewFailed: 'Failed to save the traffic congestion review.',
+  hotspotFromIncidentTitle: 'Traffic jam at incident {{code}}',
+  hotspotFromIncidentDescription: 'The dispatcher confirmed a traffic jam while verifying incident {{code}} "{{title}}".',
   createIncidentFailed: 'Could not create the incident.',
   cancelFailed: 'Failed to cancel the incident.',
   blockAfterCancelFailed: 'Incident cancelled, but blocking the phone number failed: {{message}}',

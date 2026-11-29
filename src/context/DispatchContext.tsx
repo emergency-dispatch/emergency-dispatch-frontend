@@ -1,6 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
-import { dispatchVehicleLimit, type DispatchVehicleLimit } from '../data/dispatchConfig';
+import {
+  dispatchVehicleLimit,
+  INCIDENT_HOTSPOT_DEDUP_RADIUS_M,
+  INCIDENT_HOTSPOT_LEVEL,
+  INCIDENT_HOTSPOT_TTL_MINUTES,
+  type DispatchVehicleLimit,
+} from '../data/dispatchConfig';
+import { haversineDistanceKm } from '../utils/serviceArea';
 import { incidentService } from '../services/incidentService';
 import { dispatchService } from '../services/dispatchService';
 import {
@@ -280,7 +287,10 @@ export interface OperatorAlert {
     /** BR-07: hệ thống vừa gộp thêm SOS trùng vào sự cố này (một thẻ cho mỗi sự cố, cộng dồn số người báo). */
     | 'linked_report'
     /** §64: tổ cứu hộ phát hiện sự cố ngoài hiện trường và tự nhận xử lý (sự cố tới thẳng trạng thái đang xử lý). */
-    | 'field_report';
+    | 'field_report'
+    /** Duyệt ca có xác nhận ùn tắc → kết quả tạo điểm ùn tắc trên bản đồ (đã tạo / đã có điểm gần / lỗi). */
+    | 'traffic_jam_created'
+    | 'traffic_jam_failed';
   /** Sự cố liên quan; `traffic_escalation` dùng `trafficJamId` (incidentId = id điểm ùn tắc). */
   incidentId: string;
   trafficJamId?: string;
@@ -413,7 +423,9 @@ interface DispatchContextValue {
     /** Thẩm định ùn tắc gửi kèm (confirmedTrafficJamStatus); bỏ trống = giữ nhận định hiện tại. */
     trafficJam?: TrafficJamDecision,
     /** §31: loại chi tiết (confirmedIncidentTypeCode); bỏ trống = giữ loại hiện tại / theo nhóm. */
-    incidentTypeCode?: string
+    incidentTypeCode?: string,
+    /** Xác nhận ùn tắc → tạo thêm điểm ùn tắc trên bản đồ (POST /traffic/report) để giao xe phân luồng. */
+    createTrafficHotspot?: boolean
   ) => Promise<ActionResult>;
   /** Chốt cảnh báo ùn tắc của một sự cố đã xác minh (PUT /api/incidents/{id}/traffic-jam-status). */
   reviewTrafficJam: (id: string, decision: TrafficJamDecision, notes?: string) => Promise<ActionResult>;
@@ -631,7 +643,16 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return dto.isActive ? [...rest, mapTrafficHotspot(dto)] : rest;
     });
     const stillEscalated = dto.isActive && (dto.status ?? 'Active') === 'Active' && !!dto.escalatedAt;
-    if (!stillEscalated) setOperatorAlerts((prev) => prev.filter((a) => a.trafficJamId !== dto.id));
+    // Thông báo "đã tạo điểm ùn tắc" chỉ để nhắc giao xe → gỡ khi điểm đã có xe hoặc không còn trên bản đồ.
+    const stillUnassigned = dto.isActive && (dto.status ?? 'Active') === 'Active';
+    setOperatorAlerts((prev) => {
+      const next = prev.filter(
+        (a) =>
+          a.trafficJamId !== dto.id ||
+          (a.kind === 'traffic_escalation' ? stillEscalated : a.kind === 'traffic_jam_created' ? stillUnassigned : true)
+      );
+      return next.length === prev.length ? prev : next;
+    });
   }, []);
 
   const reloadTrafficJams = useCallback(() => {
@@ -1526,13 +1547,83 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Actions
   // ---------------------------------------------------------------------------
 
+  /**
+   * Operator xác nhận ùn tắc lúc duyệt → tạo điểm ùn tắc tại vị trí sự cố để giao xe phân luồng (luồng điểm ùn tắc giữ
+   * nguyên: Active → Assigned → Resolved / Expired). Backend chưa nhận `sourceIncidentId` khi báo cáo nên chỉ ghi mã
+   * sự cố vào tiêu đề. Đã có điểm ùn tắc đang mở gần đó → không tạo thêm.
+   */
+  const createHotspotFromIncident = async (dto: IncidentResponseDto) => {
+    const code = dto.code || dto.id.slice(0, 8);
+    const incidentLabel = dto.code ? `${dto.code} · ${dto.title}` : dto.title;
+    const nearest = trafficJams
+      .map((jam) => ({ jam, distanceM: haversineDistanceKm(dto.latitude, dto.longitude, jam.lat, jam.lng) * 1000 }))
+      .filter((n) => n.distanceM <= INCIDENT_HOTSPOT_DEDUP_RADIUS_M)
+      .sort((a, b) => a.distanceM - b.distanceM)[0];
+    if (nearest) {
+      pushOperatorAlert(
+        {
+          kind: 'traffic_jam_created',
+          incidentId: dto.id,
+          trafficJamId: nearest.jam.id,
+          title: i18n.t('layout.operatorAlerts.trafficJamExistsTitle'),
+          message: i18n.t('layout.operatorAlerts.trafficJamExistsMessage', {
+            incident: incidentLabel,
+            distance: Math.round(nearest.distanceM),
+          }),
+        },
+        INFO_ALERT_MS
+      );
+      return;
+    }
+    const photo = (dto.mediaItems ?? []).find((m) => m.mediaType === 'Photo')?.mediaUrl;
+    try {
+      const hotspot = await liveMapService.reportTrafficHotspot({
+        title: i18n.t('context.hotspotFromIncidentTitle', { code }).slice(0, 200),
+        description: i18n.t('context.hotspotFromIncidentDescription', { code, title: dto.title }).slice(0, 1000),
+        latitude: dto.latitude,
+        longitude: dto.longitude,
+        locationAddress: (dto.locationAddress || code).slice(0, 300),
+        congestionLevel: INCIDENT_HOTSPOT_LEVEL,
+        mediaUrl: photo && photo.length <= 500 ? photo : null,
+        ttlMinutes: INCIDENT_HOTSPOT_TTL_MINUTES,
+      });
+      applyTrafficHotspot(hotspot);
+      pushOperatorAlert(
+        {
+          kind: 'traffic_jam_created',
+          incidentId: dto.id,
+          trafficJamId: hotspot.id,
+          title: i18n.t('layout.operatorAlerts.trafficJamCreatedTitle'),
+          message: i18n.t('layout.operatorAlerts.trafficJamCreatedMessage', { incident: incidentLabel }),
+        },
+        undefined,
+        true
+      );
+    } catch (err) {
+      pushOperatorAlert(
+        {
+          kind: 'traffic_jam_failed',
+          incidentId: dto.id,
+          title: i18n.t('layout.operatorAlerts.trafficJamCreateFailedTitle'),
+          message: i18n.t('layout.operatorAlerts.trafficJamCreateFailedMessage', {
+            incident: incidentLabel,
+            message: getApiErrorMessage(err),
+          }),
+        },
+        undefined,
+        true
+      );
+    }
+  };
+
   const approveIncident = async (
     id: string,
     confirmedSeverity: SeverityLevel,
     operatorNotes?: string,
     category?: IncidentCategory,
     trafficJam?: TrafficJamDecision,
-    incidentTypeCode?: string
+    incidentTypeCode?: string,
+    createTrafficHotspot = false
   ) => {
     try {
       const res = await incidentService.verify(id, {
@@ -1545,6 +1636,8 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (!res.success) return { ok: false, message: res.message || i18n.t('context.verifyFailed') };
       // Không tự giao: Operator chọn tổ ở Chi tiết ca.
       upsertIncidents([res.data]);
+      // Ca đã duyệt xong; điểm ùn tắc chạy nền, lỗi chỉ báo riêng (không làm hỏng lượt duyệt).
+      if (createTrafficHotspot && trafficJam === 'Confirmed') void createHotspotFromIncident(res.data);
       return { ok: true };
     } catch (err) {
       if (isConflict(err)) refreshBoard();

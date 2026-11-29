@@ -5,6 +5,9 @@ export const contextVi = {
   sessionEnded: 'Phiên đăng nhập đã kết thúc.',
   verifyFailed: 'Xác minh sự cố thất bại.',
   trafficJamReviewFailed: 'Không lưu được thẩm định ùn tắc.',
+  // Điểm ùn tắc tạo từ sự cố khi Operator xác nhận ùn tắc lúc duyệt (dữ liệu lưu ở backend).
+  hotspotFromIncidentTitle: 'Ùn tắc tại sự cố {{code}}',
+  hotspotFromIncidentDescription: 'Điều phối viên xác nhận ùn tắc khi duyệt sự cố {{code}} "{{title}}".',
   createIncidentFailed: 'Tạo sự cố thất bại.',
   cancelFailed: 'Hủy sự cố thất bại.',
   blockAfterCancelFailed: 'Đã hủy ca nhưng chặn số điện thoại thất bại: {{message}}',

@@ -78,3 +78,9 @@ export const DISPATCH_ALGORITHM_META: Record<DispatchAlgorithm, { label: string;
   nearest: { label: 'Gần nhất', description: 'Nearest-Available — xếp theo khoảng cách' },
   load_aware: { label: 'Cân bằng tải', description: 'Load-Aware — cân nhắc khoảng cách, tải trạm và nhiệm vụ đang chạy' },
 };
+
+// Điểm ùn tắc tạo khi Operator xác nhận ùn tắc lúc duyệt sự cố (FE gọi POST /traffic/report): hiện 60 phút, mức
+// "Nghiêm trọng"; đã có điểm ùn tắc đang mở trong bán kính này thì không tạo thêm.
+export const INCIDENT_HOTSPOT_TTL_MINUTES = 60;
+export const INCIDENT_HOTSPOT_LEVEL = 'Severe' as const;
+export const INCIDENT_HOTSPOT_DEDUP_RADIUS_M = 200;
