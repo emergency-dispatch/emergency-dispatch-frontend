@@ -119,9 +119,11 @@ const BACKEND_ALGORITHM = { nearest: 'NearestAvailable', load_aware: 'LoadAware'
 
 /**
  * Sau giao xe / đổi trạng thái nhiệm vụ, backend (DispatchService.MapIncidentToSlimDto) phát ReceiveIncidentUpdate bằng
- * bản rút gọn: thiếu eventType, media, kết quả AI, nguồn, khóa, số báo cáo gộp… Ghi đè nguyên bản sẽ làm mất ảnh / loại /
- * tóm tắt AI và cả thông tin khóa. Sự cố đã xác minh luôn có eventType ≠ None, nên "đã xác minh mà eventType = None"
- * là dấu hiệu bản rút gọn → chỉ ghép các trường bản rút gọn thực sự mang lên bản đầy đủ đang có.
+ * bản rút gọn: thiếu media, kết quả AI, khóa, số báo cáo gộp, kết quả AI tự điều phối… Ghi đè nguyên bản sẽ làm mất ảnh /
+ * tóm tắt AI (ảnh chỉ hiện lại khi tải lại trang) → chỉ ghép các trường bản rút gọn thực sự mang lên bản đầy đủ đang có.
+ * Từ backend 81a6210 (28/11) bản rút gọn có thêm eventType / source / incidentTypeCode, nên không nhận diện được bằng
+ * "eventType = None" nữa: coi là bản rút gọn khi sự cố đã xác minh mà mất dữ liệu không bao giờ mất ở bản đầy đủ
+ * (kết quả AI, ảnh, tên người duyệt, trạng thái AI tự điều phối).
  */
 const SLIM_INCIDENT_FIELDS = [
   'title',
@@ -141,15 +143,33 @@ const SLIM_INCIDENT_FIELDS = [
   'responsibleStationName',
   'isOutOfServiceArea',
   'distanceOutsideAreaKm',
+  'code',
+  'staleFlaggedAt',
+  'source',
+  'incidentTypeCode',
 ] as const satisfies readonly (keyof IncidentResponseDto)[];
 
+function isSlimIncidentDto(prev: IncidentResponseDto | undefined, dto: IncidentResponseDto): boolean {
+  if (!dto.verifiedAt) return false;
+  // Bản rút gọn của backend cũ (trước 81a6210) không có eventType.
+  if ((dto.eventType ?? 'None') === 'None') return true;
+  if (!prev) return false;
+  return (
+    (!!prev.aiClassification && !dto.aiClassification) ||
+    ((prev.mediaItems?.length ?? 0) > 0 && (dto.mediaItems?.length ?? 0) === 0) ||
+    (!!prev.verifiedByUserName && !dto.verifiedByUserName) ||
+    ((prev.autoDispatchState ?? 'None') !== 'None' && (dto.autoDispatchState ?? 'None') === 'None')
+  );
+}
+
 function mergeSlimIncidentDto(prev: IncidentResponseDto | undefined, dto: IncidentResponseDto): IncidentResponseDto {
-  const isSlim = !!dto.verifiedAt && (dto.eventType ?? 'None') === 'None';
-  if (!prev || !isSlim) return dto;
+  if (!prev || !isSlimIncidentDto(prev, dto)) return dto;
   const merged: IncidentResponseDto = { ...prev };
   for (const key of SLIM_INCIDENT_FIELDS) {
     if (key in dto) (merged as unknown as Record<string, unknown>)[key] = dto[key];
   }
+  // Bản rút gọn mới mang loại sự cố hiện tại; bản cũ để None thì giữ loại đang có.
+  if (dto.eventType && dto.eventType !== 'None') merged.eventType = dto.eventType;
   return merged;
 }
 
