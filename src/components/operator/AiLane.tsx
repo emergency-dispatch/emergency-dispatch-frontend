@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Bot, Building2, ChevronDown, Image as ImageIcon, ListChecks, Truck, X } from 'lucide-react';
-import { SEVERITY_LEVEL_COLOR } from '../../data/incidentMock';
+import { INCIDENT_CATEGORY_META, SEVERITY_LEVEL_COLOR } from '../../data/incidentMock';
 import { useDispatchStore } from '../../context/DispatchContext';
 import { SeverityBadge } from './incidents/SeverityBadge';
 import {
@@ -225,7 +225,14 @@ export const TicketPanel: React.FC<{ item: AiWorkingItem; now: number; onClose?:
             <span className="text-slate-500">{t('layout.aiLane.pendingAi')}</span>
           ) : (
             <>
-              <span className="font-semibold text-slate-800">{incidentKindLabel(incident)}</span>
+              {/* Cùng kiểu nhãn loại sự cố ở Chi tiết ca / Hồ sơ ca: màu + icon theo nhóm (Cháy nổ / Tai nạn / Khác). */}
+              <span
+                className="inline-flex items-center gap-1.5 font-bold"
+                style={{ color: INCIDENT_CATEGORY_META[incident.category].color }}
+              >
+                {React.createElement(INCIDENT_CATEGORY_META[incident.category].icon, { className: 'w-3.5 h-3.5 shrink-0' })}
+                {incidentKindLabel(incident)}
+              </span>
               <SeverityBadge severity={incident.severity} unclassified={incident.aiUnclassified} />
             </>
           )}

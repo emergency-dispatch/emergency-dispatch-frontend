@@ -914,7 +914,9 @@ export function mapIncidentResponseToIncident(dto: IncidentResponseDto, language
     autoDispatchIneligible: autoDispatchIneligibleOf(dto),
     hazardTags,
     severity: SEVERITY_FROM_BACKEND[dto.severity] ?? 1,
-    confidenceScore: Math.round((ai?.confidenceScore ?? 0) * 100),
+    // Làm tròn XUỐNG: backend so số thật với ngưỡng (0,8966 < 0,90 → không tự điều phối). Làm tròn thường hiện "90%"
+    // cạnh câu "thấp hơn ngưỡng 90%". +1e-9 bù sai số dấu phẩy động (0,29 × 100 = 28,999…).
+    confidenceScore: Math.floor((ai?.confidenceScore ?? 0) * 100 + 1e-9),
     aiPending: !ai && (dto.status === 'Pending' || dto.status === 'AiProcessing'),
     aiFailed: !!ai && ai.isSuccess === false,
     aiVerdict:

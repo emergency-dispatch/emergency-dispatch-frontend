@@ -693,9 +693,12 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, []);
 
-  const upsertIncidents = useCallback((dtos: IncidentResponseDto[]) => {
-    // Backend gộp SOS trùng chỉ phát ReceiveIncidentUpdate của sự cố gốc (không có thông báo riêng) → tự so số người báo.
-    // Lần đầu thấy sự cố (tải trang) thì chỉ ghi nhận, không báo.
+  /**
+   * BR-07: backend gộp SOS trùng chỉ phát ReceiveIncidentUpdate của sự cố gốc (không có thông báo riêng) → tự so số
+   * người báo. Lần đầu thấy sự cố thì chỉ ghi nhận, không báo. Gọi cho cả SignalR (upsertIncidents) lẫn dữ liệu tải từ API
+   * (refreshBoard): trước đây chỉ SignalR ghi mốc → ca có sẵn lúc mở / tải lại trang được gộp thêm mà không có cảnh báo.
+   */
+  const trackLinkedCounts = useCallback((dtos: IncidentResponseDto[]) => {
     const grown: { dto: IncidentResponseDto; added: number }[] = [];
     dtos.forEach((dto) => {
       const count = dto.linkedReportCount ?? 0;
@@ -723,6 +726,11 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         )
       );
     }
+  }, [highlight, pushOperatorAlert]);
+
+  const upsertIncidents = useCallback((dtos: IncidentResponseDto[]) => {
+    // Bản rút gọn luôn có linkedReportCount = 0 → không đem so (nếu không, bản đầy đủ kế tiếp bị báo nhầm "gộp thêm").
+    trackLinkedCounts(dtos.filter((dto) => !isSlimIncidentDto(incidentDtosRef.current.get(dto.id), dto)));
     setIncidentDtos((prev) => {
       const next = new Map(prev);
       dtos.forEach((dto) => {
@@ -731,7 +739,7 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
       return next;
     });
-  }, [highlight, pushOperatorAlert]);
+  }, [trackLinkedCounts]);
 
   const refreshUnits = useCallback(async () => {
     try {
@@ -776,6 +784,8 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         updates = [...active, ...(await byIncident(endedIncidentIds))];
       }
 
+      // BR-07: ghi mốc / so số báo cáo trùng cả với dữ liệu tải từ API (lần đầu chỉ ghi mốc; poll thấy tăng → cảnh báo).
+      trackLinkedCounts(fresh);
       setIncidentDtos((prev) => {
         // Sự cố vừa hoàn tất (nhận qua SignalR) không còn trong các danh sách đang mở —
         // giữ lại tới khi tải lại trang để Operator thấy kết quả.
@@ -816,7 +826,7 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } finally {
       setIncidentsLoading(false);
     }
-  }, [highlight, announceIncoming]);
+  }, [highlight, announceIncoming, trackLinkedCounts]);
 
   // Poll dự phòng + sau khi nối lại SignalR: tải lại cả điểm ùn tắc và yêu cầu hiện trường (có thể lỡ sự kiện).
   // Danh mục loại sự cố (+ kế hoạch điều xe) và loại xe: Admin sửa không phát sự kiện realtime → tải lại theo nhịp poll.

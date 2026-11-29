@@ -1,5 +1,6 @@
 import React from 'react';
-import { MapPin } from 'lucide-react';
+import { MapPin, Users } from 'lucide-react';
+import { NewLinkedDot } from './NewLinkedDot';
 import { AiStepGlyph, SegmentBar } from '../AiLane';
 import { AiProgressStrip } from './AutoDispatchInfo';
 import { IncidentCode } from './IncidentCode';
@@ -70,6 +71,17 @@ export const AiQueueCard: React.FC<{ item: AiWorkingItem; now: number; isNew: bo
           )}
           <MapPin className="w-3.5 h-3.5 shrink-0 text-slate-400" />
           <span className="truncate">{incident.area}</span>
+          {/* BR-07: SOS trùng được gộp cả khi AI còn đang phân tích ca gốc → hiện như dòng ở tab "Cần bạn xử lý". */}
+          {incident.linkedReportCount > 0 && (
+            <span
+              title={t('incidents.row.linkedReportsTitle')}
+              className="inline-flex items-center gap-1 px-1.5 py-px rounded bg-blue-50 border border-blue-200 text-[10px] font-bold text-blue-700 shrink-0"
+            >
+              <Users className="w-3 h-3" />
+              {t('incidents.row.linkedReports', { count: incident.linkedReportCount })}
+              <NewLinkedDot incidentId={incident.id} />
+            </span>
+          )}
         </p>
 
         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
