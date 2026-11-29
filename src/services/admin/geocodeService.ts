@@ -108,7 +108,7 @@ export async function searchAddress(
     } catch (err: any) {
       if (signal?.aborted) throw err;
       if (err?.message?.includes('401') || err?.message?.includes('403')) {
-        try { sessionStorage.setItem('resq_mapbox_geocode_disabled', 'true'); } catch {}
+        try { sessionStorage.setItem('resq_mapbox_geocode_disabled', 'true'); } catch { }
       }
       if (explicitNoFallback) throw err;
       if (!shouldFallback) return [];
@@ -254,12 +254,13 @@ export async function searchCitizenAddress(
       searchMapboxPlaces(trimmed, undefined, signal).catch((err: any) => {
         if (signal?.aborted) throw err;
         if (err?.message?.includes('401') || err?.message?.includes('403')) {
-          try { sessionStorage.setItem('resq_mapbox_geocode_disabled', 'true'); } catch {}
+          try { sessionStorage.setItem('resq_mapbox_geocode_disabled', 'true'); } catch { }
         }
         return [];
       })
     );
   }
+
   const settled = await Promise.allSettled(tasks);
   let merged = settled
     .filter((r): r is PromiseFulfilledResult<AddressSuggestion[]> => r.status === 'fulfilled')
