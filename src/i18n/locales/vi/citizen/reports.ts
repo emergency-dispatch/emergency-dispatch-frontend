@@ -34,7 +34,7 @@ export const citizenReportsVi = {
   vehicleStatus: 'TRẠNG THÁI XE:',
   statusEnRoute: 'ĐANG DI CHUYỂN ĐẾN',
   statusOnScene: 'ĐÃ ĐẾN HIỆN TRƯỜNG',
-  etaTitle: 'DỰ KIẾN ĐẾN (ETA):',
+  etaTitle: 'DỰ KIẾN ĐẾN:',
   minutes: 'phút',
   distanceTitle: 'KHOẢNG CÁCH:',
   plateNumberTitle: 'BIỂN SỐ XE:',

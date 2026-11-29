@@ -260,7 +260,6 @@ export async function searchCitizenAddress(
       })
     );
   }
-
   const settled = await Promise.allSettled(tasks);
   let merged = settled
     .filter((r): r is PromiseFulfilledResult<AddressSuggestion[]> => r.status === 'fulfilled')
