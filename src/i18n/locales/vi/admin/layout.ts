@@ -9,6 +9,15 @@ export const adminLayoutVi = {
   profile: 'Hồ sơ cá nhân & Đổi mật khẩu',
   underDevelopment: 'Đang phát triển',
   unsavedChanges: 'Bạn có thay đổi chưa lưu. Rời trang và bỏ các thay đổi này?',
+  // §67: cảnh báo leo thang realtime (BR-16 / BR-17) + chuông thông báo của Admin.
+  escalationAlert: {
+    tier1: 'Sự cố quá hạn xử lý',
+    tier2: 'Leo thang cấp 2 · quá gấp đôi ngưỡng',
+    elapsed: 'Đã {{elapsed}} phút (ngưỡng {{timeout}} phút)',
+    openAudit: 'Xem nhật ký sự cố',
+    openLogs: 'Nhật ký leo thang',
+    dismiss: 'Đóng cảnh báo',
+  },
   groups: {
     operations: 'Vận hành',
     catalogs: 'Danh mục',

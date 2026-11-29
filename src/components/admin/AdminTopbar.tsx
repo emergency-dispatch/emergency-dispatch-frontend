@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { UserProfileModal } from '../profile/UserProfileModal';
 import { findAdminNavItem } from './adminNav';
 import { LanguageSwitcher } from '../common/LanguageSwitcher';
+import { AdminNotificationBell } from './AdminNotificationBell';
 import { useTranslation } from '../../i18n';
 
 interface AdminTopbarProps {
@@ -60,6 +61,7 @@ export const AdminTopbar: React.FC<AdminTopbarProps> = ({ onOpenMenu }) => {
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <AdminNotificationBell />
         <LanguageSwitcher label={t('layout.topbar.language')} />
 
         <div className="relative shrink-0" ref={userRef}>

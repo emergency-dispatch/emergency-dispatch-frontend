@@ -7,7 +7,8 @@ const PAGE_SIZE = 20;
 
 /**
  * Thông báo của tài khoản đang đăng nhập: tải từ /api/notifications, nhận thêm qua
- * SignalR ReceiveNotification (hub do DispatchProvider mở). Đánh dấu đã đọc cập nhật lạc quan.
+ * SignalR ReceiveNotification (hub do DispatchProvider mở ở Operator, useAdminRealtime mở ở Admin). Đánh dấu đã đọc
+ * cập nhật lạc quan.
  */
 export function useNotifications() {
   const [items, setItems] = useState<NotificationDto[]>([]);

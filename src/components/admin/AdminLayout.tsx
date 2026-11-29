@@ -3,6 +3,8 @@ import { Outlet } from 'react-router-dom';
 import { AdminSidebar } from './AdminSidebar';
 import { AdminTopbar } from './AdminTopbar';
 import { ToastHost } from './common/ToastHost';
+import { AdminEscalationAlerts } from './AdminEscalationAlerts';
+import { useAdminRealtime } from './useAdminRealtime';
 import { useSyncUiLanguage } from '../../services/operatorAdminLanguage';
 import { restoreStoredLanguage } from '../../i18n';
 
@@ -13,13 +15,15 @@ const PageLoading: React.FC = () => (
 );
 
 /**
- * Layout riêng của Admin (/admin/*). Không bọc DispatchProvider — Admin không dùng Command Center.
+ * Layout riêng của Admin (/admin/*). Không bọc DispatchProvider — Admin không dùng Command Center, nhưng tự giữ kết nối
+ * realtime (useAdminRealtime) để nhận cảnh báo leo thang + thông báo (§67).
  * ≥ 1024px: sidebar cố định, thu gọn được. < 1024px: sidebar thành menu trượt, mở bằng nút trên Topbar.
  */
 export const AdminLayout: React.FC = () => {
   // Hiển thị ngôn ngữ đã chọn (nút VI / EN trên Topbar, dùng chung lựa chọn với Command Center).
   useLayoutEffect(restoreStoredLanguage, []);
   useSyncUiLanguage();
+  useAdminRealtime();
   const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -60,6 +64,7 @@ export const AdminLayout: React.FC = () => {
         </main>
       </div>
       <ToastHost />
+      <AdminEscalationAlerts />
     </div>
   );
 };

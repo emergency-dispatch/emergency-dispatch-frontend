@@ -87,11 +87,10 @@ const VehiclesPage: React.FC = () => {
       ),
       incidentHubService.onReconnected(scheduleReload),
     ];
-    incidentHubService.start();
+    // Kết nối hub do AdminLayout giữ (useAdminRealtime) — không start/stop ở đây, stop khi rời trang sẽ cắt kết nối chung.
     return () => {
       if (timer) clearTimeout(timer);
       unsubscribers.forEach((unsubscribe) => unsubscribe());
-      incidentHubService.stop();
     };
   }, []);
 

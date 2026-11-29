@@ -12,6 +12,14 @@ export const adminLayoutEn: Messages<typeof adminLayoutVi> = {
   profile: 'Profile & Change password',
   underDevelopment: 'Under development',
   unsavedChanges: 'You have unsaved changes. Leave this page and discard them?',
+  escalationAlert: {
+    tier1: 'Incident overdue',
+    tier2: 'Tier-2 escalation · over twice the threshold',
+    elapsed: '{{elapsed}} min elapsed (threshold {{timeout}} min)',
+    openAudit: 'View incident log',
+    openLogs: 'Escalation log',
+    dismiss: 'Dismiss alert',
+  },
   groups: {
     operations: 'Operations',
     catalogs: 'Catalogs',

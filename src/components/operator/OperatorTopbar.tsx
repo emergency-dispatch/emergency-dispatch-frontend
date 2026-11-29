@@ -8,7 +8,7 @@ import { useNotifications } from '../../hooks/useNotifications';
 import type { NotificationDto } from '../../services/notificationService';
 import { incidentHubService, type HubStatus } from '../../services/realtime/incidentHubService';
 import { LanguageSwitcher } from '../common/LanguageSwitcher';
-import { dateLocale, useTranslation } from '../../i18n';
+import { useTranslation } from '../../i18n';
 import { INCIDENT_QUEUE_PATH } from '../../data/dashboardMock';
 
 // Chấm trạng thái = kết nối realtime thật. Mất kết nối thì dữ liệu vẫn tự tải lại định kỳ (poll dự phòng).
@@ -20,26 +20,8 @@ const HUB_STATUS_STYLE: Record<HubStatus, { dot: string; text: string; ping: boo
 };
 import { UserProfileModal } from '../profile/UserProfileModal';
 import { AiLane } from './AiLane';
-
-const formatTime = (iso: string) => {
-  const date = new Date(iso);
-  const sameDay = date.toDateString() === new Date().toDateString();
-  return sameDay
-    ? date.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleString(dateLocale(), { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
-};
-
-/** §39.6: backend đặt mã sự cố ở đầu nội dung ("[SC-261118-0003] …") → tô đậm mã cho dễ đọc khi trao đổi. */
-const CODE_PREFIX = /^\[(SC-[^\]]+)\]\s*/;
-const NotificationMessage: React.FC<{ message: string }> = ({ message }) => {
-  const match = CODE_PREFIX.exec(message);
-  if (!match) return <>{message}</>;
-  return (
-    <>
-      <span className="font-mono-data font-semibold text-slate-700">{match[1]}</span> {message.slice(match[0].length)}
-    </>
-  );
-};
+import { NotificationMessage } from './NotificationMessage';
+import { formatNotificationTime as formatTime } from './notificationFormat';
 
 export const OperatorTopbar: React.FC = () => {
   const { user, logout } = useAuth();
