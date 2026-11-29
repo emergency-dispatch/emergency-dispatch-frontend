@@ -700,15 +700,23 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
    */
   const trackLinkedCounts = useCallback((dtos: IncidentResponseDto[]) => {
     const grown: { dto: IncidentResponseDto; added: number }[] = [];
+    const cleared: string[] = [];
     dtos.forEach((dto) => {
       const count = dto.linkedReportCount ?? 0;
       const before = linkedCountsRef.current.get(dto.id);
       if (before !== undefined && count > before && toOperatorStatus(dto) !== null) grown.push({ dto, added: count - before });
+      // Đã xác nhận / tách hết (hoặc ca đóng) → thẻ nhắc không còn việc để làm.
+      if (count === 0 && (before ?? 0) > 0) cleared.push(dto.id);
       linkedCountsRef.current.set(dto.id, count);
     });
+    if (cleared.length > 0) {
+      setOperatorAlerts((prev) => prev.filter((a) => !(a.kind === 'linked_report' && cleared.includes(a.incidentId))));
+    }
     if (grown.length > 0) {
       setNewLinkedReportIds((prev) => new Set([...prev, ...grown.map((g) => g.dto.id)]));
       highlight(grown.map((g) => g.dto.id));
+      // Thẻ không tự ẩn (Operator dễ lỡ thẻ 15 s) + bíp một lần; ca còn nằm ở "Cần xử lý" tới khi xác nhận / tách.
+      staffAudioService.playPriorityBeep();
       grown.forEach(({ dto, added }) =>
         pushOperatorAlert(
           {
@@ -721,7 +729,7 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               total: (dto.linkedReportCount ?? 0) + 1,
             }),
           },
-          INFO_ALERT_MS,
+          undefined,
           true
         )
       );

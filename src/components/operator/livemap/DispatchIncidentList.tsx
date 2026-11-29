@@ -116,6 +116,13 @@ const CaseCard: React.FC<CaseCardProps> = ({
           text: escalationTier >= 2 ? t('liveMap.incidentList.escalatedTier2') : t('liveMap.incidentList.escalated'),
           cta: t('liveMap.cases.cta.open'),
         };
+      case 'linked_pending':
+        return {
+          icon: Users,
+          className: 'text-blue-700',
+          text: t('liveMap.cases.reason.linkedPending', { count: reason.count }),
+          cta: t('liveMap.cases.cta.reviewLinked'),
+        };
     }
   })();
 
@@ -252,6 +259,8 @@ interface DispatchIncidentListProps {
   onServeFieldRequest: (request: FieldRequestDto) => void;
   /** Yêu cầu cần làm nổi (mở từ thông báo). */
   highlightFieldRequestId: string | null;
+  /** BR-07: "Xem trùng" → chọn ca và mở sẵn hộp báo cáo trùng (xác nhận / tách). */
+  onOpenLinked: (incidentId: string) => void;
 }
 
 /**
@@ -266,6 +275,7 @@ export const DispatchIncidentList: React.FC<DispatchIncidentListProps> = ({
   onClearError,
   onServeFieldRequest,
   highlightFieldRequestId,
+  onOpenLinked,
 }) => {
   const navigate = useNavigate();
   const {
@@ -339,6 +349,10 @@ export const DispatchIncidentList: React.FC<DispatchIncidentListProps> = ({
         onServeFieldRequest(backup);
         return;
       }
+    }
+    if (reason?.kind === 'linked_pending') {
+      onOpenLinked(incident.id);
+      return;
     }
     handleOpen(incident);
   };

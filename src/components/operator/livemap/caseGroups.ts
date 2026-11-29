@@ -10,7 +10,12 @@ export type AttentionReason =
   | { kind: 'no_vehicle' }
   /** Đã có tổ nhưng chưa đủ kế hoạch (Operator mới giao một phần / AI giao chưa đủ tổ). */
   | { kind: 'plan_short'; missing: PlanProgressItem[] }
-  | { kind: 'escalated' };
+  | { kind: 'escalated' }
+  /**
+   * BR-07: còn SOS trùng đã gộp mà Operator chưa xác nhận / tách. linkedReportCount = số báo cáo còn ở trạng thái Linked
+   * (backend trừ khi xác nhận / tách / đóng ca); chỉ sau khi xác nhận người báo sau mới theo dõi được ca gốc.
+   */
+  | { kind: 'linked_pending'; count: number };
 
 interface CaseContext {
   escalatedIds: Set<string>;
@@ -38,6 +43,8 @@ export function getAttentionReason(incident: Incident, ctx: CaseContext): Attent
   const missing = ctx.missingOf(incident);
   if (missing.length > 0) return { kind: 'plan_short', missing };
   if (ctx.escalatedIds.has(incident.id)) return { kind: 'escalated' };
+  // Ưu tiên thấp nhất: không làm chậm cứu hộ, nhưng giữ ca ở "Cần xử lý" tới khi Operator xác nhận / tách.
+  if (incident.linkedReportCount > 0) return { kind: 'linked_pending', count: incident.linkedReportCount };
   return null;
 }
 

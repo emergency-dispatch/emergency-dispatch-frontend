@@ -417,6 +417,10 @@ export const LiveMapPage: React.FC = () => {
         onClearError={() => setPanelError(null)}
         onServeFieldRequest={handleServeFieldRequest}
         highlightFieldRequestId={highlightFieldRequestId}
+        onOpenLinked={(id) => {
+          handleSelectIncident(id);
+          setLinkedRequest((prev) => ({ id, key: (prev?.key ?? 0) + 1 }));
+        }}
       />
     );
 
