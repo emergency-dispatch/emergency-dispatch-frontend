@@ -31,6 +31,60 @@ const STATUS_PRIORITY: Record<MissionStatus, number> = {
   completed: 4,
 };
 
+const COORD_EPSILON = 0.00003; // ~3 meters
+
+const areCoordsClose = (lat1: number, lng1: number, lat2: number, lng2: number): boolean =>
+  Math.abs(lat1 - lat2) <= COORD_EPSILON && Math.abs(lng1 - lng2) <= COORD_EPSILON;
+
+const getCurrentDevicePosition = (timeout = 3000): Promise<GeolocationPosition | null> => {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve(pos),
+      (err) => {
+        console.debug('[useStaffMission] Geolocation unavailable:', err?.message || err);
+        resolve(null);
+      },
+      {
+        enableHighAccuracy: true,
+        timeout,
+        maximumAge: 5000,
+      }
+    );
+  });
+};
+
+const pushUnitLocation = async (
+  unitId: string,
+  lat: number,
+  lng: number,
+  headingDegrees = 0,
+  speedKmh = 0
+) => {
+  try {
+    if (trackingHubService.isConnected()) {
+      await trackingHubService.invoke('UpdateLocation', {
+        rescueUnitId: unitId,
+        latitude: lat,
+        longitude: lng,
+        headingDegrees,
+        speedKmh,
+      });
+    } else {
+      await dispatchService.updateUnitLocation(unitId, {
+        latitude: lat,
+        longitude: lng,
+        headingDegrees,
+        speedKmh,
+      });
+    }
+  } catch (err) {
+    console.debug('[useStaffMission] GPS telemetry sync:', err);
+  }
+};
+
 interface UseStaffMissionProps {
   vehiclePlate?: string;
   vehicleId?: string;
@@ -71,6 +125,9 @@ export const useStaffMission = ({
 
   const activeMissionRef = useRef(activeMission);
   activeMissionRef.current = activeMission;
+
+  // Latest confirmed device GPS coordinates so polling/accept prefers live staff position over station coords
+  const deviceCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
 
   // Prevent concurrent duplicate fetching
   const isFetchingRef = useRef<boolean>(false);
@@ -350,8 +407,17 @@ export const useStaffMission = ({
             if (activeDto) {
               const incLat = activeDto.incidentLat || 10.8441;
               const incLng = activeDto.incidentLng || 106.8089;
-              const vehLat = activeDto.rescueUnit?.currentLat || incLat - 0.006;
-              const vehLng = activeDto.rescueUnit?.currentLng || incLng - 0.006;
+              if (!deviceCoordsRef.current) {
+                const pos = await getCurrentDevicePosition(2500);
+                if (pos?.coords) {
+                  deviceCoordsRef.current = {
+                    lat: pos.coords.latitude,
+                    lng: pos.coords.longitude,
+                  };
+                }
+              }
+              const vehLat = deviceCoordsRef.current?.lat ?? (activeDto.rescueUnit?.currentLat || incLat - 0.006);
+              const vehLng = deviceCoordsRef.current?.lng ?? (activeDto.rescueUnit?.currentLng || incLng - 0.006);
 
               let incDetails: {
                 code?: string | null;
@@ -379,10 +445,13 @@ export const useStaffMission = ({
                 }
               }
 
-              // Reuse existing route if available to prevent network lag & re-render flicker
+              // Reuse existing route if available and origin hasn't moved significantly
               let routeRes: RouteResult;
               const currentMission = activeMissionRef.current;
-              if (currentMission?.id === activeDto.id && currentMission.routePolyline.length > 0) {
+              const sameOrigin =
+                currentMission &&
+                areCoordsClose(currentMission.vehicleLat, currentMission.vehicleLng, vehLat, vehLng);
+              if (currentMission?.id === activeDto.id && currentMission.routePolyline.length > 0 && sameOrigin) {
                 const totalDist = (currentMission.routeSteps || []).reduce((acc, s) => acc + (s.distanceMeters || 0), 0) || 5000;
                 const totalDur = (currentMission.routeSteps || []).reduce((acc, s) => acc + (s.durationSeconds || 0), 0) || 600;
                 routeRes = {
@@ -396,20 +465,31 @@ export const useStaffMission = ({
               }
 
               const currentPlate = vehiclePlateRef.current || '51A-114.99';
-              const mapped = mapAssignmentDtoToMission(activeDto, currentPlate, routeRes, incDetails);
+              const mapped = {
+                ...mapAssignmentDtoToMission(activeDto, currentPlate, routeRes, incDetails),
+                vehicleLat: vehLat,
+                vehicleLng: vehLng,
+              };
               setActiveMission((prev) => {
                 if (!prev) return mapped;
                 if (prev.id === mapped.id) {
                   const curPriority = STATUS_PRIORITY[prev.status] || 0;
                   const newPriority = STATUS_PRIORITY[mapped.status] || 0;
+                  const preserveSteppedPos = prev.currentStepIndex > 0;
+                  const nextLat = preserveSteppedPos ? prev.vehicleLat : mapped.vehicleLat;
+                  const nextLng = preserveSteppedPos ? prev.vehicleLng : mapped.vehicleLng;
+                  const coordsUnchanged = areCoordsClose(prev.vehicleLat, prev.vehicleLng, nextLat, nextLng);
                   // Anti-regression guard: giữ trạng thái local nếu backend chưa kịp cập nhật
                   if (curPriority > newPriority) {
                     return {
                       ...mapped,
                       status: prev.status,
+                      currentStepIndex: prev.currentStepIndex,
+                      vehicleLat: nextLat,
+                      vehicleLng: nextLng,
                       timeline: prev.timeline.length > mapped.timeline.length ? prev.timeline : mapped.timeline,
-                      routePolyline: prev.routePolyline.length > 0 ? prev.routePolyline : mapped.routePolyline,
-                      routeSteps: prev.routeSteps.length > 0 ? prev.routeSteps : mapped.routeSteps,
+                      routePolyline: prev.routePolyline.length > 0 && coordsUnchanged ? prev.routePolyline : mapped.routePolyline,
+                      routeSteps: prev.routeSteps.length > 0 && coordsUnchanged ? prev.routeSteps : mapped.routeSteps,
                     };
                   }
                   if (
@@ -418,7 +498,8 @@ export const useStaffMission = ({
                     prev.incidentId === mapped.incidentId &&
                     prev.timeline.length === mapped.timeline.length &&
                     prev.callerPhone === mapped.callerPhone &&
-                    prev.callerName === mapped.callerName
+                    prev.callerName === mapped.callerName &&
+                    coordsUnchanged
                   ) {
                     return prev;
                   }
@@ -426,10 +507,19 @@ export const useStaffMission = ({
                   if (prev.callerPhone && !prev.callerPhone.includes('*') && mapped.callerPhone.includes('*')) {
                     return {
                       ...mapped,
+                      currentStepIndex: prev.currentStepIndex,
+                      vehicleLat: nextLat,
+                      vehicleLng: nextLng,
                       callerPhone: prev.callerPhone,
                       isPhoneRevealed: true,
                     };
                   }
+                  return {
+                    ...mapped,
+                    currentStepIndex: prev.currentStepIndex,
+                    vehicleLat: nextLat,
+                    vehicleLng: nextLng,
+                  };
                 }
                 return mapped;
               });
@@ -604,16 +694,24 @@ export const useStaffMission = ({
   useEffect(() => {
     fetchMyAssignments(false);
 
-    // Start SignalR connection to /hubs/incidents
+    // Start SignalR connections to /hubs/incidents & /hubs/tracking
     incidentHubService.start();
+    trackingHubService.start();
 
     // Subscribe to new assignments pushed from CAD center (SignalR: ReceiveJobAssigned)
     const unsubAssigned = incidentHubService.onJobAssigned(async (assignmentDto) => {
       staffAudioService.playEmergencySiren();
       const incLat = assignmentDto.incidentLat || 10.8441;
       const incLng = assignmentDto.incidentLng || 106.8089;
-      const vehLat = assignmentDto.rescueUnit?.currentLat || incLat - 0.006;
-      const vehLng = assignmentDto.rescueUnit?.currentLng || incLng - 0.006;
+      const pos = await getCurrentDevicePosition(2500);
+      if (pos?.coords) {
+        deviceCoordsRef.current = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        };
+      }
+      const vehLat = deviceCoordsRef.current?.lat ?? (assignmentDto.rescueUnit?.currentLat || incLat - 0.006);
+      const vehLng = deviceCoordsRef.current?.lng ?? (assignmentDto.rescueUnit?.currentLng || incLng - 0.006);
 
       let incDetails: {
         code?: string | null;
@@ -643,7 +741,11 @@ export const useStaffMission = ({
 
       const routeRes = await routingService.calculateDrivingRoute([vehLat, vehLng], [incLat, incLng]);
       const currentPlate = vehiclePlateRef.current || '51A-114.99';
-      const mapped = mapAssignmentDtoToMission(assignmentDto, currentPlate, routeRes, incDetails);
+      const mapped = {
+        ...mapAssignmentDtoToMission(assignmentDto, currentPlate, routeRes, incDetails),
+        vehicleLat: vehLat,
+        vehicleLng: vehLng,
+      };
       alertedAssignmentIdsRef.current.add(mapped.id);
       setPendingMission(mapped);
       setIsAlertOpen(true);
@@ -910,7 +1012,15 @@ export const useStaffMission = ({
         }
         if (!isCancelled && routeRes.polyline.length > 2) {
           setActiveMission((prev) => {
-            if (!prev || prev.routePolyline.length === routeRes.polyline.length) return prev;
+            if (!prev) return null;
+            const prevFirst = prev.routePolyline[0];
+            const nextFirst = routeRes.polyline[0];
+            const sameRoute =
+              prev.routePolyline.length === routeRes.polyline.length &&
+              prevFirst &&
+              nextFirst &&
+              areCoordsClose(prevFirst[0], prevFirst[1], nextFirst[0], nextFirst[1]);
+            if (sameRoute) return prev;
             return {
               ...prev,
               routePolyline: routeRes.polyline,
@@ -936,52 +1046,47 @@ export const useStaffMission = ({
     if (activeMission.status === 'completed') return;
 
     const unitId = activeMission.vehicleId;
+    const missionStatus = activeMission.status;
     let heading = 0;
-    let speed = activeMission.status === 'en_route' ? 45 : 0;
+    let speed = missionStatus === 'en_route' ? 45 : 0;
 
     const sendGpsTelemetry = async () => {
-      let lat = activeMission.vehicleLat;
-      let lng = activeMission.vehicleLng;
+      const current = activeMissionRef.current;
+      let lat = current?.vehicleLat;
+      let lng = current?.vehicleLng;
 
-      if (typeof navigator !== 'undefined' && navigator.geolocation) {
-        try {
-          const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-            navigator.geolocation.getCurrentPosition(resolve, reject, {
-              enableHighAccuracy: true,
-              timeout: 3000,
-              maximumAge: 5000,
-            });
+      const pos = await getCurrentDevicePosition(3000);
+      if (pos?.coords) {
+        const gpsLat = pos.coords.latitude;
+        const gpsLng = pos.coords.longitude;
+        lat = gpsLat;
+        lng = gpsLng;
+        heading = pos.coords.heading || 0;
+        speed = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : speed;
+
+        const prevDevice = deviceCoordsRef.current;
+        const hasMoved = !prevDevice || !areCoordsClose(prevDevice.lat, prevDevice.lng, gpsLat, gpsLng);
+        deviceCoordsRef.current = { lat: gpsLat, lng: gpsLng };
+
+        const needsInitialLock =
+          current &&
+          current.currentStepIndex === 0 &&
+          !areCoordsClose(current.vehicleLat, current.vehicleLng, gpsLat, gpsLng);
+
+        if (hasMoved || needsInitialLock) {
+          setActiveMission((prev) => {
+            if (!prev || areCoordsClose(prev.vehicleLat, prev.vehicleLng, gpsLat, gpsLng)) return prev;
+            return {
+              ...prev,
+              vehicleLat: gpsLat,
+              vehicleLng: gpsLng,
+            };
           });
-          if (pos?.coords) {
-            lat = pos.coords.latitude;
-            lng = pos.coords.longitude;
-            heading = pos.coords.heading || 0;
-            speed = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : speed;
-          }
-        } catch {
-          // Fallback to active mission coordinates
         }
       }
 
-      try {
-        if (trackingHubService.isConnected()) {
-          await trackingHubService.invoke('UpdateLocation', {
-            rescueUnitId: unitId,
-            latitude: lat,
-            longitude: lng,
-            headingDegrees: heading,
-            speedKmh: speed,
-          });
-        } else {
-          await dispatchService.updateUnitLocation(unitId, {
-            latitude: lat,
-            longitude: lng,
-            headingDegrees: heading,
-            speedKmh: speed,
-          });
-        }
-      } catch (err) {
-        console.debug('[useStaffMission] GPS telemetry sync:', err);
+      if (typeof lat === 'number' && typeof lng === 'number') {
+        await pushUnitLocation(unitId, lat, lng, heading, speed);
       }
     };
 
@@ -1288,17 +1393,48 @@ export const useStaffMission = ({
     setIsSubmittingAccept(true);
     alertedAssignmentIdsRef.current.add(pendingMission.id);
 
+    const pos = await getCurrentDevicePosition(3000);
+    if (pos?.coords) {
+      deviceCoordsRef.current = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+      };
+    }
+
+    const currentCoords = deviceCoordsRef.current;
+    const originChanged = Boolean(
+      currentCoords &&
+      !areCoordsClose(pendingMission.vehicleLat, pendingMission.vehicleLng, currentCoords.lat, currentCoords.lng)
+    );
+    const acceptedMission: StaffMission = currentCoords
+      ? {
+          ...pendingMission,
+          vehicleLat: currentCoords.lat,
+          vehicleLng: currentCoords.lng,
+          ...(originChanged ? { routePolyline: [], routeSteps: [] } : {}),
+        }
+      : pendingMission;
+
     if (isGuid(pendingMission.id)) {
       try {
         await dispatchService.updateAssignmentStatus(pendingMission.id, {
           status: 'Accepted',
           notes: 'Đội xe đã xác nhận tiếp nhận lệnh điều phối.',
         });
-        setActiveMission(pendingMission);
+        if (currentCoords && isGuid(acceptedMission.vehicleId)) {
+          void pushUnitLocation(
+            acceptedMission.vehicleId,
+            currentCoords.lat,
+            currentCoords.lng,
+            pos?.coords?.heading || 0,
+            pos?.coords?.speed ? Math.round(pos.coords.speed * 3.6) : 0
+          );
+        }
+        setActiveMission(acceptedMission);
         showToast(
           'success',
           'ĐÃ TIẾP NHẬN PHÂN CÔNG',
-          `Kíp xe đã xác nhận nhiệm vụ: ${pendingMission.title}`
+          `Kíp xe đã xác nhận nhiệm vụ: ${acceptedMission.title}`
         );
         fetchMyAssignments(true);
       } catch (err: any) {
@@ -1311,7 +1447,7 @@ export const useStaffMission = ({
 
         if (isAlreadyAccepted) {
           // Nhiệm vụ đã được đồng đội trong tổ tiếp nhận trước đó (Mục 29)
-          setActiveMission(pendingMission);
+          setActiveMission(acceptedMission);
           showToast(
             'info',
             'NHIỆM VỤ ĐÃ ĐƯỢC TIẾP NHẬN',
@@ -1329,11 +1465,11 @@ export const useStaffMission = ({
         setPendingMission(null);
       }
     } else {
-      setActiveMission(pendingMission);
+      setActiveMission(acceptedMission);
       showToast(
         'success',
         'ĐÃ TIẾP NHẬN PHÂN CÔNG',
-        `Kíp xe đã xác nhận nhiệm vụ: ${pendingMission.title}`
+        `Kíp xe đã xác nhận nhiệm vụ: ${acceptedMission.title}`
       );
       setIsSubmittingAccept(false);
       setIsAlertOpen(false);
