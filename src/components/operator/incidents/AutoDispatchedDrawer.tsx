@@ -16,6 +16,7 @@ import { assignmentPlateLabel, type DispatchAssignmentResponseDto } from '../../
 import type { Incident } from '../../../types/incident';
 import { useTranslation } from '../../../i18n';
 import { IncidentCode } from './IncidentCode';
+import { QUEUE_DRAWER_WIDTH } from './queueDrawerWidth';
 
 
 interface AutoDispatchedDrawerProps {
@@ -65,7 +66,7 @@ export const AutoDispatchedDrawer: React.FC<AutoDispatchedDrawerProps> = ({ inci
       <div className="fixed inset-0 bg-black/60 z-[1400]" onClick={onClose} />
       <aside
         aria-label={t('incidents.autoDispatched.drawerLabel')}
-        className="fixed top-0 right-0 h-full w-full max-w-2xl xl:max-w-none xl:w-[min(1100px,62vw)] bg-white border-l border-slate-200 z-[1401] flex flex-col shadow-2xl shadow-slate-900/20 animate-drawer-in"
+        className={`fixed top-0 right-0 h-full ${QUEUE_DRAWER_WIDTH} bg-white border-l border-slate-200 z-[1401] flex flex-col shadow-2xl shadow-slate-900/20 animate-drawer-in`}
       >
         <div className="shrink-0 px-5 pt-4 pb-3 border-b border-slate-200">
           <div className="flex items-start gap-3">

@@ -5,6 +5,7 @@ import { IncidentDetailDrawer } from '../../components/operator/incidents/Incide
 import { IncidentQueueList, type QueueTab } from '../../components/operator/incidents/IncidentQueueList';
 import { QueueDispatchDrawer } from '../../components/operator/incidents/QueueDispatchDrawer';
 import { AutoDispatchedDrawer } from '../../components/operator/incidents/AutoDispatchedDrawer';
+import { QUEUE_DRAWER_WIDTH } from '../../components/operator/incidents/queueDrawerWidth';
 import { StationNotAssigned } from '../../components/operator/StationNotAssigned';
 import { useDispatchStore } from '../../context/DispatchContext';
 import { useIncidentTriage } from '../../hooks/useIncidentTriage';
@@ -203,7 +204,9 @@ export const IncidentQueuePage: React.FC = () => {
       {triage.incident && (
         <>
           <div className="fixed inset-0 bg-black/60 z-[1400]" onClick={handleClose} />
-          <div className="fixed top-0 right-0 h-full w-full max-w-4xl z-[1401] border-l border-slate-200 shadow-2xl shadow-slate-900/20 animate-drawer-in">
+          <div
+            className={`fixed top-0 right-0 h-full ${QUEUE_DRAWER_WIDTH} z-[1401] border-l border-slate-200 shadow-2xl shadow-slate-900/20 animate-drawer-in`}
+          >
             <IncidentDetailDrawer
               key={triage.incident.id}
               incident={triage.incident}

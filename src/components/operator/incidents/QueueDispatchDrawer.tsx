@@ -36,6 +36,7 @@ import { useAssignmentTeam, useTeamByVehicle } from '../../../hooks/useStationTe
 import { findVehicleAssignment } from '../completion/completionGroups';
 import type { DispatchAlgorithm, DispatchCandidate, DispatchTeamCandidate } from '../../../types/vehicle';
 import { useTranslation } from '../../../i18n';
+import { QUEUE_DRAWER_WIDTH } from './queueDrawerWidth';
 
 const SECONDARY_BUTTON =
   'flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold text-sm transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400';
@@ -152,7 +153,7 @@ export const QueueDispatchDrawer: React.FC<QueueDispatchDrawerProps> = ({ incide
 
       <aside
         aria-label={t('incidents.dispatchStep.kicker')}
-        className="fixed top-0 right-0 h-full w-full max-w-5xl bg-white border-l border-slate-200 z-[1401] flex flex-col shadow-2xl shadow-slate-900/20"
+        className={`fixed top-0 right-0 h-full ${QUEUE_DRAWER_WIDTH} bg-white border-l border-slate-200 z-[1401] flex flex-col shadow-2xl shadow-slate-900/20`}
       >
         {/* Đầu drawer giữ nguyên vị trí như bước Thẩm định để Operator thấy là cùng một ca, chỉ sang bước 2 */}
         <div className="shrink-0 px-5 pt-3.5 pb-3 border-b border-slate-200">
