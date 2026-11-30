@@ -262,6 +262,8 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     trafficJam: 'Traffic jam · no team',
     trafficJamAssigned: 'Traffic jam · being cleared',
     serviceArea: 'Service area',
+    serviceAreaRadius: 'Service area ({{km}} km)',
+    route: 'Vehicle route',
     approximateRoute: 'Estimated route',
   },
   gpsSim: {

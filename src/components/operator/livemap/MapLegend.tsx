@@ -11,6 +11,8 @@ import {
   legendTrafficJamIconHtml,
   legendVehicleIconHtml,
 } from './glowMarkers';
+import { useDispatchStore } from '../../../context/DispatchContext';
+import { parseBoundary } from '../../admin/settings/serviceAreaBoundary';
 import { useTranslation } from '../../../i18n';
 
 const SEVERITY_LEGEND = [1, 2, 3] as const;
@@ -45,6 +47,16 @@ const Item: React.FC<{ icon: React.ReactNode; label: string }> = ({ icon, label 
 
 export const MapLegend: React.FC = () => {
   const { t } = useTranslation();
+  const { serviceArea } = useDispatchStore();
+  // Khu vực phục vụ: đa giác (Admin vẽ) hoặc vòng tròn tâm + bán kính (cách cũ) → ký hiệu theo đúng dạng đang vẽ; tắt → ẩn mục.
+  const areaShape =
+    !serviceArea?.enabled
+      ? null
+      : parseBoundary(serviceArea.boundaryGeoJson).length > 0
+        ? 'polygon'
+        : serviceArea.radiusKm > 0
+          ? 'circle'
+          : null;
   const [collapsed, setCollapsed] = useState(readCollapsed);
 
   const toggle = () => {
@@ -133,12 +145,44 @@ export const MapLegend: React.FC = () => {
       <div className="pt-2 border-t border-slate-200">
         <div className={sectionTitle}>{t('liveMap.legend.areas')}</div>
         <div className={grid2}>
+          {/* Khu vực phục vụ là VÙNG (viền nét đứt + tô nhạt, MapServiceAreaLayer); tuyến xe là ĐƯỜNG dày, màu theo trạng thái xe
+              (MapRouteLayer) — ký hiệu phải khác dạng, không chỉ khác màu. */}
+          {areaShape && (
+            <Item
+              icon={
+                <span
+                  className={`border-2 border-dashed border-blue-600 bg-blue-600/10 shrink-0 ${
+                    areaShape === 'circle' ? 'w-3.5 h-3.5 rounded-full' : 'w-4 h-3 rounded-sm'
+                  }`}
+                />
+              }
+              label={
+                areaShape === 'circle'
+                  ? t('liveMap.legend.serviceAreaRadius', { km: serviceArea!.radiusKm })
+                  : t('liveMap.legend.serviceArea')
+              }
+            />
+          )}
+          {/* Tuyến theo đường bộ (backend tính): nét liền viền trắng — loại thường gặp. */}
           <Item
-            icon={<span className="w-3.5 h-0 border-t-2 border-dashed border-blue-600 shrink-0" />}
-            label={t('liveMap.legend.serviceArea')}
+            icon={
+              <span
+                className="w-5 h-[4px] rounded-full shrink-0"
+                style={{ background: VEHICLE_STATUS_META.en_route.color, boxShadow: '0 0 0 1.5px #FFFFFF' }}
+              />
+            }
+            label={t('liveMap.legend.route')}
           />
+          {/* Máy chủ chỉ đường lỗi → chỉ nối thẳng xe tới hiện trường, vẽ nét đứt (hiếm). */}
           <Item
-            icon={<span className="w-3.5 h-0 border-t-2 border-dashed border-slate-500 shrink-0" />}
+            icon={
+              <span
+                className="w-5 h-[3px] rounded-full shrink-0"
+                style={{
+                  background: `repeating-linear-gradient(90deg, ${VEHICLE_STATUS_META.en_route.color} 0 5px, transparent 5px 8px)`,
+                }}
+              />
+            }
             label={t('liveMap.legend.approximateRoute')}
           />
         </div>
