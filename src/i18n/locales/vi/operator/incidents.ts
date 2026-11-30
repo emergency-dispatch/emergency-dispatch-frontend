@@ -115,6 +115,8 @@ export const incidentsVi = {
     dismissShort: 'Đường thông',
     decisionGroup: 'Thẩm định ùn tắc',
     savedOnApprove: 'Sẽ lưu "{{decision}}" khi bạn bấm Duyệt lên bản đồ. Bấm lại để bỏ chọn.',
+    noEvidenceHint: 'AI không thấy dấu hiệu — chọn nếu bạn thấy có ùn tắc',
+    noAiHint: 'AI chưa đánh giá được — chọn nếu bạn biết có ùn tắc',
     createHotspot: 'Tạo điểm ùn tắc trên bản đồ để giao xe phân luồng',
     createHotspotHint: 'Hiện {{minutes}} phút trên Live Map; không tạo thêm nếu đã có điểm ùn tắc trong {{radius}} m.',
   },

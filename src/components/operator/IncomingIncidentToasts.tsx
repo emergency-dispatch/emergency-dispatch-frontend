@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowRightLeft,
@@ -23,6 +23,7 @@ import type { Incident } from '../../types/incident';
 import { useTranslation } from '../../i18n';
 import { INCIDENT_QUEUE_PATH } from '../../data/dashboardMock';
 import { IncidentCode } from './incidents/IncidentCode';
+import { staffAudioService } from '../../services/staffAudioService';
 
 
 interface ModalProps {
@@ -222,6 +223,16 @@ export const IncomingIncidentToasts: React.FC = () => {
       item.verdict.phase === 'manual' || item.verdict.phase === 'handover'
   );
   const threshold = autoDispatchSettings ? Math.round(autoDispatchSettings.minConfidence * 100) : null;
+
+  // Bíp lúc tin tới chỉ báo "AI đang phân tích"; AI chuyển ca cho người có khi sau đó vài chục giây → bíp lại một lần
+  // cho mỗi ca khi modal "Cần bạn xử lý" hiện (ca `manual` đã bíp lúc tới, cùng thời điểm modal hiện).
+  const soundedHandoverIds = useRef(new Set<string>());
+  const handoverId = human?.verdict.phase === 'handover' ? human.incident.id : null;
+  useEffect(() => {
+    if (!handoverId || soundedHandoverIds.current.has(handoverId)) return;
+    soundedHandoverIds.current.add(handoverId);
+    staffAudioService.playPriorityBeep();
+  }, [handoverId]);
 
   if (!human) return null;
   return (

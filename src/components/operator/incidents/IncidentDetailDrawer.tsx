@@ -40,6 +40,7 @@ import {
   type IncidentCategory,
   type OperatorCancellationCode,
   type SeverityLevel,
+  type IncidentTrafficJam,
   type TrafficJamDecision,
 } from '../../../types/incident';
 import type { Station } from '../../../types/vehicle';
@@ -48,6 +49,15 @@ import { IncidentTypePicker } from './IncidentTypePicker';
 import { useDispatchStore } from '../../../context/DispatchContext';
 import { AutoDispatchBanner } from './AutoDispatchInfo';
 import { IncidentCode } from './IncidentCode';
+
+/** AI không thấy dấu hiệu / không chạy → vẫn hiện dòng ùn tắc để Operator tự xác nhận. */
+const NO_TRAFFIC_EVIDENCE: IncidentTrafficJam = {
+  status: 'NoEvidence',
+  evidence: null,
+  reviewed: false,
+  verifiedByUserId: null,
+  verifiedAt: null,
+};
 
 const CONFIRMABLE_LEVELS: SeverityLevel[] = [1, 2, 3];
 // Lý do chuyển trạm: backend yêu cầu tối thiểu 5 ký tự.
@@ -226,6 +236,16 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
   const pickerCategory = incident.needsEventType ? confirmedCategory : incident.category;
   const typeCategory = pickerCategory && pickerCategory !== 'unknown' ? pickerCategory : null;
 
+  // Ùn tắc: luôn cho Operator chốt sau khi AI xong (hoặc ca không có ảnh nên AI không chạy) — AI có thể bỏ sót. Backend
+  // nhận confirmedTrafficJamStatus ở mọi trạng thái, kể cả khi chưa có kết quả AI.
+  const noPhoto = incident.media.length === 0;
+  const showTrafficJam = !incident.aiPending || noPhoto;
+  const trafficJamView = incident.trafficJam ?? NO_TRAFFIC_EVIDENCE;
+  const trafficJamHint = incident.trafficJam
+    ? undefined
+    : noPhoto || incident.aiFailed
+      ? t('incidents.traffic.noAiHint')
+      : t('incidents.traffic.noEvidenceHint');
   const pendingTrafficJam =
     trafficJamDecision && trafficJamDecision !== incident.trafficJam?.status ? trafficJamDecision : undefined;
 
@@ -581,9 +601,10 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
                     </div>
                   )}
 
-                  {!incident.aiPending && incident.trafficJam && (
+                  {showTrafficJam && (
                     <TrafficJamReview
-                      trafficJam={incident.trafficJam}
+                      trafficJam={trafficJamView}
+                      hint={trafficJamHint}
                       currentOperatorId={currentOperatorId}
                       decision={trafficJamDecision}
                       onDecisionChange={setTrafficJamDecision}
@@ -591,7 +612,7 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
                       compact
                     />
                   )}
-                  {!incident.aiPending && canAct && pendingTrafficJam === 'Confirmed' && (
+                  {showTrafficJam && canAct && pendingTrafficJam === 'Confirmed' && (
                     <label className="flex items-start gap-2 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 cursor-pointer">
                       <input
                         type="checkbox"

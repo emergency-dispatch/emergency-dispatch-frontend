@@ -22,6 +22,8 @@ interface TrafficJamReviewProps {
    * "AI nhận định" bên cột hiện trường.
    */
   compact?: boolean;
+  /** Dòng phụ khi AI không nêu nghi ngờ (không thấy dấu hiệu / không có ảnh) — chỉ ở dạng compact. */
+  hint?: string;
 }
 
 /**
@@ -35,6 +37,7 @@ export const TrafficJamReview: React.FC<TrafficJamReviewProps> = ({
   onDecisionChange,
   readOnly = false,
   compact = false,
+  hint,
 }) => {
   const { t } = useTranslation();
   const { status, evidence, reviewed, verifiedAt, verifiedByUserId } = trafficJam;
@@ -57,6 +60,7 @@ export const TrafficJamReview: React.FC<TrafficJamReviewProps> = ({
                 : t('incidents.traffic.reviewedByOther', { time: verifiedTime })}
             </span>
           )}
+          {!reviewed && hint && <span className="text-[11px] text-slate-400 truncate">{hint}</span>}
         </div>
         {readOnly ? (
           <span

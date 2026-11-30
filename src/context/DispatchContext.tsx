@@ -977,6 +977,8 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (transfer) {
           awaitingTransferredRef.current.delete(dto.id);
           if (mapIncidentResponseToIncident(dto, getLanguage()).status !== 'pending') {
+            // Ca đã duyệt chuyển tới = việc mới của trạm mình (ca chờ duyệt đã bíp qua modal tin báo).
+            staffAudioService.playPriorityBeep();
             pushOperatorAlert(
               {
                 kind: 'transferred_in',
@@ -1069,13 +1071,14 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           lockExpiresAt: evt.lockExpiresAt ?? undefined,
         })
       ),
-      // §21.4: người báo bổ sung ghi chú / ảnh → tải lại danh sách bổ sung + báo nhẹ (không bíp).
+      // §21.4: người báo bổ sung ghi chú / ảnh → tải lại danh sách bổ sung + báo nhẹ (chuông nhẹ, không bíp ưu tiên).
       incidentHubService.on<IncidentSupplementDto>(HubEvents.ReceiveIncidentSupplement, (s) => {
         const targetId = s.targetIncidentId;
         setSupplementVersions((prev) => new Map(prev).set(targetId, (prev.get(targetId) ?? 0) + 1));
         const incident = incidentDtosRef.current.get(targetId);
         if (!incident) return;
         const note = s.note.trim();
+        staffAudioService.playSuccessChime();
         pushOperatorAlert(
           {
             kind: 'supplement',
