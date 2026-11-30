@@ -8,7 +8,7 @@ import { useDispatchRoutes } from '../../hooks/useDispatchRoutes';
 import { CaseDossierPanel } from '../../components/operator/livemap/CaseDossierPanel';
 import { DispatchIncidentList } from '../../components/operator/livemap/DispatchIncidentList';
 import { DispatchRecommendPanel } from '../../components/operator/livemap/DispatchRecommendPanel';
-import { CaseAssignments } from '../../components/operator/livemap/CaseAssignments';
+import { AssignedVehicleRow, CaseCompletionRow } from '../../components/operator/livemap/CaseAssignments';
 import { CaseTrafficSection } from '../../components/operator/livemap/CaseTrafficSection';
 import { ReadyTeamsCard } from '../../components/operator/livemap/ReadyTeamsCard';
 import { countAttentionCases } from '../../components/operator/livemap/caseGroups';
@@ -70,7 +70,6 @@ export const LiveMapPage: React.FC = () => {
     assignTeams,
     cancelAssignment,
     rejectIncident,
-    dismissResponseNotice,
     serviceArea,
     stationNotAssigned,
     fieldRequests,
@@ -327,12 +326,15 @@ export const LiveMapPage: React.FC = () => {
   const completion = ownAssignments ? progressOf(groupCompletion(ownAssignments, teamByVehicle)) : null;
 
   const dossierOpen = showDetail && !!selectedCase && dossier?.incidentId === selectedCase.id;
-  // Hồ sơ ca cần hai cột → panel rộng; banner leo thang né sang phần bản đồ.
+  // Hồ sơ ca cần hai cột → panel rộng (bottom sheet tablet cao hết màn).
   const widePanel = !createOpen && dossierOpen;
+  // Desktop: đang ở một ca (Chi tiết ca / Hồ sơ ca) → panel rộng 720 px; bản đồ chỉ cần thấy ca đó (tự căn khung theo ca).
+  // Về Danh sách → hẹp lại để nhìn tổng thể. Banner leo thang né sang phần bản đồ.
+  const wideDesktopPanel = !createOpen && showDetail;
   useEffect(() => {
-    setIncidentDrawerOpen(widePanel, 'left');
+    setIncidentDrawerOpen(wideDesktopPanel, 'left');
     return () => setIncidentDrawerOpen(false);
-  }, [widePanel, setIncidentDrawerOpen]);
+  }, [wideDesktopPanel, setIncidentDrawerOpen]);
 
   const casePanel =
     showDetail && selectedCase ? (
@@ -370,7 +372,7 @@ export const LiveMapPage: React.FC = () => {
             caseBody={
               <>
                 {panelError && (
-                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">
+                  <div className="case-alert flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                     <span className="flex-1">{panelError}</span>
                     <button onClick={() => setPanelError(null)} aria-label={t('liveMap.incidentList.dismissError')}>
@@ -381,7 +383,7 @@ export const LiveMapPage: React.FC = () => {
                 {panelNotice && (
                   <div
                     role="status"
-                    className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+                    className="case-alert flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"
                   >
                     <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                     <span className="flex-1">{panelNotice}</span>
@@ -390,24 +392,38 @@ export const LiveMapPage: React.FC = () => {
                     </button>
                   </div>
                 )}
-                <CaseAssignments
-                  key={selectedCase.id}
+              </>
+            }
+            // Tổ đã giao nằm trong dòng kế hoạch của chức năng tương ứng (bảng lực lượng của panel).
+            renderAssigned={(vehicleIds) =>
+              vehicleIds
+                .map((id) => vehiclesById.get(id))
+                .filter((vehicle): vehicle is NonNullable<typeof vehicle> => !!vehicle)
+                .map((vehicle) => (
+                  <AssignedVehicleRow
+                    key={vehicle.id}
+                    incident={selectedCase}
+                    vehicle={vehicle}
+                    assignments={ownAssignments ?? []}
+                    cancellingVehicleId={cancellingVehicleId}
+                    onCancelVehicle={handleCancelVehicle}
+                  />
+                ))
+            }
+            onCancelIncident={() => {
+              setPanelError(null);
+              setDossier({ incidentId: selectedCase.id, cancelling: true });
+            }}
+            caseAfter={
+              <>
+                <CaseTrafficSection key={`traffic-${selectedCase.id}`} incident={selectedCase} />
+                <CaseCompletionRow
                   incident={selectedCase}
-                  vehiclesById={vehiclesById}
-                  assignments={ownAssignments ?? []}
                   completion={completion}
                   onOpenCompletion={() => navigate(`${COMPLETION_PATH}?incident=${encodeURIComponent(selectedCase.id)}`)}
-                  cancellingVehicleId={cancellingVehicleId}
-                  onCancelVehicle={handleCancelVehicle}
-                  onCancelIncident={() => {
-                    setPanelError(null);
-                    setDossier({ incidentId: selectedCase.id, cancelling: true });
-                  }}
-                  onDismissNotice={(noticeId) => dismissResponseNotice(selectedCase.id, noticeId)}
                 />
               </>
             }
-            caseAfter={<CaseTrafficSection key={`traffic-${selectedCase.id}`} incident={selectedCase} />}
           />
         </div>
       </>
@@ -434,8 +450,8 @@ export const LiveMapPage: React.FC = () => {
       {/* ── PANEL TRÁI 2 TẦNG: Danh sách ca ⇄ Chi tiết ca (form tạo sự cố thay chỗ khi đang tạo) ── */}
       {/* Desktop: luôn hiện. Tablet: nằm trong bottom sheet. */}
       <div
-        className={`hidden lg:flex lg:shrink-0 h-full flex-col border-r border-slate-200 bg-white ${
-          createOpen ? 'lg:w-[440px]' : widePanel ? 'lg:w-[min(760px,58vw)]' : 'lg:w-[380px]'
+        className={`hidden lg:flex lg:shrink-0 h-full flex-col border-r border-slate-200 bg-white transition-[width] duration-200 motion-reduce:transition-none ${
+          createOpen ? 'lg:w-[440px]' : wideDesktopPanel ? 'lg:w-[min(720px,48vw)]' : 'lg:w-[380px]'
         }`}
       >
         {(isDesktop && createPanel) || (isDesktop && casePanel)}
@@ -492,7 +508,8 @@ export const LiveMapPage: React.FC = () => {
             </div>
           </div>
         )}
-        {!createOpen && <ReadyTeamsCard />}
+        {/* Đang ở một ca: danh sách tổ đã nằm trong "Chọn tổ để điều" → thẻ thu gọn còn một dòng, nhường chỗ cho bản đồ. */}
+        {!createOpen && <ReadyTeamsCard collapseKey={showDetail ? selectedCase?.id ?? null : null} />}
         {GpsSimulatorPanel && (
           <Suspense fallback={null}>
             <GpsSimulatorPanel vehicles={vehicles} stations={stations} myStationId={user?.stationId ?? null} />

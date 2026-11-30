@@ -58,8 +58,16 @@ interface MapCameraControllerProps {
   vehicles: Vehicle[];
   selectedVehicle: Vehicle | null;
   selectedIncident: Incident | null;
+  /** Xe của các tổ đang làm ca được chọn — căn khung cả sự cố lẫn tổ đang tới. */
+  incidentVehicles: Vehicle[];
   recenterTrigger: number;
 }
+
+// Panel trái giãn ra (200 ms) khi mở ca → chờ xong mới căn khung để tâm khớp phần bản đồ còn lại.
+const PANEL_SETTLE_MS = 250;
+// Operator vừa tự kéo / zoom bản đồ trong khoảng này → không tự căn lại khung (không giành quyền điều khiển).
+const USER_MOVE_GRACE_MS = 15000;
+const CASE_FIT_OPTIONS = { padding: { top: 120, bottom: 80, left: 60, right: 60 }, maxZoom: 16, duration: 800 };
 
 /** Owns all camera movement: auto-fly on selection change, plus the manual "locate" button trigger. */
 const MapCameraController: React.FC<MapCameraControllerProps> = ({
@@ -67,8 +75,39 @@ const MapCameraController: React.FC<MapCameraControllerProps> = ({
   vehicles,
   selectedVehicle,
   selectedIncident,
+  incidentVehicles,
   recenterTrigger,
 }) => {
+  const incidentVehiclesRef = useRef(incidentVehicles);
+  incidentVehiclesRef.current = incidentVehicles;
+  // Lần cuối Operator tự di chuyển bản đồ (sự kiện có originalEvent = do người dùng, không phải flyTo / fitBounds).
+  const lastUserMoveRef = useRef(0);
+  useEffect(() => {
+    const onUserMove = (e: unknown) => {
+      if ((e as { originalEvent?: unknown }).originalEvent) lastUserMoveRef.current = Date.now();
+    };
+    map.on('dragstart', onUserMove);
+    map.on('zoomstart', onUserMove);
+    map.on('rotatestart', onUserMove);
+    map.on('pitchstart', onUserMove);
+    return () => {
+      map.off('dragstart', onUserMove);
+      map.off('zoomstart', onUserMove);
+      map.off('rotatestart', onUserMove);
+      map.off('pitchstart', onUserMove);
+    };
+  }, [map]);
+
+  /** Căn khung ca: sự cố + xe các tổ đang làm; chưa có tổ thì bay tới sự cố. */
+  const fitCase = (incident: Incident) => {
+    const crews = incidentVehiclesRef.current;
+    if (crews.length === 0) {
+      map.flyTo({ center: [incident.lng, incident.lat], zoom: Math.max(map.getZoom(), 15), duration: 800 });
+      return;
+    }
+    // Có tổ đang tới → thấy cả sự cố lẫn xe (tổ có thể ở xa vài km).
+    map.fitBounds(boundsOf([incident, ...crews]), CASE_FIT_OPTIONS);
+  };
   useEffect(() => {
     if (selectedVehicle) {
       map.flyTo({ center: [selectedVehicle.lng, selectedVehicle.lat], zoom: Math.max(map.getZoom(), 14), duration: 800 });
@@ -77,14 +116,37 @@ const MapCameraController: React.FC<MapCameraControllerProps> = ({
   }, [selectedVehicle?.id]);
 
   useEffect(() => {
-    if (selectedIncident) {
-      map.flyTo({ center: [selectedIncident.lng, selectedIncident.lat], zoom: Math.max(map.getZoom(), 15), duration: 800 });
-    }
+    if (!selectedIncident) return;
+    const timer = setTimeout(() => fitCase(selectedIncident), PANEL_SETTLE_MS);
+    return () => clearTimeout(timer);
+    // Chỉ căn khi chọn ca khác, không căn lại mỗi lần GPS xe đổi.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedIncident?.id]);
+
+  // Đang mở ca: lực lượng đổi (điều thêm tổ, tổ nhận lệnh / bắt đầu chạy / tới nơi, tổ rời ca) → căn lại khung để thấy cả
+  // xe lẫn hiện trường. Khóa chỉ gồm xe + trạng thái, không gồm tọa độ → không căn theo từng nhịp GPS.
+  const crewKey = incidentVehicles
+    .map((v) => `${v.id}:${v.status}`)
+    .sort()
+    .join('|');
+  const prevCrewRef = useRef<{ incidentId: string | null; key: string }>({ incidentId: null, key: '' });
+  useEffect(() => {
+    const incidentId = selectedIncident?.id ?? null;
+    const prev = prevCrewRef.current;
+    prevCrewRef.current = { incidentId, key: crewKey };
+    // Mở ca khác → effect phía trên đã căn; chỉ xử lý thay đổi trong cùng một ca.
+    if (!selectedIncident || prev.incidentId !== incidentId || prev.key === crewKey) return;
+    if (Date.now() - lastUserMoveRef.current < USER_MOVE_GRACE_MS) return;
+    fitCase(selectedIncident);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [crewKey, selectedIncident?.id]);
 
   useEffect(() => {
     if (recenterTrigger === 0) return;
-    if (selectedVehicle) {
+    // Nút định vị khi đang mở ca (chưa chọn xe) → căn lại khung ca.
+    if (selectedIncident && !selectedVehicle) {
+      fitCase(selectedIncident);
+    } else if (selectedVehicle) {
       map.flyTo({ center: [selectedVehicle.lng, selectedVehicle.lat], zoom: Math.max(map.getZoom(), 15), duration: 800 });
     } else if (vehicles.length > 0) {
       map.fitBounds(boundsOf(vehicles), { padding: 60, maxZoom: 16, duration: 800 });
@@ -578,6 +640,16 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
   );
   const selectedIncident = dispatchIncidents.find((i) => i.id === selectedIncidentId) ?? null;
   const nearbyIds = useMemo(() => new Set(nearbyIncidents.map((i) => i.id)), [nearbyIncidents]);
+  const selectedIncidentVehicles = useMemo(
+    () =>
+      selectedIncident
+        ? selectedIncident.assignedVehicleIds
+            .filter((id) => !selectedIncident.reportedVehicleIds.includes(id))
+            .map((id) => vehiclesById?.get(id) ?? vehicles.find((v) => v.id === id))
+            .filter((v): v is Vehicle => !!v)
+        : [],
+    [selectedIncident, vehiclesById, vehicles]
+  );
   const trafficJamByUnit = useMemo(
     () => new Map(trafficJams.filter((j) => j.assignedUnitId).map((j) => [j.assignedUnitId!, j])),
     [trafficJams]
@@ -653,6 +725,7 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
             vehicles={cameraVehicles}
             selectedVehicle={selectedVehicle}
             selectedIncident={selectedIncident}
+            incidentVehicles={selectedIncidentVehicles}
             recenterTrigger={recenterCount}
           />
 

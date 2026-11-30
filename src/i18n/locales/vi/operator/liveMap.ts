@@ -118,7 +118,7 @@ export const liveMapVi = {
     emptyLine2: 'để xem tổ phù hợp',
     incidentClosed: 'Sự cố đã đóng',
     maxReached: 'Đã đủ {{max}} tổ tối đa',
-    addExtra: 'Giao thêm tổ (cần lý do)',
+    addExtra: 'Giao thêm tổ',
     extraPrompt: 'Sự cố Cấp {{level}} đã có {{count}} tổ. Ghi lý do giao thêm (lưu nhật ký):',
     extraPlaceholder: 'Vd: Có nhiều nạn nhân, cần thêm tổ cấp cứu…',
     minChars: 'Tối thiểu {{min}} ký tự',
@@ -396,6 +396,13 @@ export const liveMapVi = {
     reasonPlaceholder: 'Lý do giao ngoài kế hoạch…',
     confirm: 'Xác nhận điều phối',
     cancel: 'Thôi',
+  },
+  // Bảng "Lực lượng theo kế hoạch" ở Chi tiết ca (Live Map).
+  board: {
+    title: 'Lực lượng theo kế hoạch Cấp {{level}}',
+    titleNoPlan: 'Lực lượng điều phối',
+    count: '{{active}}/{{max}} tổ',
+    otherAssigned: 'Tổ khác đã giao',
   },
   plan: {
     group: 'Tổ {{type}}',

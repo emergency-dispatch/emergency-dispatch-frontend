@@ -118,7 +118,7 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     emptyLine2: 'to see suitable teams',
     incidentClosed: 'Incident closed',
     maxReached: 'Maximum of {{max}} team(s) reached',
-    addExtra: 'Assign an extra team (reason required)',
+    addExtra: 'Assign an extra team',
     extraPrompt: 'This Level {{level}} incident already has {{count}} team(s). Give a reason for the extra team (logged):',
     extraPlaceholder: 'E.g. Several victims, another ambulance team is needed…',
     minChars: 'At least {{min}} characters',
@@ -390,6 +390,12 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     reasonPlaceholder: 'Reason for assigning outside the plan…',
     confirm: 'Confirm dispatch',
     cancel: 'Cancel',
+  },
+  board: {
+    title: 'Level {{level}} plan force',
+    titleNoPlan: 'Dispatched force',
+    count: '{{active}}/{{max}} teams',
+    otherAssigned: 'Other assigned teams',
   },
   plan: {
     group: '{{type}} teams',

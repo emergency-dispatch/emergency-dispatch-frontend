@@ -14,7 +14,8 @@ interface Row {
 
 interface PlanTeamGroupsProps {
   incidentId: string;
-  suggestion: DispatchSuggestion;
+  /** null = không gợi ý (ca đã đủ tổ / đã đóng) — chỉ dùng ở chế độ bảng (`renderSlot`) để hiện tổ đã giao theo kế hoạch. */
+  suggestion: DispatchSuggestion | null;
   /** Kế hoạch của ca, kèm số tổ đã giao từng chức năng. */
   items: PlanProgressItem[];
   /** Số tổ còn giao được mà không cần lý do (BR-14). */
@@ -27,6 +28,12 @@ interface PlanTeamGroupsProps {
   assignBlocked: boolean;
   onAssign: (targets: TeamAssignTarget[]) => Promise<boolean>;
   onOpenIncident?: (incidentId: string) => void;
+  /**
+   * Chế độ "Lực lượng theo kế hoạch" (Chi tiết ca, Live Map): mỗi chức năng của kế hoạch luôn có một dòng, hiện nội dung này
+   * (thông báo đội + tổ đã giao của chức năng) trên tổ gợi ý; chức năng không có tổ nào báo thiếu ngay trong dòng của nó.
+   * Không truyền → như cũ (Hàng đợi): chỉ nhóm có tổ gợi ý, chức năng thiếu tổ gom một khung ở cuối.
+   */
+  renderSlot?: (unitType: string) => React.ReactNode;
 }
 
 const toTarget = ({ team, option }: Row): TeamAssignTarget => ({
@@ -51,7 +58,9 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
   assignBlocked,
   onAssign,
   onOpenIncident,
+  renderSlot,
 }) => {
+  const board = !!renderSlot;
   const { unitTypeLabel } = useDispatchStore();
   const { t } = useTranslation();
   // Operator đổi lựa chọn: unitType → các tổ đã chọn; chưa đổi thì dùng lựa chọn sẵn.
@@ -61,19 +70,20 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
 
   const assigned = new Set(assignedVehicleIds);
   const rowsOf = (unitType: string): Row[] =>
-    suggestion.teams.flatMap((team) => {
+    (suggestion?.teams ?? []).flatMap((team) => {
       const option = team.options.find((o) => o.unitType === unitType);
       return option && !assigned.has(option.vehicleId) ? [{ team, option }] : [];
     });
 
   const planTypes = new Set(items.map((item) => item.unitType));
-  const shortageTypes = new Set(suggestion.shortages.map((s) => s.unitType));
+  const shortages = suggestion?.shortages ?? [];
+  const shortageTypes = new Set(shortages.map((s) => s.unitType));
   // Backend gợi ý chức năng không có trong kế hoạch FE đang giữ (danh mục vừa đổi) → vẫn hiện, không chọn sẵn.
   const extraTypes = [
-    ...new Set(suggestion.teams.flatMap((team) => team.options.map((o) => o.unitType))),
+    ...new Set((suggestion?.teams ?? []).flatMap((team) => team.options.map((o) => o.unitType))),
   ].filter((type) => !planTypes.has(type));
 
-  const picking = slotsLeft > 0 && items.some((item) => item.missing > 0);
+  const picking = !!suggestion && slotsLeft > 0 && items.some((item) => item.missing > 0);
   // Mỗi tổ chỉ nhận một chức năng trong ca → tổ đã chọn ở nhóm trên thì nhóm dưới bỏ qua.
   const usedTeams = new Set<string>();
   let room = slotsLeft;
@@ -125,8 +135,8 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
   );
 
   return (
-    <div className="space-y-3">
-      {groups.filter(({ item, rows }) => rows.length > 0 || !shortageTypes.has(item.unitType)).map(({ item, rows, limit, picks }) => {
+    <div className={board ? 'divide-y divide-slate-100' : 'space-y-3'}>
+      {groups.filter(({ item, rows }) => board || rows.length > 0 || !shortageTypes.has(item.unitType)).map(({ item, rows, limit, picks }) => {
         const done = item.missing === 0;
         // Đang chọn tổ cho chức năng còn thiếu thì nhóm đã đủ thu gọn; giao thêm ngoài kế hoạch thì mở hết.
         const open = !picking || !done || !!expanded[item.unitType];
@@ -140,7 +150,11 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
           !!supportOpen[item.unitType] ||
           supportRows.some((row) => pickedIds.includes(row.team.teamId));
         return (
-          <section key={item.unitType} aria-label={unitTypeLabel(item.unitType)} className="space-y-1.5">
+          <section
+            key={item.unitType}
+            aria-label={unitTypeLabel(item.unitType)}
+            className={board ? 'space-y-1.5 py-2.5 first:pt-0 last:pb-0' : 'space-y-1.5'}
+          >
             <div className="flex items-center gap-1.5 text-xs">
               <h4 className="font-semibold text-slate-800">{t('liveMap.plan.group', { type: unitTypeLabel(item.unitType) })}</h4>
               {done ? (
@@ -151,7 +165,10 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
               ) : (
                 <span className="text-[11px] font-semibold text-amber-700">
                   {t('liveMap.plan.need', { count: item.missing })}
-                  {rows.length < item.missing && `, ${t('liveMap.plan.have', { count: rows.length })}`}
+                  {/* Chế độ bảng: chưa có gợi ý (đang tải) hoặc không có tổ nào (khung báo thiếu ngay dưới) → không ghi "có 0". */}
+                  {rows.length < item.missing &&
+                    (!board || (!!suggestion && rows.length > 0)) &&
+                    `, ${t('liveMap.plan.have', { count: rows.length })}`}
                 </span>
               )}
               {picking && done && rows.length > 0 && (
@@ -166,6 +183,15 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
               )}
             </div>
 
+            {board && renderSlot(item.unitType)}
+            {board && item.missing > 0 && (
+              <DispatchShortages
+                shortages={shortages.filter((s) => s.unitType === item.unitType)}
+                missingByType={new Map([[item.unitType, item.missing]])}
+                incidentId={incidentId}
+                onOpenIncident={onOpenIncident}
+              />
+            )}
             {open &&
               rows.filter((row) => supportShown || !row.team.isSupportUnit).map((row) => {
                 const picked = pickedIds.includes(row.team.teamId);
@@ -226,13 +252,13 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
           ))}
         </section>
       ))}
-      {/* Chức năng không có tổ nào: gom một khung gọn ở cuối, không chen giữa các tổ giao được. */}
-      <DispatchShortages
-        shortages={suggestion.shortages}
+      {/* Chức năng không có tổ nào: gom một khung gọn ở cuối, không chen giữa các tổ giao được (chế độ bảng: báo trong dòng). */}
+      {!board && <DispatchShortages
+        shortages={shortages}
         missingByType={new Map(items.map((item) => [item.unitType, item.missing]))}
         incidentId={incidentId}
         onOpenIncident={onOpenIncident}
-      />
+      />}
 
       {picking && pickedRows.length > 0 && (
         // Dính đáy panel: danh sách dài vẫn bấm được.

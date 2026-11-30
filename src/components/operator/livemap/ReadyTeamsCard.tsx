@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, Users } from 'lucide-react';
 import { DispatchTeamLabel } from '../teams/DispatchTeamLabel';
 import { useReadyTeams } from './readyTeams';
@@ -11,9 +11,17 @@ import { useTranslation } from '../../../i18n';
  * nhưng không đủ điều kiện không tính là sẵn sàng, chỉ đếm riêng để Operator biết mà kiểm tra ở Trạm & Tổ.
  * Backend tìm tổ theo GPS xe → tổ có xe GPS lệch xa trạm vẫn liệt kê nhưng cảnh báo và không tính vào số sẵn sàng.
  */
-export const ReadyTeamsCard: React.FC = () => {
+interface ReadyTeamsCardProps {
+  /** Đổi sang một ca (khác null) → tự thu gọn: đang ở Chi tiết ca thì danh sách tổ đã có ở "Chọn tổ để điều". */
+  collapseKey?: string | null;
+}
+
+export const ReadyTeamsCard: React.FC<ReadyTeamsCardProps> = ({ collapseKey = null }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (collapseKey) setOpen(false);
+  }, [collapseKey]);
   const { readyTeams, readyCount, blockedCount } = useReadyTeams();
   const hasFarTeam = readyTeams.length > readyCount;
 

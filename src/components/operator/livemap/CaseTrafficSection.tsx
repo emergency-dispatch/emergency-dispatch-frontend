@@ -69,7 +69,7 @@ export const CaseTrafficSection: React.FC<CaseTrafficSectionProps> = ({ incident
 
   return (
     // Thẻ riêng trên nền panel xám nhạt, mặc định thu gọn còn một dòng (bớt cuộn) — bấm để giao / rút xe, giải tỏa.
-    <section className="rounded-xl border border-slate-200 bg-white">
+    <section className="case-card rounded-xl border border-slate-200 bg-white">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
