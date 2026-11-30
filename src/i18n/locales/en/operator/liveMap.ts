@@ -8,6 +8,9 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     panelTitle: 'Case tracking',
   },
   incidentList: {
+    ackLeft: '{{time}} left',
+    ackExpiring: 'auto-recall due',
+    ackTitle: 'If the team does not accept within {{count}} min, the system recalls the order, the vehicle returns to Available and the case needs a team again.',
     title: 'Incident dispatch',
     subtitle: 'Select an incident to see suitable teams',
     empty: 'No cases to track',
@@ -413,6 +416,7 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     have: '{{count}} available',
     select: 'Select',
     assignSelected: 'Dispatch {{count}} selected team(s)',
+    pickNone: 'Tick the teams to dispatch',
     assignedMany: '{{count}} teams dispatched.',
     label: 'Level {{level}} plan:',
     teams: '{{count}} × {{type}} team(s)',

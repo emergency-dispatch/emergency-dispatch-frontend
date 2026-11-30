@@ -16,8 +16,8 @@ interface RecommendedTeamRowProps {
   picked?: boolean;
   /** Ô chọn (giao nhiều tổ) đứng trước tên tổ. */
   leading?: React.ReactNode;
-  /** Nút riêng của dòng — bấm nút không tính là bấm thẻ. */
-  action: React.ReactNode;
+  /** Nút riêng của dòng — bấm nút không tính là bấm thẻ. Không có → dòng chỉ chọn bằng ô tick. */
+  action?: React.ReactNode;
   /** Bấm bất kỳ đâu trên thẻ = chọn / bỏ chọn tổ (bàn phím dùng ô chọn). Không truyền thì thẻ không bấm được. */
   onToggle?: () => void;
 }
@@ -56,8 +56,8 @@ export const RecommendedTeamRow: React.FC<RecommendedTeamRowProps> = ({
       )}
       <div className="min-w-0 flex-1">
         {team.isSupportUnit && (
-          <span className="inline-flex items-center gap-0.5 mb-0.5 px-1.5 py-px rounded bg-blue-50 border border-blue-200 text-[9px] font-bold text-blue-700">
-            <HandHelping className="w-2.5 h-2.5" />
+          <span className="inline-flex items-center gap-0.5 mb-0.5 px-1.5 py-px rounded bg-blue-50 border border-blue-200 text-[10px] font-bold text-blue-700">
+            <HandHelping className="w-3 h-3" />
             {t('liveMap.recommend.supportUnit', { station: team.stationName })}
           </span>
         )}
@@ -80,9 +80,11 @@ export const RecommendedTeamRow: React.FC<RecommendedTeamRowProps> = ({
         />
         <GpsFarNote option={option} />
       </div>
-      <span className="flex shrink-0" onClick={(e) => e.stopPropagation()}>
-        {action}
-      </span>
+      {action && (
+        <span className="flex shrink-0" onClick={(e) => e.stopPropagation()}>
+          {action}
+        </span>
+      )}
     </div>
   );
 };

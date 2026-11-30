@@ -78,6 +78,8 @@ export interface EscalationSettingsDto {
   nightEnd: string;
   radiusMultiplier: number;
   maxRadiusKm: number;
+  /** §52: lượt còn Dispatched quá ngần này phút (tính từ dispatchedAt) → backend tự rút lệnh (NoResponse); 0 = tắt. */
+  acceptTimeoutMinutes: number;
 }
 
 /** Khu vực phục vụ (GET /api/settings/service-area — công khai). */
@@ -102,6 +104,7 @@ export const DEFAULT_ESCALATION_SETTINGS: EscalationSettingsDto = {
   nightEnd: '06:00',
   radiusMultiplier: 2,
   maxRadiusKm: 30,
+  acceptTimeoutMinutes: 3,
 };
 
 export function mapStation(dto: StationResponseDto): Station {

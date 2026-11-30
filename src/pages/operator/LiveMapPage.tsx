@@ -395,7 +395,7 @@ export const LiveMapPage: React.FC = () => {
               </>
             }
             // Tổ đã giao nằm trong dòng kế hoạch của chức năng tương ứng (bảng lực lượng của panel).
-            renderAssigned={(vehicleIds) =>
+            renderAssigned={(vehicleIds, options) =>
               vehicleIds
                 .map((id) => vehiclesById.get(id))
                 .filter((vehicle): vehicle is NonNullable<typeof vehicle> => !!vehicle)
@@ -407,6 +407,7 @@ export const LiveMapPage: React.FC = () => {
                     assignments={ownAssignments ?? []}
                     cancellingVehicleId={cancellingVehicleId}
                     onCancelVehicle={handleCancelVehicle}
+                    hideFunction={options?.inPlan}
                   />
                 ))
             }

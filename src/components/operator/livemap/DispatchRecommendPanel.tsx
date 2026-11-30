@@ -57,7 +57,8 @@ interface DispatchRecommendPanelProps {
   /** Thông báo của panel (lỗi / kết quả thao tác) — đặt trên bảng lực lượng. */
   caseBody?: React.ReactNode;
   /** Vẽ các tổ đã giao (theo id xe) — trong dòng kế hoạch của chức năng tương ứng (thu hồi, tiến độ do trang giữ state). */
-  renderAssigned?: (vehicleIds: string[]) => React.ReactNode;
+  /** `inPlan`: tổ nằm trong dòng chức năng của kế hoạch → tiêu đề nhóm đã ghi chức năng, dòng tổ không lặp nhãn. */
+  renderAssigned?: (vehicleIds: string[], options?: { inPlan?: boolean }) => React.ReactNode;
   /** Mở Hồ sơ ca ở phần hủy (xem lại bằng chứng, chặn số). */
   onCancelIncident?: () => void;
   /** Phần phụ của ca (VD phân luồng ùn tắc) — đặt SAU phần chọn tổ để điều: điều tổ cứu hộ là việc gấp nhất. */
@@ -307,8 +308,14 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
       ))}
     </div>
   );
-  // Bán kính tìm tổ (+ cờ mở rộng / gấp đôi khi leo thang).
-  const radiusInfo = (suggestionLoading || suggestion) && (
+  // Bán kính tìm tổ (+ cờ mở rộng / gấp đôi khi leo thang). Lần tải đầu chưa có kết quả → một dòng "Đang tìm…" thay vì
+  // "Tổ phù hợp" trống rồi mới hiện số km.
+  const radiusInfo = suggestionLoading && !suggestion ? (
+    <p className="flex items-center gap-1 text-[11px] text-slate-500">
+      <Loader2 className="w-3 h-3 animate-spin" />
+      {t('liveMap.recommend.searching')}
+    </p>
+  ) : suggestion ? (
     <p className="flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
       <Radar className="w-3 h-3" />
       {t('liveMap.recommend.suitableTeams')}
@@ -319,7 +326,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
         <span className="ml-1 text-[10px] font-bold text-amber-600">{t('liveMap.recommend.expanded')}</span>
       ) : null}
     </p>
-  );
+  ) : null;
   const vehicleById = new Map(vehicles.map((v) => [v.id, v]));
   const planTypes = new Set(boardGrouped && progress ? progress.items.map((item) => item.unitType) : []);
   const typeOfVehicle = (vehicleId: string) => vehicleById.get(vehicleId)?.unitType ?? null;
@@ -342,7 +349,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
     return (
       <div className="space-y-1.5">
         <CaseResponseNotices notices={typeNotices} onDismissNotice={dismissNotice} />
-        {typeVehicles.length > 0 && renderAssigned?.(typeVehicles)}
+        {typeVehicles.length > 0 && renderAssigned?.(typeVehicles, { inPlan: true })}
       </div>
     );
   };
@@ -730,12 +737,6 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                         {t('liveMap.recommend.cancelExtra')}
                       </button>
                     </div>
-                  </div>
-                )}
-                {suggestionLoading && !suggestion && (
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500 py-2">
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                    {t('liveMap.recommend.searching')}
                   </div>
                 )}
 

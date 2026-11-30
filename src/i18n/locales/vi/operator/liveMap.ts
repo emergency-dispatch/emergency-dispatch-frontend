@@ -5,6 +5,9 @@ export const liveMapVi = {
     panelTitle: 'Theo dõi ca',
   },
   incidentList: {
+    ackLeft: 'còn {{time}}',
+    ackExpiring: 'sắp tự rút lệnh',
+    ackTitle: 'Tổ không nhận lệnh trong {{count}} phút → hệ thống tự rút lệnh, xe về Sẵn sàng, ca trở lại cần điều tổ.',
     title: 'Điều phối sự cố',
     subtitle: 'Chọn sự cố để xem gợi ý tổ phù hợp',
     empty: 'Không có ca nào cần theo dõi',
@@ -420,6 +423,7 @@ export const liveMapVi = {
     have: 'có {{count}}',
     select: 'Chọn',
     assignSelected: 'Điều phối {{count}} tổ đã chọn',
+    pickNone: 'Tick chọn tổ cần điều phối',
     assignedMany: 'Đã điều phối {{count}} tổ.',
     label: 'Kế hoạch Cấp {{level}}:',
     teams: '{{count}} tổ {{type}}',

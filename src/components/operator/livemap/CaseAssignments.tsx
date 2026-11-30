@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, CheckCircle2, ChevronRight, ClipboardCheck, FileCheck2, Loader2, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronRight, ClipboardCheck, FileCheck2, HandHelping, Loader2, X } from 'lucide-react';
 import { DispatchTeamLabel } from '../teams/DispatchTeamLabel';
 import { VEHICLE_STATUS_META } from '../../../data/liveMapMeta';
 import type { CrewResponseNotice, Incident } from '../../../types/incident';
@@ -7,6 +7,8 @@ import type { DispatchAssignmentResponseDto } from '../../../types/dispatch';
 import type { Vehicle } from '../../../types/vehicle';
 import { findVehicleAssignment, type CompletionProgress } from '../completion/completionGroups';
 import { useAssignmentTeam } from '../../../hooks/useStationTeams';
+import { useNow } from '../../../hooks/useNow';
+import { useDispatchStore } from '../../../context/DispatchContext';
 import { useTranslation } from '../../../i18n';
 
 /*
@@ -51,6 +53,42 @@ export const CaseResponseNotices: React.FC<CaseResponseNoticesProps> = ({ notice
   );
 };
 
+/** Nhãn "Tổ hỗ trợ · <trạm>" — cùng kiểu với dòng tổ gợi ý trạm khác. */
+const SupportBadge: React.FC<{ station: string }> = ({ station }) => {
+  const { t } = useTranslation();
+  return (
+    <span className="inline-flex items-center gap-0.5 px-1.5 py-px rounded bg-blue-50 border border-blue-200 text-[10px] font-bold text-blue-700">
+      <HandHelping className="w-3 h-3" />
+      {t('liveMap.recommend.supportUnit', { station })}
+    </span>
+  );
+};
+
+/**
+ * §52: thời gian còn lại trước khi backend tự rút lệnh tổ chưa nhận (`acceptTimeoutMinutes` tính từ `dispatchedAt`).
+ * Chữ thường nối sau "Chờ đội xác nhận", cùng màu — không thêm nhãn. Worker backend quét 30 s/lần nên hết giờ thì ghi
+ * "sắp tự rút lệnh" tới khi lượt đổi trạng thái. Đồng hồ máy Operator lệch server vài giây thì số lệch theo (chỉ để ước lượng).
+ */
+const AckCountdown: React.FC<{ dispatchedAt: string; timeoutMinutes: number }> = ({ dispatchedAt, timeoutMinutes }) => {
+  const { t } = useTranslation();
+  const now = useNow(1000);
+  const start = new Date(dispatchedAt).getTime();
+  if (!(timeoutMinutes > 0) || !Number.isFinite(start)) return null;
+  const leftSec = Math.ceil((start + timeoutMinutes * 60_000 - now) / 1000);
+  const text =
+    leftSec > 0
+      ? t('liveMap.incidentList.ackLeft', {
+          time: `${Math.floor(leftSec / 60)}:${String(leftSec % 60).padStart(2, '0')}`,
+        })
+      : t('liveMap.incidentList.ackExpiring');
+  return (
+    <span className="tabular-nums" title={t('liveMap.incidentList.ackTitle', { count: timeoutMinutes })}>
+      {' · '}
+      {text}
+    </span>
+  );
+};
+
 interface AssignedVehicleRowProps {
   incident: Incident;
   vehicle: Vehicle;
@@ -58,6 +96,8 @@ interface AssignedVehicleRowProps {
   assignments: DispatchAssignmentResponseDto[];
   cancellingVehicleId: string | null;
   onCancelVehicle: (vehicleId: string) => void;
+  /** Nằm trong dòng chức năng của kế hoạch → không lặp nhãn chức năng. */
+  hideFunction?: boolean;
 }
 
 /** Một tổ đã giao: tên tổ + xe + tiến độ (chờ nhận / đang tới / tại hiện trường / đã nộp), thu hồi khi chưa tới nơi. */
@@ -67,9 +107,13 @@ export const AssignedVehicleRow: React.FC<AssignedVehicleRowProps> = ({
   assignments,
   cancellingVehicleId,
   onCancelVehicle,
+  hideFunction = false,
 }) => {
   const { t } = useTranslation();
   const assignmentTeam = useAssignmentTeam();
+  const { escalationSettings } = useDispatchStore();
+  // Tổ trạm khác đi hỗ trợ: giữ nhãn trạm như lúc còn là gợi ý — Operator biết phải liên hệ trạm nào.
+  const isSupport = !!incident.responsibleStationId && vehicle.stationId !== incident.responsibleStationId;
   const statusMeta = VEHICLE_STATUS_META[vehicle.status];
   const hasReported = incident.reportedVehicleIds.includes(vehicle.id);
   const canRecall = !hasReported && !!vehicle.assignmentId && vehicle.status !== 'on_scene';
@@ -87,6 +131,12 @@ export const AssignedVehicleRow: React.FC<AssignedVehicleRowProps> = ({
       ) : (
         <span style={{ color: statusMeta.color }} className="font-semibold">
           {isSelf ? t('incidents.selfDispatch.vehicleStatus') : t(`enums.vehicleStatus.${vehicle.status}`)}
+          {currAssignment?.status === 'Dispatched' && !isSelf && (
+            <AckCountdown
+              dispatchedAt={currAssignment.dispatchedAt}
+              timeoutMinutes={escalationSettings.acceptTimeoutMinutes}
+            />
+          )}
         </span>
       )}
       {!hasReported &&
@@ -98,20 +148,31 @@ export const AssignedVehicleRow: React.FC<AssignedVehicleRowProps> = ({
   return (
     <div className="flex items-center justify-between gap-1.5 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1.5">
       {team?.team ? (
-        <DispatchTeamLabel team={team.team} name={team.name} vehicle={vehicle} detail={progressEl} showMembers />
+        <div className="min-w-0 space-y-0.5">
+          {isSupport && <SupportBadge station={vehicle.stationName} />}
+          <DispatchTeamLabel
+            team={team.team}
+            name={team.name}
+            vehicle={vehicle}
+            detail={progressEl}
+            showMembers
+            hideFunction={hideFunction}
+          />
+        </div>
       ) : team ? (
-        // Tổ trạm khác đi hỗ trợ (không xem được chi tiết tổ) → tên tổ + biển số.
-        <div className="min-w-0">
-          <p className="text-xs font-bold text-slate-900 truncate">{team.name}</p>
-          <p className="text-[10px] text-slate-400 truncate">
+        // Tổ trạm khác đi hỗ trợ (không xem được thành viên) → nhãn trạm + tên tổ + biển số.
+        <div className="min-w-0 space-y-0.5">
+          {isSupport && <SupportBadge station={vehicle.stationName} />}
+          <p className="text-[13px] font-bold text-slate-900 truncate">{team.name}</p>
+          <p className="text-[11px] text-slate-500 truncate">
             <span className="font-mono-data">{vehicle.plate}</span>
             {progressEl}
           </p>
         </div>
       ) : (
         <div className="min-w-0">
-          <p className="text-[11px] font-bold text-amber-700 truncate">{t('liveMap.incidentList.vehicleNoTeam')}</p>
-          <p className="text-[10px] text-slate-400 truncate">
+          <p className="text-xs font-bold text-amber-700 truncate">{t('liveMap.incidentList.vehicleNoTeam')}</p>
+          <p className="text-[11px] text-slate-500 truncate">
             <span className="font-mono-data">{vehicle.plate}</span>
             {progressEl}
           </p>

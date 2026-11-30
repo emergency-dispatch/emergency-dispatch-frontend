@@ -217,7 +217,9 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
                         />
                       )
                     }
-                    action={assignButton(row)}
+                    // Nhóm còn chọn được (có ô tick) → chỉ giao bằng nút lớn "Điều phối N tổ đã chọn", không thêm nút từng dòng
+                    // (hai cách làm cùng một việc). Không còn ô tick (giao thêm ngoài kế hoạch) → nút từng dòng là cách duy nhất.
+                    action={limit > 0 ? undefined : assignButton(row)}
                     onToggle={limit > 0 && !busy && !usedElsewhere ? toggle : undefined}
                   />
                 );
@@ -260,16 +262,16 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
         onOpenIncident={onOpenIncident}
       />}
 
-      {picking && pickedRows.length > 0 && (
-        // Dính đáy panel: danh sách dài vẫn bấm được.
+      {picking && groups.some((group) => group.limit > 0 && group.rows.length > 0) && (
+        // Dính đáy panel: danh sách dài vẫn bấm được. Bỏ chọn hết → nút mờ, nhắc chọn tổ (không biến mất).
         <div className="sticky bottom-0 z-10 -mx-3 border-t border-slate-200 bg-white/95 px-3 py-2">
           <button
             onClick={() => assign(pickedRows)}
-            disabled={busy || assignBlocked}
+            disabled={busy || assignBlocked || pickedRows.length === 0}
             className="w-full flex items-center justify-center gap-1.5 rounded-md bg-red-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-red-500 disabled:opacity-60"
           >
             {assigningTeamId === ASSIGNING_MANY && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            {t('liveMap.plan.assignSelected', { count: pickedRows.length })}
+            {pickedRows.length === 0 ? t('liveMap.plan.pickNone') : t('liveMap.plan.assignSelected', { count: pickedRows.length })}
           </button>
         </div>
       )}

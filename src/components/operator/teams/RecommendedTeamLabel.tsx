@@ -54,7 +54,7 @@ export const RecommendedTeamLabel: React.FC<RecommendedTeamLabelProps> = ({
   return (
     <div className="min-w-0 space-y-0.5">
       <div className="flex flex-wrap items-center gap-1 min-w-0">
-        <span className="text-xs font-bold text-slate-900 truncate mr-0.5">{team.teamName}</span>
+        <span className="text-[13px] font-bold text-slate-900 truncate mr-0.5">{team.teamName}</span>
         {team.options.length === 1 ? (
           !hideFunction && <FunctionBadge meta={functionMeta(selected)} label={unitTypeLabel(selected.unitType)} active />
         ) : (
@@ -73,7 +73,7 @@ export const RecommendedTeamLabel: React.FC<RecommendedTeamLabelProps> = ({
         )}
       </div>
       <p
-        className={`flex items-center gap-1 text-[10px] truncate ${understaffed ? 'font-semibold text-amber-600' : 'text-slate-500'}`}
+        className={`flex items-center gap-1 text-[11px] truncate ${understaffed ? 'font-semibold text-amber-600' : 'text-slate-500'}`}
       >
         {understaffed ? (
           <AlertTriangle className="w-3 h-3 shrink-0" />
@@ -96,7 +96,7 @@ export const RecommendedTeamLabel: React.FC<RecommendedTeamLabelProps> = ({
             t('liveMap.teamLabel.members', { count: team.staffCount })
           )}
           {compact && (
-            <span className="font-normal text-slate-400">
+            <span className="font-normal text-slate-500">
               {' · '}
               <span className="font-mono-data">{selected.plate}</span>
               {detail}
@@ -110,7 +110,7 @@ export const RecommendedTeamLabel: React.FC<RecommendedTeamLabelProps> = ({
         </div>
       )}
       {!compact && (
-        <p className="text-[10px] text-slate-400 truncate">
+        <p className="text-[11px] text-slate-500 truncate">
           <span className="font-mono-data">{selected.plate}</span>
           {detail}
         </p>
@@ -132,11 +132,11 @@ const FunctionBadge: React.FC<FunctionBadgeProps> = ({ meta, label, active, disa
   const Icon = meta.icon;
   const content = (
     <>
-      <Icon className="w-2.5 h-2.5" />
+      <Icon className="w-3 h-3" />
       {label}
     </>
   );
-  const base = 'inline-flex items-center gap-0.5 px-1.5 py-px rounded border text-[9px] font-bold whitespace-nowrap shrink-0';
+  const base = 'inline-flex items-center gap-0.5 px-1.5 py-px rounded border text-[10px] font-bold whitespace-nowrap shrink-0';
   if (!onClick) return <span className={`${base} ${meta.badgeClass}`}>{content}</span>;
   return (
     <button
