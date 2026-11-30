@@ -8,8 +8,9 @@ import { useNow } from '../../../hooks/useNow';
 import { autoDispatchVerdictAt, type HandoverReason } from './autoDispatchVerdict';
 import { useHandoverReasonText } from './useHandoverReasonText';
 import { useTranslation } from '../../../i18n';
+import { useAiHandedBack, type AiHandedBackIncident } from './aiHandedBack';
 
-type AutoDispatchIncident = Pick<Incident, 'autoDispatch' | 'confidenceScore'>;
+type AutoDispatchIncident = AiHandedBackIncident & Pick<Incident, 'confidenceScore'>;
 
 /**
  * §31.E: nhãn ngắn trên danh sách ca. Dispatched: "AI tự điều phối · 93%"; Skipped: "AI bỏ qua".
@@ -17,8 +18,11 @@ type AutoDispatchIncident = Pick<Incident, 'autoDispatch' | 'confidenceScore'>;
  */
 export const AutoDispatchBadge: React.FC<{ incident: AutoDispatchIncident }> = ({ incident }) => {
   const { t } = useTranslation();
+  const isHandedBack = useAiHandedBack();
   const auto = incident.autoDispatch;
   if (!auto) return null;
+  // Tổ AI điều không nhận lệnh, ca đã về 0 tổ → "tổ không nhận" thay cho "chưa đủ tổ" (đã không còn tổ nào).
+  const handedBack = isHandedBack(incident);
   const dispatched = auto.state === 'Dispatched';
   const Icon = dispatched ? Bot : BotOff;
   return (
@@ -35,8 +39,12 @@ export const AutoDispatchBadge: React.FC<{ incident: AutoDispatchIncident }> = (
       {auto.suspectedDuplicateOfId && <span aria-hidden>·</span>}
       {auto.suspectedDuplicateOfId && t('incidents.autoDispatch.badgeDuplicate')}
       {/* §35: AI điều chưa đủ số tổ theo kế hoạch */}
-      {auto.partial && <span aria-hidden>·</span>}
-      {auto.partial && <span title={t('incidents.autoDispatch.badgePartialTitle')}>{t('incidents.autoDispatch.badgePartial')}</span>}
+      {(handedBack || auto.partial) && <span aria-hidden>·</span>}
+      {handedBack ? (
+        <span title={t('incidents.autoDispatch.handedBack')}>{t('incidents.autoDispatch.badgeHandedBack')}</span>
+      ) : (
+        auto.partial && <span title={t('incidents.autoDispatch.badgePartialTitle')}>{t('incidents.autoDispatch.badgePartial')}</span>
+      )}
     </span>
   );
 };
@@ -211,17 +219,11 @@ export const AutoDispatchNotice: React.FC<{
 }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { incidents, autoDispatchSettings, assignmentsByIncident } = useDispatchStore();
+  const { incidents, autoDispatchSettings } = useDispatchStore();
+  const isHandedBack = useAiHandedBack();
   const auto = incident.autoDispatch;
   if (!auto) return null;
-  // AI đã điều nhưng không còn tổ nào đang làm (tổ không nhận lệnh → hệ thống tự rút / tổ từ chối) và chưa ai nghiệm thu:
-  // backend trả ca về Verified (hoặc giữ Escalated), AI không điều lại → ca đã về tay Operator.
-  const handedBack =
-    auto.state === 'Dispatched' &&
-    incident.status === 'approved' &&
-    incident.reportedVehicleIds.length === 0 &&
-    incident.assignedVehicleIds.length === 0 &&
-    (assignmentsByIncident.get(incident.id) ?? []).some((a) => a.status === 'Rejected');
+  const handedBack = isHandedBack(incident);
   const dispatched = auto.state === 'Dispatched';
   const Icon = dispatched ? Bot : BotOff;
   const duplicateId = auto.suspectedDuplicateOfId;
@@ -246,9 +248,9 @@ export const AutoDispatchNotice: React.FC<{
   if (dispatched) {
     const threshold = autoDispatchSettings ? Math.round(autoDispatchSettings.minConfidence * 100) : null;
     const measured = incident.confidenceMeasured !== false;
+    // Không ghi "ngưỡng X%": ca đã điều thì luôn đạt ngưỡng (ngưỡng chung, ca nào cũng như nhau) — xem trong tooltip ô %.
     const details = [
       showTally && incident.aiVotes ? t('incidents.autoDispatch.votesShort', aiVoteTally(incident.aiVotes)) : null,
-      threshold !== null ? t('incidents.autoDispatch.thresholdShort', { threshold }) : null,
     ].filter(Boolean);
     return (
       <div

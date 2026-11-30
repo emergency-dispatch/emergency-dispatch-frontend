@@ -342,8 +342,15 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
     if (selectedIncident) dismissResponseNotice(selectedIncident.id, noticeId);
   };
   /** Nội dung đầu dòng kế hoạch của một chức năng: đội của chức năng đó từ chối / không nhận lệnh + tổ đã giao. */
+  // Xe đang hiện lại trong danh sách gợi ý của nhóm → dòng tổ đã ghi "vừa không nhận lệnh / từ chối ở ca này" (PlanTeamGroups)
+  // và banner AI đã báo ca về tay Operator → bỏ khỏi khung đỏ để không báo ba lần; xe không có trong gợi ý vẫn báo ở khung.
+  const suggestedVehicleIds = new Set(
+    showSuggestions ? (suggestion?.teams ?? []).flatMap((team) => team.options.map((o) => o.vehicleId)) : []
+  );
   const slotOf = (unitType: string) => {
-    const typeNotices = notices.filter((n) => typeOfVehicle(n.vehicleId) === unitType);
+    const typeNotices = notices.filter(
+      (n) => typeOfVehicle(n.vehicleId) === unitType && !suggestedVehicleIds.has(n.vehicleId)
+    );
     const typeVehicles = assignedIds.filter((id) => typeOfVehicle(id) === unitType);
     if (typeNotices.length === 0 && typeVehicles.length === 0) return null;
     return (

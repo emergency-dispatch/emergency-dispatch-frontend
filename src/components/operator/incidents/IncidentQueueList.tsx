@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Bot, Eye, Inbox, ListChecks, Loader2, Map as MapIcon, MapPin, Siren } from 'lucide-react';
 import { IncidentRow } from './IncidentRow';
 import { AiQueueCard } from './AiQueueCard';
@@ -134,6 +135,14 @@ export const IncidentQueueList: React.FC<IncidentQueueListProps> = ({
   }, [aiKey, dispatchedKey]);
   useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
 
+  // Ca AI đã điều mà không còn tổ nào (tổ không nhận lệnh → hệ thống tự rút / từ chối / thu hồi): Operator phải giao lại
+  // trên Live Map → đứng đầu tab "AI đã điều phối", số đếm tab đỏ, tab "Cần bạn xử lý" trống thì có lối sang.
+  const activeTeams = (incident: Incident) => incident.assignedVehicleIds.length - incident.reportedVehicleIds.length;
+  const needReassign = autoDispatchedIncidents.filter((incident) => activeTeams(incident) === 0);
+  const dispatchedSorted = [...needReassign, ...autoDispatchedIncidents.filter((incident) => activeTeams(incident) > 0)];
+  const navigate = useNavigate();
+  const reassign = (id: string) => navigate('/dashboard/command-center/live-map', { state: { focusIncidentId: id } });
+
   // Tab đang xem (tự điều phối tắt → chỉ một danh sách như cũ).
   const activeTab: QueueTab = autoOn ? tab : 'human';
   const listed = activeTab === 'ai' ? aiIncidents : humanIncidents;
@@ -175,7 +184,7 @@ export const IncidentQueueList: React.FC<IncidentQueueListProps> = ({
       key: 'dispatched',
       label: t('incidents.queue.tabs.dispatched'),
       count: autoDispatchedIncidents.length,
-      tone: 'bg-slate-200 text-slate-700',
+      tone: needReassign.length > 0 ? 'bg-red-600 text-white' : 'bg-slate-200 text-slate-700',
     },
   ];
 
@@ -236,6 +245,11 @@ export const IncidentQueueList: React.FC<IncidentQueueListProps> = ({
       {activeTab === 'ai' && aiIncidents.length > 0 && (
         <p className="shrink-0 mx-6 mt-3 text-xs text-slate-500">{t('incidents.queue.aiTabHint')}</p>
       )}
+      {activeTab === 'dispatched' && needReassign.length > 0 && (
+        <p className="shrink-0 mx-6 mt-3 text-xs text-slate-600">
+          {t('incidents.queue.reassignHint', { count: needReassign.length })}
+        </p>
+      )}
 
       {loadError && (
         <div className="shrink-0 mx-5 mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-600">
@@ -266,14 +280,15 @@ export const IncidentQueueList: React.FC<IncidentQueueListProps> = ({
               <p className="text-sm text-slate-500">{t('incidents.queue.dispatchedEmpty')}</p>
             </div>
           ) : (
-            autoDispatchedIncidents.map((incident) => (
+            dispatchedSorted.map((incident) => (
               <AutoDispatchedRow
                 key={incident.id}
                 incident={incident}
                 now={now}
                 isSelected={incident.id === previewId}
                 isNew={justDispatched.has(incident.id)}
-                onOpen={() => onOpenAutoDispatched?.(incident.id)}
+                // Không còn tổ → việc cần làm là giao lại (Live Map), không phải xem nhanh.
+                onOpen={() => (activeTeams(incident) === 0 ? reassign(incident.id) : onOpenAutoDispatched?.(incident.id))}
               />
             ))
           )
@@ -290,6 +305,15 @@ export const IncidentQueueList: React.FC<IncidentQueueListProps> = ({
               >
                 <Bot className="w-4 h-4" />
                 {t('incidents.queue.aiWorking', { count: aiIncidents.length })}
+              </button>
+            )}
+            {activeTab === 'human' && needReassign.length > 0 && (
+              <button
+                onClick={() => onTabChange('dispatched')}
+                className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-red-700 hover:underline"
+              >
+                <AlertTriangle className="w-4 h-4" />
+                {t('incidents.queue.reassignLink', { count: needReassign.length })}
               </button>
             )}
             {activeIncidentCount > 0 && onOpenLiveMap && (
@@ -396,10 +420,17 @@ const AutoDispatchedRow: React.FC<{
         <div className="text-sm font-semibold tabular-nums text-slate-800 whitespace-nowrap">
           {formatWaitDuration(now - new Date(incident.createdAt).getTime())}
         </div>
-        <div className="inline-flex items-center gap-1 mt-0.5 text-[11px] font-semibold text-blue-700">
-          <Eye className="w-3 h-3" />
-          {t('incidents.queue.preview')}
-        </div>
+        {teamCount > 0 ? (
+          <div className="inline-flex items-center gap-1 mt-0.5 text-[11px] font-semibold text-blue-700">
+            <Eye className="w-3 h-3" />
+            {t('incidents.queue.preview')}
+          </div>
+        ) : (
+          <div className="inline-flex items-center gap-1 mt-0.5 text-[11px] font-semibold text-red-700">
+            <MapIcon className="w-3 h-3" />
+            {t('incidents.queue.reassign')}
+          </div>
+        )}
       </div>
     </button>
   );
