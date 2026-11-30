@@ -268,7 +268,8 @@ export const ReporterEvidence: React.FC<ReporterEvidenceProps> = ({
     if (split) {
       return (
         <div className="space-y-4 min-w-0">
-          <div className={`grid gap-4 ${gallery ? 'md:grid-cols-[minmax(0,44%)_minmax(0,1fr)]' : ''}`}>
+          {/* Từ xl drawer thẩm định chia 2 cột → cột bằng chứng hẹp lại, ảnh trên / chữ dưới. */}
+          <div className={`grid gap-4 ${gallery ? 'md:grid-cols-[minmax(0,44%)_minmax(0,1fr)] xl:grid-cols-1' : ''}`}>
             {gallery && <div className="min-w-0">{gallery}</div>}
             <div className="space-y-3 min-w-0">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

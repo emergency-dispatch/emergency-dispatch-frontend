@@ -23,7 +23,7 @@ interface DispatchNotice {
 }
 
 /**
- * Hàng đợi thẩm định (FR-OP-02): ca chờ duyệt xếp theo ưu tiên, mở ca → drawer thẩm định một cột bên phải; duyệt xong
+ * Hàng đợi thẩm định (FR-OP-02): ca chờ duyệt xếp theo ưu tiên, mở ca → drawer thẩm định bên phải (2 cột từ xl: bằng chứng | quyết định); duyệt xong
  * sang thẳng bước "Điều xe" (FR-OP-04). Không giữ khóa mềm (bỏ 2026-11-26: mỗi trạm một Operator mỗi ca làm) nên mở ca
  * không chặn AI tự điều phối — AI điều xong trước khi duyệt thì drawer tự đóng kèm thông báo (`useIncidentTriage`).
  */
@@ -200,7 +200,7 @@ export const IncidentQueuePage: React.FC = () => {
         </div>
       )}
 
-      {/* Drawer thẩm định một cột phủ từ bên phải (bấm nền tối = đóng, đang nhập dở thì hỏi trước). */}
+      {/* Drawer thẩm định phủ từ bên phải (2 cột từ xl) (bấm nền tối = đóng, đang nhập dở thì hỏi trước). */}
       {triage.incident && (
         <>
           <div className="fixed inset-0 bg-black/60 z-[1400]" onClick={handleClose} />

@@ -18,8 +18,8 @@ interface TrafficJamReviewProps {
   /** Ẩn nút thẩm định (chưa nhận ca, đang hủy / chuyển trạm…). */
   readOnly?: boolean;
   /**
-   * Một hàng "Ùn tắc [Có] [Không]" cho cột quyết định của panel thẩm định; nhận định + căn cứ của AI đã nằm ở khối
-   * "AI nhận định" bên cột hiện trường.
+   * Một hàng "Ùn tắc [Có ùn tắc]" (một nút bật / tắt) cho cột quyết định của drawer thẩm định; nhận định + căn cứ của AI đã
+   * nằm ở khối "AI nhận định" bên cột bằng chứng.
    */
   compact?: boolean;
   /** Dòng phụ khi AI không nêu nghi ngờ (không thấy dấu hiệu / không có ảnh) — chỉ ở dạng compact. */
@@ -48,7 +48,8 @@ export const TrafficJamReview: React.FC<TrafficJamReviewProps> = ({
     : null;
 
   if (compact) {
-    // Một hàng: nhãn (+ ai đã chốt) bên trái, hai nút bên phải — dải quyết định không phải cao thêm.
+    const confirmedPressed = (decision ?? (reviewed ? status : null)) === 'Confirmed';
+    // Một hàng: nhãn (+ ai đã chốt / gợi ý) bên trái, nút "Có ùn tắc" bên phải.
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <div className="flex items-baseline gap-2 min-w-0">
@@ -69,30 +70,19 @@ export const TrafficJamReview: React.FC<TrafficJamReviewProps> = ({
             {t(`incidents.traffic.status.${status}`)}
           </span>
         ) : (
-          <div
-            className="ml-auto grid grid-cols-2 gap-1.5 w-full sm:w-[22rem]"
-            role="group"
-            aria-label={t('incidents.traffic.decisionGroup')}
+          // Một nút bật / tắt: bấm = có ùn tắc; không bấm = đường thông (drawer tự gửi "Dismissed" khi AI đã nêu nghi ngờ).
+          <button
+            type="button"
+            aria-pressed={confirmedPressed}
+            title={t('incidents.traffic.confirm')}
+            onClick={() => onDecisionChange(confirmedPressed ? null : 'Confirmed')}
+            className={`ml-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border text-[13px] font-semibold w-full sm:w-auto xl:w-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
+              confirmedPressed ? 'bg-red-600 border-red-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+            }`}
           >
-            {DECISIONS.map(({ value, icon: Icon, activeClass }) => {
-              const isActive = (decision ?? (reviewed ? status : null)) === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={isActive}
-                  title={value === 'Confirmed' ? t('incidents.traffic.confirm') : t('incidents.traffic.dismiss')}
-                  onClick={() => onDecisionChange(decision === value ? null : value)}
-                  className={`inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-lg border text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
-                    isActive ? activeClass : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  {value === 'Confirmed' ? t('incidents.traffic.confirmShort') : t('incidents.traffic.dismissShort')}
-                </button>
-              );
-            })}
-          </div>
+            <TrafficCone className="w-3.5 h-3.5 shrink-0" />
+            {t('incidents.traffic.confirmShort')}
+          </button>
         )}
       </div>
     );

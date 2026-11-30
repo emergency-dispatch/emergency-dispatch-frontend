@@ -73,7 +73,7 @@ interface IncidentDetailDrawerProps {
   currentOperatorId: string;
   isEscalated?: boolean;
   onClose: () => void;
-  /** `category` gửi kèm khi sự cố chưa có loại đã xác nhận (incident.needsEventType). */
+  /** `category` gửi kèm khi sự cố chưa có loại đã xác nhận (incident.needsEventType) hoặc Operator đổi loại AI đề xuất. */
   onApprove: (
     id: string,
     confirmedSeverity: SeverityLevel,
@@ -190,7 +190,12 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
 
   const dirty =
     !!incident &&
-    (!!overrideReason.trim() || !!cancelInput.note.trim() || !!transferReason.trim() || trafficJamDecision !== null);
+    (!!overrideReason.trim() ||
+      !!cancelInput.note.trim() ||
+      !!transferReason.trim() ||
+      trafficJamDecision !== null ||
+      // Đã đổi loại sự cố so với loại hiện có → rời ca phải hỏi như các thay đổi khác.
+      (!incident.needsEventType && confirmedCategory !== null && confirmedCategory !== incident.category));
   useEffect(() => {
     onDirtyChange?.(dirty);
     // Chỉ báo khi trạng thái đổi (hàm truyền xuống đổi mỗi lần render).
@@ -221,8 +226,15 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
 
   // Backend coi Unclassified → Level 1–3 là ghi đè AI (bắt buộc operatorNotes ≥ 5 ký tự), nên ca AI không phân loại
   // được luôn cần lý do, kể cả khi chọn Cấp 1.
-  const isOverride =
-    confirmedSeverity !== null && (!hasAiSeverity || confirmedSeverity !== incident.severity);
+  const severityChanged = confirmedSeverity !== null && (!hasAiSeverity || confirmedSeverity !== incident.severity);
+  // Đổi loại sự cố đã có (AI / người báo) cũng là ghi đè đánh giá AI (BR-03) → bắt lý do như đổi cấp. Ca chưa có loại thì
+  // chọn loại là bắt buộc, không tính là ghi đè. Backend nhận confirmedEventType ở mọi ca và ghi nhật ký "ghi đè".
+  const categoryChanged =
+    !incident.needsEventType &&
+    incident.category !== 'unknown' &&
+    confirmedCategory !== null &&
+    confirmedCategory !== incident.category;
+  const isOverride = severityChanged || categoryChanged;
   const overrideReasonLength = overrideReason.trim().length;
   const overrideReasonValid = !isOverride || overrideReasonLength >= OVERRIDE_REASON_MIN_LENGTH;
   // Backend chưa có loại sự cố (eventType None) → bắt buộc chọn Cháy nổ / Tai nạn / Khác.
@@ -233,7 +245,7 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
   const canTransfer = canAct && !isSubmitting && !!transferStationId && transferReasonValid;
 
   // Nhóm để chọn loại chi tiết: nhóm Operator đang chọn (sự cố chưa có loại) hoặc nhóm hiện tại.
-  const pickerCategory = incident.needsEventType ? confirmedCategory : incident.category;
+  const pickerCategory = confirmedCategory ?? incident.category;
   const typeCategory = pickerCategory && pickerCategory !== 'unknown' ? pickerCategory : null;
 
   // Ùn tắc: luôn cho Operator chốt sau khi AI xong (hoặc ca không có ảnh nên AI không chạy) — AI có thể bỏ sót. Backend
@@ -241,13 +253,25 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
   const noPhoto = incident.media.length === 0;
   const showTrafficJam = !incident.aiPending || noPhoto;
   const trafficJamView = incident.trafficJam ?? NO_TRAFFIC_EVIDENCE;
-  const trafficJamHint = incident.trafficJam
-    ? undefined
-    : noPhoto || incident.aiFailed
-      ? t('incidents.traffic.noAiHint')
-      : t('incidents.traffic.noEvidenceHint');
+  // Chỉ còn nút "Có ùn tắc": không bấm = đường thông. AI đã nêu nghi ngờ (chưa ai chốt) mà Operator không bấm → duyệt gửi
+  // Dismissed để cờ ùn tắc khớp quyết định; AI không thấy dấu hiệu / không có kết quả → không gửi gì.
+  const aiFlaggedJam =
+    !!incident.trafficJam &&
+    !incident.trafficJam.reviewed &&
+    (['Suspected', 'Disputed', 'Unverified'] as const).some((st) => st === incident.trafficJam?.status);
+  const trafficJamHint = aiFlaggedJam
+    ? t('incidents.traffic.aiFlaggedHint')
+    : incident.trafficJam
+      ? undefined
+      : noPhoto || incident.aiFailed
+        ? t('incidents.traffic.noAiHint')
+        : t('incidents.traffic.noEvidenceHint');
   const pendingTrafficJam =
-    trafficJamDecision && trafficJamDecision !== incident.trafficJam?.status ? trafficJamDecision : undefined;
+    trafficJamDecision === 'Confirmed' && trafficJamDecision !== incident.trafficJam?.status
+      ? trafficJamDecision
+      : !trafficJamDecision && aiFlaggedJam && showTrafficJam
+        ? ('Dismissed' as const)
+        : undefined;
 
   const handleApprove = () => {
     if (!confirmedSeverity) return;
@@ -255,7 +279,7 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
       incident.id,
       confirmedSeverity,
       isOverride ? overrideReason.trim() : undefined,
-      incident.needsEventType ? (confirmedCategory ?? undefined) : undefined,
+      incident.needsEventType || categoryChanged ? (confirmedCategory ?? undefined) : undefined,
       pendingTrafficJam,
       // Chỉ gửi khi Operator đổi loại chi tiết (backend lấy nhóm theo danh mục).
       confirmedTypeCode && confirmedTypeCode !== incident.incidentTypeCode ? confirmedTypeCode : undefined,
@@ -363,77 +387,88 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
         </div>
       )}
 
-      <div className="shrink-0 flex gap-1 px-5 pt-1 border-b border-slate-200" role="tablist">
-        {(
-          [
-            ['review', t('incidents.drawer.tabReview')],
-            // Chỉ hiện khi có báo cáo trùng đang gom; giữ tab khi đang mở dù vừa xác nhận / tách hết.
-            ...(incident.linkedReportCount > 0 || tab === 'linked'
-              ? ([['linked', t('incidents.drawer.tabLinked', { count: incident.linkedReportCount })]] as const)
-              : []),
-            ['history', t('incidents.drawer.tabHistory')],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={`px-3 py-2 -mb-px border-b-2 text-sm font-semibold transition-colors ${
-              tab === key ? 'border-red-600 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
+      {/*
+        Màn rộng (xl): 2 cột — trái là tab + bằng chứng (cuộn riêng), phải là cột quyết định cao hết drawer (cuộn riêng, hàng
+        nút ghim đáy cột). Màn hẹp: một cột cuộn chung, quyết định nằm sau bằng chứng, chỉ hàng nút ghim đáy.
+      */}
+      <div className="flex-1 min-h-0 overflow-y-auto xl:overflow-hidden flex flex-col xl:flex-row">
+        <div className="min-w-0 xl:flex-1 xl:min-h-0 xl:flex xl:flex-col">
+          <div
+            className="sticky top-0 z-10 xl:static shrink-0 flex gap-1 px-5 pt-1 border-b border-slate-200 bg-white"
+            role="tablist"
           >
-            {label}
-            {key === 'linked' && (
-              <span className="ml-1.5">
-                <NewLinkedDot incidentId={incident.id} />
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-
-      {/* Thân drawer một cột: bằng chứng cuộn riêng ở trên, dải quyết định dính đáy. */}
-      <div className="flex-1 min-h-0 flex flex-col">
-        <div className="flex-1 min-h-0 min-w-0 overflow-y-auto">
-          {tab === 'history' ? (
-            <div className="p-5">
-              <IncidentAuditTimeline key={incident.id} incidentId={incident.id} />
-            </div>
-          ) : tab === 'linked' ? (
-            <div className="p-5">
-              <LinkedReportsPanel
-                key={incident.id}
-                parentIncidentId={incident.id}
-                linkedReportCount={incident.linkedReportCount}
-                readOnly={lockedByOther}
-                onUnlink={onUnlinkReport}
-                onAllHandled={() => setTab('review')}
-              />
-            </div>
-          ) : (
-            <div className="p-5">
-              {/* Lý do AI chuyển ca đặt đầu phần bằng chứng. */}
-              <div className="mb-4 empty:hidden">
-                <AutoDispatchBanner incident={incident} compact />
+            {(
+              [
+                ['review', t('incidents.drawer.tabReview')],
+                // Chỉ hiện khi có báo cáo trùng đang gom; giữ tab khi đang mở dù vừa xác nhận / tách hết.
+                ...(incident.linkedReportCount > 0 || tab === 'linked'
+                  ? ([['linked', t('incidents.drawer.tabLinked', { count: incident.linkedReportCount })]] as const)
+                  : []),
+                ['history', t('incidents.drawer.tabHistory')],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => setTab(key)}
+                className={`px-3 py-2 -mb-px border-b-2 text-sm font-semibold transition-colors ${
+                  tab === key ? 'border-red-600 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {label}
+                {key === 'linked' && (
+                  <span className="ml-1.5">
+                    <NewLinkedDot incidentId={incident.id} />
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          <div className="min-w-0 xl:flex-1 xl:min-h-0 xl:overflow-y-auto">
+            {tab === 'history' ? (
+              <div className="p-5">
+                <IncidentAuditTimeline key={incident.id} incidentId={incident.id} />
               </div>
-              <ReporterEvidence
-                incident={incident}
-                supplements={supplements}
-                phone={phone}
-                revealDisabled={lockedByOther}
-                showLocation={false}
-                afterDescription={<AiInsightBlock key={incident.id} incident={incident} />}
-                compact
-                split
-              />
-            </div>
-          )}
+            ) : tab === 'linked' ? (
+              <div className="p-5">
+                <LinkedReportsPanel
+                  key={incident.id}
+                  parentIncidentId={incident.id}
+                  linkedReportCount={incident.linkedReportCount}
+                  readOnly={lockedByOther}
+                  onUnlink={onUnlinkReport}
+                  onAllHandled={() => setTab('review')}
+                />
+              </div>
+            ) : (
+              <div className="p-5">
+                {/* Màn hẹp (1 cột): lý do AI chuyển ca đặt đầu phần bằng chứng; từ xl chuyển sang đầu cột quyết định. */}
+                <div className="mb-4 empty:hidden xl:hidden">
+                  <AutoDispatchBanner incident={incident} compact />
+                </div>
+                <ReporterEvidence
+                  incident={incident}
+                  supplements={supplements}
+                  phone={phone}
+                  revealDisabled={lockedByOther}
+                  showLocation={false}
+                  afterDescription={<AiInsightBlock key={incident.id} incident={incident} />}
+                  compact
+                  split
+                />
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Dải quyết định của Điều phối viên: cuộn chung, hàng nút dính đáy (sticky). */}
-        <div className="shrink-0 flex flex-col min-h-0 max-h-[50vh] overflow-y-auto border-t border-slate-200 bg-white shadow-[0_-8px_24px_rgba(15,23,42,0.08)]">
-          <div className="p-4 space-y-3.5">
+        {/* Cột quyết định của Điều phối viên (nền xám nhạt: phần "chọn", tách khỏi phần "xem" bên trái). */}
+        <div className="flex flex-col border-t xl:border-t-0 xl:border-l border-slate-200 bg-white xl:bg-slate-50 xl:w-[400px] xl:shrink-0 xl:min-h-0 xl:overflow-y-auto">
+          <div className="p-4 space-y-3.5 xl:flex-1">
+            {/* Từ xl: lý do AI chuyển ca (độ tin cậy ↔ ngưỡng) đặt ngay trên phần chọn — căn cứ cho quyết định. */}
+            <div className="hidden xl:block empty:hidden">
+              <AutoDispatchBanner incident={incident} compact />
+            </div>
             {mode === 'transfer' ? (
               <section className="space-y-2.5">
                 <h3 className="text-[13px] font-semibold text-blue-700">{t('incidents.drawer.transferHeading')}</h3>
@@ -471,42 +506,65 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
             ) : (
               <>
                 <div className="space-y-3.5">
-                  {incident.needsEventType && (
-                    <div>
-                      <p className={DOCK_LABEL}>
-                        {t('incidents.drawer.incidentType')}{' '}
-                        <span className="font-normal text-red-600">{t('incidents.drawer.required')}</span>
-                      </p>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {CONFIRMABLE_CATEGORIES.map((cat) => {
-                          const meta = INCIDENT_CATEGORY_META[cat];
-                          const Icon = meta.icon;
-                          const isActive = confirmedCategory === cat;
-                          return (
-                            <button
-                              key={cat}
-                              type="button"
-                              onClick={() => {
-                                setConfirmedCategory(cat);
-                                // Đổi nhóm → về loại chung của nhóm (loại chi tiết cũ thuộc nhóm khác).
-                                if (cat !== confirmedCategory) setConfirmedTypeCode(EVENT_TYPE_FROM_CATEGORY[cat]);
-                              }}
-                              disabled={!canAct}
-                              aria-pressed={isActive}
-                              title={t('incidents.drawer.chooseTypeHelp')}
-                              className={`inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg border text-[13px] font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
-                                isActive ? 'text-white' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
-                              }`}
-                              style={isActive ? { backgroundColor: meta.color, borderColor: meta.color } : undefined}
-                            >
-                              <Icon className="w-4 h-4 shrink-0" />
-                              {t(`enums.category.${cat}`)}
-                            </button>
-                          );
-                        })}
-                      </div>
+                  {/* Luôn hiện: chọn sẵn loại hiện tại; AI nhận sai loại → Operator đổi (kèm lý do). */}
+                  <div>
+                    <p className={DOCK_LABEL}>
+                      {t('incidents.drawer.incidentType')}
+                      {incident.needsEventType && (
+                        <>
+                          {' '}
+                          <span className="font-normal text-red-600">{t('incidents.drawer.required')}</span>
+                        </>
+                      )}
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {CONFIRMABLE_CATEGORIES.map((cat) => {
+                        const meta = INCIDENT_CATEGORY_META[cat];
+                        const Icon = meta.icon;
+                        const isActive = confirmedCategory === cat;
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => {
+                              setConfirmedCategory(cat);
+                              // Đổi nhóm → về loại chung của nhóm (loại chi tiết cũ thuộc nhóm khác); quay lại nhóm ban
+                              // đầu → giữ loại chi tiết ban đầu để không gửi nhầm thay đổi.
+                              if (cat !== confirmedCategory) {
+                                setConfirmedTypeCode(
+                                  cat === incident.category && incident.incidentTypeCode
+                                    ? incident.incidentTypeCode
+                                    : EVENT_TYPE_FROM_CATEGORY[cat]
+                                );
+                              }
+                            }}
+                            disabled={!canAct}
+                            aria-pressed={isActive}
+                            title={
+                              incident.needsEventType
+                                ? t('incidents.drawer.chooseTypeHelp')
+                                : t('incidents.drawer.changeTypeHelp')
+                            }
+                            className={`inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg border text-[13px] font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
+                              isActive ? 'text-white' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                            }`}
+                            style={isActive ? { backgroundColor: meta.color, borderColor: meta.color } : undefined}
+                          >
+                            <Icon className="w-4 h-4 shrink-0" />
+                            {t(`enums.category.${cat}`)}
+                            {/* Loại AI nhận diện — để thấy mình đang giữ hay đổi kết quả của AI (như nhãn AI ở mức độ). */}
+                            {cat === incident.aiVerdict?.category && (
+                              <span
+                                className={`px-1 rounded text-[10px] font-bold ${isActive ? 'bg-white/25' : 'bg-slate-900/10'}`}
+                              >
+                                AI
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
-                  )}
+                  </div>
                   <IncidentTypePicker
                     category={typeCategory}
                     value={confirmedTypeCode}
@@ -518,7 +576,7 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
                     <p className={DOCK_LABEL}>{t('incidents.drawer.levelLabel')}</p>
                     {/* Mỗi mức một hàng: vạch màu cấp + số tổ sẽ điều theo kế hoạch (BR-14) → thấy ngay hệ quả của lựa chọn. */}
                     <div
-                      className="grid gap-1.5 sm:grid-cols-3"
+                      className="grid gap-1.5 sm:grid-cols-3 xl:grid-cols-1"
                       role="radiogroup"
                       aria-label={t('incidents.drawer.confirmSeverity')}
                     >
@@ -576,16 +634,26 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
 
                   {isOverride && (
                     <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2">
-                      <p className="text-xs text-amber-800">
-                        {!hasAiSeverity
-                          ? t('incidents.drawer.unclassifiedOverride', {
-                              level: t(`enums.severity.level${confirmedSeverity}`),
-                            })
-                          : t('incidents.drawer.override', {
-                              from: t(`enums.severity.level${incident.severity}`),
-                              to: t(`enums.severity.level${confirmedSeverity}`),
-                            })}
-                      </p>
+                      {categoryChanged && confirmedCategory && (
+                        <p className="text-xs text-amber-800">
+                          {t('incidents.drawer.typeOverride', {
+                            from: t(`enums.category.${incident.category}`),
+                            to: t(`enums.category.${confirmedCategory}`),
+                          })}
+                        </p>
+                      )}
+                      {severityChanged && (
+                        <p className="text-xs text-amber-800">
+                          {!hasAiSeverity
+                            ? t('incidents.drawer.unclassifiedOverride', {
+                                level: t(`enums.severity.level${confirmedSeverity}`),
+                              })
+                            : t('incidents.drawer.override', {
+                                from: t(`enums.severity.level${incident.severity}`),
+                                to: t(`enums.severity.level${confirmedSeverity}`),
+                              })}
+                        </p>
+                      )}
                       <textarea
                         value={overrideReason}
                         onChange={(e) => setOverrideReason(e.target.value)}
@@ -647,7 +715,7 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
           </div>
 
           {/* Hàng nút chốt: một hàng — nút phụ bên trái, gợi ý còn thiếu ở giữa, nút chính bên phải. */}
-          <div className="sticky bottom-0 z-10 shrink-0 flex flex-wrap items-center gap-2 px-4 py-3 border-t border-slate-100 bg-white">
+          <div className="sticky bottom-0 z-10 shrink-0 flex flex-wrap items-center gap-2 px-4 py-3 border-t border-slate-200 bg-white shadow-[0_-8px_24px_rgba(15,23,42,0.06)] xl:shadow-none">
             {mode === 'transfer' ? (
               <>
                 <button
@@ -696,14 +764,17 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
                   {t('incidents.drawer.rejectTitle')}
                 </button>
                 {decisionHint && (
-                  <p role="status" className="order-2 flex-1 min-w-[10rem] text-right text-xs text-slate-500">
+                  <p
+                    role="status"
+                    className="order-2 flex-1 min-w-[10rem] text-right text-xs text-slate-500 xl:order-first xl:basis-full xl:text-left"
+                  >
                     {decisionHint}
                   </p>
                 )}
                 <button
                   onClick={handleApprove}
                   disabled={!canApprove}
-                  className="order-3 ml-auto flex items-center justify-center gap-2 px-6 py-3 min-w-[14rem] whitespace-nowrap rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/25 transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500"
+                  className="order-3 ml-auto flex items-center justify-center gap-2 px-6 xl:px-4 py-3 min-w-[14rem] xl:min-w-0 xl:flex-1 whitespace-nowrap rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/25 transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500"
                 >
                   {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CircleCheck className="w-4 h-4" />}
                   {t('incidents.drawer.approve')}
