@@ -40,8 +40,12 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
   },
   autoDispatched: {
     drawerLabel: 'Quick view of an AI-dispatched case',
-    noActiveTeam:
-      'The case is still open but no team is working on it (e.g. the last team was withdrawn). Open it on the Live Map to add a team or cancel the case.',
+    noActiveTeam: {
+      noResponse: 'The last team did not accept the order, so no team is working on this case. Open it on the Live Map to assign another team or cancel the case.',
+      rejected: 'The last team declined, so no team is working on this case. Open it on the Live Map to assign another team or cancel the case.',
+      recalled: 'The last team was recalled, so no team is working on this case. Open it on the Live Map to assign another team or cancel the case.',
+      none: 'The case is still open but no team is working on it. Open it on the Live Map to assign a team or cancel the case.',
+    },
     aiSummary: 'AI summary',
     teams: 'Assigned teams ({{count}} active)',
     recalled: 'Withdrawn',
@@ -144,6 +148,7 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
     previous: 'Previous file',
     next: 'Next file',
     view: 'View file {{index}}',
+    lowRes: 'The original photo is only {{w}} × {{h}} px. It has been enlarged to fit the screen, so it may look blurry.',
   },
   medical: {
     title: 'Reporter medical profile',

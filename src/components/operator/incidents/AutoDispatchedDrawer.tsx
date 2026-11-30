@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { AlertTriangle, Ban, FileCheck2, History, Map as MapIcon, MapPin, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, Ban, ChevronDown, FileCheck2, History, Map as MapIcon, MapPin, X } from 'lucide-react';
 import { AutoDispatchNotice } from './AutoDispatchInfo';
 import { AiVotesPanel } from './AiVotesPanel';
 import { IncidentAuditTimeline } from './IncidentAuditTimeline';
@@ -11,10 +11,12 @@ import { INCIDENT_CATEGORY_META } from '../../../data/incidentMock';
 import { VEHICLE_STATUS_META } from '../../../data/liveMapMeta';
 import { useDispatchStore } from '../../../context/DispatchContext';
 import { useAssignmentTeam } from '../../../hooks/useStationTeams';
+import { usePlanProgress } from '../../../hooks/usePlanProgress';
 import { assignmentPlateLabel, type DispatchAssignmentResponseDto } from '../../../types/dispatch';
 import type { Incident } from '../../../types/incident';
 import { useTranslation } from '../../../i18n';
 import { IncidentCode } from './IncidentCode';
+
 
 interface AutoDispatchedDrawerProps {
   incident: Incident;
@@ -26,16 +28,29 @@ interface AutoDispatchedDrawerProps {
 /**
  * §31.E: xem nhanh ca AI đã tự điều phối (tab "AI đã điều phối" của Hàng đợi) — CHỈ XEM, không giữ ca (khóa mềm).
  * Thấy AI sai hoặc cần thêm tổ → "Mở trên Live Map" để thao tác ở một chỗ duy nhất.
+ * Màn rộng (xl): hai cột không cần cuộn — trái là cái người dân gửi (ảnh + tóm tắt AI), phải là việc hệ thống đã làm
+ * (quyết định + phiếu AI, tổ đã giao, lịch sử). Màn hẹp: một cột, quyết định AI + tổ lên trước.
  */
 export const AutoDispatchedDrawer: React.FC<AutoDispatchedDrawerProps> = ({ incident, onClose, onOpenLiveMap }) => {
   const { t } = useTranslation();
   const { assignmentsByIncident, incidentKindLabel, vehicleLimitFor } = useDispatchStore();
+  const planProgress = usePlanProgress();
+  // Lịch sử xử lý thu gọn sẵn, bấm tiêu đề để mở / đóng.
+  const [historyOpen, setHistoryOpen] = useState(false);
   const category = INCIDENT_CATEGORY_META[incident.category];
   const CategoryIcon = category.icon;
   const assignments = assignmentsByIncident.get(incident.id) ?? [];
   const activeCount = incident.assignedVehicleIds.length - incident.reportedVehicleIds.length;
-  // Ca còn mở mà không tổ nào đang xử lý (VD tổ còn lại bị thu hồi sau khi tổ kia đã nghiệm thu — backend không tự đóng ca).
+  // Ca còn mở mà không tổ nào đang xử lý (tổ cuối từ chối / không nhận lệnh / bị thu hồi — backend không tự đóng ca).
   const noActiveTeam = incident.status === 'approved' && activeCount <= 0;
+  // Một cảnh báo về tổ, đặt ngay trên danh sách tổ: hết tổ đang xử lý (nặng hơn) hoặc còn thiếu tổ theo kế hoạch.
+  const teamWarning = noActiveTeam
+    ? t(`incidents.autoDispatched.noActiveTeam.${lastTeamOutcome(assignments)}`)
+    : incident.status === 'approved' && planProgress(incident).missing.length > 0
+      ? t('incidents.autoDispatch.partialShort')
+      : null;
+  // Khối AI đã điều xe ghi sẵn số phiếu → bảng phiếu gắn liền bên dưới, bỏ tiêu đề lặp. Khối "bỏ qua" không có số phiếu.
+  const votesAttached = incident.autoDispatch?.state === 'Dispatched' && !!incident.aiVotes;
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -50,7 +65,7 @@ export const AutoDispatchedDrawer: React.FC<AutoDispatchedDrawerProps> = ({ inci
       <div className="fixed inset-0 bg-black/60 z-[1400]" onClick={onClose} />
       <aside
         aria-label={t('incidents.autoDispatched.drawerLabel')}
-        className="fixed top-0 right-0 h-full w-full max-w-2xl bg-white border-l border-slate-200 z-[1401] flex flex-col shadow-2xl shadow-slate-900/20 animate-drawer-in"
+        className="fixed top-0 right-0 h-full w-full max-w-2xl xl:max-w-none xl:w-[min(1100px,62vw)] bg-white border-l border-slate-200 z-[1401] flex flex-col shadow-2xl shadow-slate-900/20 animate-drawer-in"
       >
         <div className="shrink-0 px-5 pt-4 pb-3 border-b border-slate-200">
           <div className="flex items-start gap-3">
@@ -86,58 +101,97 @@ export const AutoDispatchedDrawer: React.FC<AutoDispatchedDrawerProps> = ({ inci
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto min-h-0 p-5 space-y-5">
-          {noActiveTeam && (
-            <div role="alert" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-px" />
-              <span>{t('incidents.autoDispatched.noActiveTeam')}</span>
-            </div>
-          )}
-
-          <AutoDispatchNotice incident={incident} />
-          <AiVotesPanel votes={incident.aiVotes} />
-
-          {incident.media.length > 0 && (
-            <IncidentMediaGallery key={incident.id} media={incident.media} title={incident.title} />
-          )}
-
-          {incident.aiSummary && (
-            <section className="space-y-1">
-              <h3 className="text-[13px] font-semibold text-slate-700">{t('incidents.autoDispatched.aiSummary')}</h3>
-              <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">{incident.aiSummary}</p>
-            </section>
-          )}
-
-          <section className="space-y-2">
-            <h3 className="text-[13px] font-semibold text-slate-700">
-              {t('incidents.autoDispatched.teams', { count: Math.max(0, activeCount) })}
-            </h3>
-            <DispatchPlanHint limit={vehicleLimitFor(incident)} />
-            {assignments.length === 0 ? (
-              <p className="text-sm text-slate-400">{t('incidents.dispatchStep.noneAssigned')}</p>
-            ) : (
-              <ul className="divide-y divide-slate-100 border-y border-slate-100">
-                {assignments.map((a) => (
-                  <AssignmentRow key={a.id} assignment={a} />
-                ))}
-              </ul>
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col xl:grid xl:grid-cols-2 xl:overflow-hidden">
+          {/* Trái: cái người dân gửi — ảnh và lời AI tả ảnh đứng cạnh nhau. */}
+          <div className="order-2 xl:order-none p-5 space-y-4 xl:min-h-0 xl:overflow-y-auto xl:border-r xl:border-slate-200">
+            {incident.media.length > 0 && (
+              <IncidentMediaGallery key={incident.id} media={incident.media} title={incident.title} tall />
             )}
-          </section>
+            {incident.aiSummary && (
+              <section className="space-y-1">
+                <h3 className="text-[13px] font-semibold text-slate-700">{t('incidents.autoDispatched.aiSummary')}</h3>
+                <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">{incident.aiSummary}</p>
+              </section>
+            )}
+          </div>
 
-          <details className="group rounded-lg border border-slate-200">
-            <summary className="flex items-center gap-1.5 px-3 py-2.5 text-[13px] font-semibold text-slate-700 cursor-pointer select-none">
-              <History className="w-4 h-4 text-slate-400" />
-              {t('liveMap.recommend.history')}
-            </summary>
-            <div className="px-3 pb-3">
-              <IncidentAuditTimeline incidentId={incident.id} />
+          {/* Phải: việc hệ thống đã làm. */}
+          <div className="order-1 xl:order-none p-5 space-y-5 xl:min-h-0 xl:overflow-y-auto">
+            {/* Quyết định của AI: khối điều xe (độ tin cậy, ngưỡng, số phiếu) + phiếu từng AI gắn liền bên dưới. */}
+            <div>
+              <AutoDispatchNotice
+                incident={incident}
+                showTally
+                hidePartial
+                className={votesAttached ? 'rounded-b-none' : ''}
+              />
+              <AiVotesPanel
+                votes={incident.aiVotes}
+                hideHeader={votesAttached}
+                className={votesAttached ? 'rounded-t-none border-t-0 border-indigo-200' : 'mt-3'}
+              />
             </div>
-          </details>
+
+            <section className="space-y-2">
+              <h3 className="text-[13px] font-semibold text-slate-700">
+                {t('incidents.autoDispatched.teams', { count: Math.max(0, activeCount) })}
+              </h3>
+              {teamWarning && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-px" />
+                  <span>{teamWarning}</span>
+                </div>
+              )}
+              <DispatchPlanHint limit={vehicleLimitFor(incident)} />
+              {assignments.length === 0 ? (
+                <p className="text-sm text-slate-400">{t('incidents.dispatchStep.noneAssigned')}</p>
+              ) : (
+                <ul className="divide-y divide-slate-100 border-y border-slate-100">
+                  {assignments.map((a) => (
+                    <AssignmentRow key={a.id} assignment={a} />
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className="rounded-lg border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setHistoryOpen((open) => !open)}
+                aria-expanded={historyOpen}
+                className="w-full flex items-center gap-1.5 px-3 py-2.5 text-[13px] font-semibold text-slate-700 rounded-lg hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+              >
+                <History className="w-4 h-4 text-slate-400" />
+                {t('liveMap.recommend.history')}
+                <ChevronDown
+                  className={`ml-auto w-4 h-4 text-slate-400 transition-transform ${historyOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+              {historyOpen && (
+                <div className="px-3 pb-3">
+                  <IncidentAuditTimeline incidentId={incident.id} />
+                </div>
+              )}
+            </section>
+          </div>
         </div>
       </aside>
     </>
   );
 };
+
+/** Lý do tổ cuối không còn xử lý ca, theo lượt kết thúc gần nhất (lượt thu hồi không có mốc giờ riêng → lấy lúc phát lệnh). */
+function lastTeamOutcome(assignments: DispatchAssignmentResponseDto[]): 'noResponse' | 'rejected' | 'recalled' | 'none' {
+  const last = assignments
+    .filter((a) => a.status === 'Rejected' || a.status === 'Cancelled')
+    .sort((a, b) => Date.parse(b.rejectedAt ?? b.dispatchedAt) - Date.parse(a.rejectedAt ?? a.dispatchedAt))[0];
+  if (!last) return 'none';
+  if (last.status === 'Cancelled') return 'recalled';
+  return last.rejectionReason === 'NoResponse' ? 'noResponse' : 'rejected';
+}
 
 /** Một lượt điều xe: tổ (chốt lúc phát lệnh) + xe + trạng thái. */
 const AssignmentRow: React.FC<{ assignment: DispatchAssignmentResponseDto }> = ({ assignment }) => {
@@ -168,7 +222,11 @@ const AssignmentRow: React.FC<{ assignment: DispatchAssignmentResponseDto }> = (
     statusEl = (
       <span className="inline-flex items-center gap-1 font-semibold text-slate-400">
         <Ban className="w-3.5 h-3.5" />
-        {assignment.status === 'Rejected' ? t('incidents.autoDispatched.rejected') : t('incidents.autoDispatched.recalled')}
+        {assignment.status === 'Cancelled'
+          ? t('incidents.autoDispatched.recalled')
+          : assignment.rejectionReason === 'NoResponse'
+            ? t('incidents.autoDispatched.noResponse')
+            : t('incidents.autoDispatched.rejected')}
       </span>
     );
   }

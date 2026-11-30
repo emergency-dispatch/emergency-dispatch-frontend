@@ -37,8 +37,13 @@ export const incidentsVi = {
   },
   autoDispatched: {
     drawerLabel: 'Xem nhanh ca AI đã điều phối',
-    noActiveTeam:
-      'Ca vẫn mở nhưng không còn tổ nào đang xử lý (VD tổ cuối bị thu hồi). Mở trên Live Map để giao thêm tổ hoặc hủy ca.',
+    // Theo lượt điều cuối cùng kết thúc ra sao (`lastTeamOutcome` trong AutoDispatchedDrawer).
+    noActiveTeam: {
+      noResponse: 'Tổ cuối không nhận lệnh nên ca chưa có tổ nào xử lý. Mở trên Live Map để giao tổ khác hoặc hủy ca.',
+      rejected: 'Tổ cuối đã từ chối nên ca chưa có tổ nào xử lý. Mở trên Live Map để giao tổ khác hoặc hủy ca.',
+      recalled: 'Tổ cuối đã bị thu hồi nên ca chưa có tổ nào xử lý. Mở trên Live Map để giao tổ khác hoặc hủy ca.',
+      none: 'Ca vẫn mở nhưng chưa có tổ nào xử lý. Mở trên Live Map để giao tổ hoặc hủy ca.',
+    },
     aiSummary: 'Tóm tắt AI',
     teams: 'Tổ đã giao ({{count}} đang xử lý)',
     recalled: 'Đã thu hồi',
@@ -142,6 +147,7 @@ export const incidentsVi = {
     previous: 'Tệp trước',
     next: 'Tệp sau',
     view: 'Xem tệp {{index}}',
+    lowRes: 'Ảnh gốc chỉ {{w}} × {{h}} px, đã phóng to vừa màn hình nên có thể mờ.',
   },
   medical: {
     title: 'Hồ sơ y tế người báo',

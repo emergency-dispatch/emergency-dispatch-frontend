@@ -23,10 +23,12 @@ const STATUS_CLASS: Record<AiVoteStatus, string> = {
  * §42 — phiếu của 3 AI: mỗi dòng một model (kết quả, độ tin cậy, có được tính không) và lý do nâng cấp sự cố nếu có.
  * Chưa bỏ phiếu (chế độ Single, AI loại ca trước đó, ca cũ) → không hiện gì.
  */
-export const AiVotesPanel: React.FC<{ votes: AiModelVoteDto[] | null; className?: string }> = ({
-  votes,
-  className = '',
-}) => {
+export const AiVotesPanel: React.FC<{
+  votes: AiModelVoteDto[] | null;
+  /** Ẩn dòng tiêu đề "3 AI bỏ phiếu · x/3 đồng ý" khi khối phía trên đã ghi số phiếu (gắn liền dưới `AutoDispatchNotice`). */
+  hideHeader?: boolean;
+  className?: string;
+}> = ({ votes, hideHeader = false, className = '' }) => {
   const { t } = useTranslation();
   if (!votes) return null;
   const { agree, total } = aiVoteTally(votes);
@@ -42,13 +44,15 @@ export const AiVotesPanel: React.FC<{ votes: AiModelVoteDto[] | null; className?
 
   return (
     <section aria-label={t('incidents.aiVotes.title')} className={`rounded-lg border border-slate-200 bg-white ${className}`}>
-      <div className="flex items-center gap-1.5 px-3 py-2 border-b border-slate-100 text-xs">
-        <Vote className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-        <h4 className="font-semibold text-slate-700">{t('incidents.aiVotes.title')}</h4>
-        <span className={`ml-auto font-bold ${agree > 1 ? 'text-emerald-700' : 'text-amber-700'}`}>
-          {t('incidents.aiVotes.tally', { agree, total })}
-        </span>
-      </div>
+      {!hideHeader && (
+        <div className="flex items-center gap-1.5 px-3 py-2 border-b border-slate-100 text-xs">
+          <Vote className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+          <h4 className="font-semibold text-slate-700">{t('incidents.aiVotes.title')}</h4>
+          <span className={`ml-auto font-bold ${agree > 1 ? 'text-emerald-700' : 'text-amber-700'}`}>
+            {t('incidents.aiVotes.tally', { agree, total })}
+          </span>
+        </div>
+      )}
       <ul className="divide-y divide-slate-100 text-xs">
         {votes.map((vote, index) => {
           const status = aiVoteStatus(vote, index, votes);

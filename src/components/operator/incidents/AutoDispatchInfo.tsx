@@ -199,11 +199,14 @@ export const AutoDispatchNotice: React.FC<{
   showTally?: boolean;
   /** Drawer thẩm định: bỏ các câu hướng dẫn (đưa vào tooltip) cho khối gọn. */
   compact?: boolean;
+  /** Bỏ dòng "chưa đủ tổ" khi nơi hiển thị đã báo thiếu tổ ở phần danh sách tổ (drawer ca AI đã điều phối). */
+  hidePartial?: boolean;
   className?: string;
 }> = ({
   incident,
   showTally = false,
   compact = false,
+  hidePartial = false,
   className = '',
 }) => {
   const { t } = useTranslation();
@@ -261,7 +264,7 @@ export const AutoDispatchNotice: React.FC<{
             {incident.confidenceScore}%{!measured && ` · ${t('incidents.autoDispatch.estimatedShort')}`}
           </span>
         </div>
-        {auto.partial && (
+        {auto.partial && !hidePartial && (
           <p className="mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold text-amber-800">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
             {t('incidents.autoDispatch.partialShort')}
