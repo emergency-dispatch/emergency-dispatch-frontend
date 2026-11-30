@@ -65,6 +65,9 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
   },
   code: {
     label: 'Incident code',
+    copy: 'Click to copy the code',
+    copiedShort: 'Copied',
+    copied: 'Copied code {{code}}',
   },
   row: {
     handover: {
@@ -333,7 +336,7 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
       alt: 'Map of the incident location and suggested teams',
       incident: 'Incident',
       station: 'Station',
-      candidate: 'Suggested team (number = rank)',
+      candidate: 'Suggested team',
       assigned: 'Assigned vehicle (colour = status)',
       hint: 'Hover a team to spot it on the map',
     },
@@ -349,6 +352,10 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
     laterTitle: 'Close this step. The approved incident stays on the Live Map, waiting for dispatch.',
     openLiveMap: 'Open on Live Map',
     finish: 'Done',
+    followLiveMap: 'Follow on Live Map',
+    nextCase: 'Next case ({{count}})',
+    nextCaseTitle: 'Close this step and open the next case awaiting review. The case just dispatched can still be followed on Live Map.',
+    autoLiveMap: 'All planned teams assigned — following the case on Live Map.',
     notice: {
       dispatched: '{{count}} vehicle(s) dispatched to “{{title}}”.',
       deferred: '“{{title}}” approved without a vehicle. It waits on the Live Map for dispatch.',

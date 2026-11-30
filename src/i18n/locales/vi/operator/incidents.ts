@@ -64,6 +64,9 @@ export const incidentsVi = {
   },
   code: {
     label: 'Mã sự cố',
+    copy: 'Bấm để sao chép mã',
+    copiedShort: 'Đã sao chép',
+    copied: 'Đã sao chép mã {{code}}',
   },
   row: {
     handover: {
@@ -331,7 +334,7 @@ export const incidentsVi = {
       alt: 'Bản đồ vị trí hiện trường và các tổ gợi ý',
       incident: 'Hiện trường',
       station: 'Trạm',
-      candidate: 'Tổ gợi ý (số = thứ hạng)',
+      candidate: 'Tổ gợi ý',
       assigned: 'Xe đã giao (màu theo trạng thái)',
       hint: 'Rê chuột lên một tổ để thấy tổ đó trên bản đồ',
     },
@@ -347,6 +350,10 @@ export const incidentsVi = {
     laterTitle: 'Đóng bước này. Sự cố đã duyệt nằm trên Live Map, chờ điều xe.',
     openLiveMap: 'Mở trên Live Map',
     finish: 'Hoàn tất',
+    followLiveMap: 'Theo dõi trên Live Map',
+    nextCase: 'Ca tiếp theo ({{count}})',
+    nextCaseTitle: 'Đóng bước này và mở ca chờ duyệt kế tiếp. Ca vừa giao vẫn theo dõi được trên Live Map.',
+    autoLiveMap: 'Đã giao đủ tổ — đang theo dõi ca trên Live Map.',
     // Thông báo ở Hàng đợi sau khi đóng bước Điều xe.
     notice: {
       dispatched: 'Đã giao {{count}} xe cho “{{title}}”.',

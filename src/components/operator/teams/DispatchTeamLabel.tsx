@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AlertTriangle, Crown, Users } from 'lucide-react';
 import { TEAM_FUNCTION_META } from './teamFunction';
 import { MIN_TEAM_SIZE } from '../../../data/dispatchConfig';
 import type { StationTeam } from '../../../types/stationTeam';
 import type { Vehicle } from '../../../types/vehicle';
 import { useTranslation } from '../../../i18n';
+import { MembersToggle, TeamMemberChips } from './TeamMemberChips';
 
 interface DispatchTeamLabelProps {
   team: StationTeam;
@@ -13,11 +14,14 @@ interface DispatchTeamLabelProps {
   name?: string;
   /** Dòng phụ dưới cùng (khoảng cách, trạng thái, ETA…), đứng sau biển số xe. */
   detail?: React.ReactNode;
+  /** "N người ▾" bấm để bung danh sách thành viên (họ tên + mã NV) — giống tổ gợi ý. */
+  showMembers?: boolean;
 }
 
 /** Tổ trong Dispatch Panel: tên tổ + chức năng (theo loại xe), tổ trưởng / số người, biển số xe ghi nhỏ. */
-export const DispatchTeamLabel: React.FC<DispatchTeamLabelProps> = ({ team, vehicle, name, detail }) => {
+export const DispatchTeamLabel: React.FC<DispatchTeamLabelProps> = ({ team, vehicle, name, detail, showMembers = false }) => {
   const { t } = useTranslation();
+  const [membersOpen, setMembersOpen] = useState(false);
   const fn = TEAM_FUNCTION_META[vehicle.type];
   const FnIcon = fn.icon;
   const leader = team.members.find((m) => m.crewRole === 'commander');
@@ -49,11 +53,20 @@ export const DispatchTeamLabel: React.FC<DispatchTeamLabelProps> = ({ team, vehi
         )}
         <span className="truncate">
           {leader?.fullName ? `${leader.fullName} · ` : ''}
-          {understaffed
-            ? t('liveMap.teamLabel.understaffed', { size, min: MIN_TEAM_SIZE })
-            : t('liveMap.teamLabel.members', { count: size })}
+          {showMembers && size > 0 ? (
+            <MembersToggle open={membersOpen} onToggle={() => setMembersOpen((v) => !v)}>
+              {understaffed
+                ? t('liveMap.teamLabel.understaffed', { size, min: MIN_TEAM_SIZE })
+                : t('liveMap.teamLabel.members', { count: size })}
+            </MembersToggle>
+          ) : understaffed ? (
+            t('liveMap.teamLabel.understaffed', { size, min: MIN_TEAM_SIZE })
+          ) : (
+            t('liveMap.teamLabel.members', { count: size })
+          )}
         </span>
       </p>
+      {showMembers && membersOpen && size > 0 && <TeamMemberChips members={team.members} className="py-0.5" />}
       <p className="text-[10px] text-slate-400 truncate">
         <span className="font-mono-data">{vehicle.plate}</span>
         {otherPlates.length > 0 && (

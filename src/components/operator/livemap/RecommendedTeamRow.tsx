@@ -34,7 +34,8 @@ export const RecommendedTeamRow: React.FC<RecommendedTeamRowProps> = ({
   onToggle,
 }) => {
   const { t } = useTranslation();
-  const leader = useTeamByVehicle().get(option.vehicleId)?.members.find((m) => m.crewRole === 'commander');
+  const members = useTeamByVehicle().get(option.vehicleId)?.members;
+  const leader = members?.find((m) => m.crewRole === 'commander');
 
   return (
     <div
@@ -66,6 +67,7 @@ export const RecommendedTeamRow: React.FC<RecommendedTeamRowProps> = ({
           hideFunction={hideFunction}
           onSelectOption={() => undefined}
           leaderName={leader?.fullName}
+          members={members}
           compact
           detail={
             <>

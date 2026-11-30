@@ -1,6 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowRight,
   CheckCircle2,
   CircleCheck,
   HandHelping,
@@ -47,6 +48,12 @@ interface QueueDispatchDrawerProps {
   onClose: () => void;
   /** Mở sự cố trên Live Map (giao thêm xe, theo dõi đội...). */
   onOpenLiveMap: (incidentId: string) => void;
+  /** Số ca khác còn chờ người duyệt (không tính ca AI đang làm). */
+  pendingCount: number;
+  /** Đóng bước này và mở ngay ca chờ duyệt kế tiếp. */
+  onNextCase: () => void;
+  /** Vừa giao đủ tổ theo kế hoạch mà Hàng đợi không còn ca chờ → trang tự chuyển sang Live Map theo dõi. */
+  onPlanComplete: (incidentId: string) => void;
 }
 
 /**
@@ -57,7 +64,14 @@ interface QueueDispatchDrawerProps {
  * Không giữ khóa mềm (bỏ 2026-11-26: mỗi trạm một Operator mỗi ca làm).
  * Giao thêm xe vượt giới hạn Cấp 1–2, giao lại khi đội từ chối, chi viện... vẫn làm trên Live Map.
  */
-export const QueueDispatchDrawer: React.FC<QueueDispatchDrawerProps> = ({ incidentId, onClose, onOpenLiveMap }) => {
+export const QueueDispatchDrawer: React.FC<QueueDispatchDrawerProps> = ({
+  incidentId,
+  onClose,
+  onOpenLiveMap,
+  pendingCount,
+  onNextCase,
+  onPlanComplete,
+}) => {
   const { incidents, vehicles, stations, escalatedIncidentIds, assignTeams, vehicleLimitFor, assignmentsByIncident } =
     useDispatchStore();
   const assignmentTeam = useAssignmentTeam();
@@ -106,6 +120,18 @@ export const QueueDispatchDrawer: React.FC<QueueDispatchDrawerProps> = ({ incide
   const planProgressOf = usePlanProgress();
   const progress = incident ? planProgressOf(incident) : null;
   const grouped = !!progress && progress.items.length > 0;
+  // Đủ tổ theo kế hoạch: hết chỗ BR-14, hoặc mọi chức năng kế hoạch đã có tổ (Cấp 3 có thể còn chỗ tới 5 tổ — giao thêm
+  // ở Live Map).
+  const planDone = available && activeCount > 0 && (isFull || (grouped && progress.missing.length === 0));
+
+  // Chỉ xét lúc vừa chuyển sang "đủ" trong drawer này (mở ra đã đủ thì không tự chuyển). Hàng đợi trống → sang Live Map
+  // theo dõi tổ nhận lệnh (hạn 3 phút); còn ca chờ → ở lại, nút "Ca tiếp theo" là nút chính.
+  // Ref giữ trạng thái lần trước → số ca chờ / callback đổi không kích hoạt lại.
+  const planDoneRef = useRef(planDone);
+  useEffect(() => {
+    if (planDone && !planDoneRef.current && pendingCount === 0) onPlanComplete(incidentId);
+    planDoneRef.current = planDone;
+  }, [planDone, pendingCount, incidentId, onPlanComplete]);
 
   // Lệnh có tổ trạm khác → hỏi xác nhận; `resolve` trả kết quả về nơi bấm giao.
   const [supportConfirm, setSupportConfirm] = useState<{ rows: SupportRow[]; totalCount: number } | null>(null);
@@ -229,7 +255,14 @@ export const QueueDispatchDrawer: React.FC<QueueDispatchDrawerProps> = ({ incide
                   incident={incident}
                   candidates={teams.map((team, index) => {
                     const option = optionOf(team);
-                    return { vehicleId: option.vehicleId, lat: option.lat, lng: option.lng, stationId: option.stationId, rank: index + 1 };
+                    return {
+                      vehicleId: option.vehicleId,
+                      lat: option.lat,
+                      lng: option.lng,
+                      stationId: option.stationId,
+                      rank: index + 1,
+                      type: vehiclesById.get(option.vehicleId)?.type ?? 'rescue',
+                    };
                   })}
                   assigned={activeVehicleIds.flatMap((id) => {
                     const v = vehiclesById.get(id);
@@ -270,7 +303,7 @@ export const QueueDispatchDrawer: React.FC<QueueDispatchDrawerProps> = ({ incide
                             <CircleCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                             <div className="min-w-0 flex-1">
                               {team?.team ? (
-                                <DispatchTeamLabel team={team.team} name={team.name} vehicle={vehicle} />
+                                <DispatchTeamLabel team={team.team} name={team.name} vehicle={vehicle} showMembers />
                               ) : (
                                 // Tổ trạm khác đi hỗ trợ → tên tổ + loại xe; lượt cũ xe chưa có tổ → loại xe.
                                 <p className="text-sm font-semibold text-slate-900 truncate">
@@ -391,9 +424,8 @@ export const QueueDispatchDrawer: React.FC<QueueDispatchDrawerProps> = ({ incide
                     <ol className={`divide-y divide-slate-100 ${teams.length > 0 ? 'border-y border-slate-100' : ''}`}>
                       {teams.map((team, index) => {
                         const option = optionOf(team);
-                        const leader = teamByVehicle
-                          .get(option.vehicleId)
-                          ?.members.find((m) => m.crewRole === 'commander');
+                        const members = teamByVehicle.get(option.vehicleId)?.members;
+                        const leader = members?.find((m) => m.crewRole === 'commander');
                         const distanceLabel = (
                           <>
                             {t('liveMap.recommend.distance', { km: option.km.toFixed(1) })}
@@ -437,6 +469,7 @@ export const QueueDispatchDrawer: React.FC<QueueDispatchDrawerProps> = ({ incide
                                   setOptionByTeam((prev) => ({ ...prev, [team.teamId]: unitType }))
                                 }
                                 leaderName={leader?.fullName}
+                                members={members}
                                 disabled={busy}
                                 detail={distanceLabel}
                               />
@@ -498,15 +531,38 @@ export const QueueDispatchDrawer: React.FC<QueueDispatchDrawerProps> = ({ incide
                 {t('incidents.dispatchStep.later')}
               </button>
             )}
-            <button
-              onClick={() => onOpenLiveMap(incidentId)}
-              disabled={busy || !available}
-              className={SECONDARY_BUTTON}
-            >
-              <MapIcon className="w-4 h-4" />
-              {t('incidents.dispatchStep.openLiveMap')}
-            </button>
-            {activeCount > 0 && (
+            {planDone && pendingCount === 0 ? (
+              // Đủ tổ, không còn ca chờ (mở ra đã đủ) → việc tiếp theo là theo dõi trên Live Map.
+              <button
+                onClick={() => onOpenLiveMap(incidentId)}
+                disabled={busy}
+                className="ml-auto flex items-center justify-center gap-2 px-6 py-3 min-w-[14rem] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/25 transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500"
+              >
+                <MapIcon className="w-4 h-4" />
+                {t('incidents.dispatchStep.followLiveMap')}
+              </button>
+            ) : (
+              <button
+                onClick={() => onOpenLiveMap(incidentId)}
+                disabled={busy || !available}
+                className={SECONDARY_BUTTON}
+              >
+                <MapIcon className="w-4 h-4" />
+                {planDone ? t('incidents.dispatchStep.followLiveMap') : t('incidents.dispatchStep.openLiveMap')}
+              </button>
+            )}
+            {planDone && pendingCount > 0 && (
+              <button
+                onClick={onNextCase}
+                disabled={busy}
+                title={t('incidents.dispatchStep.nextCaseTitle')}
+                className="ml-auto flex items-center justify-center gap-2 px-6 py-3 min-w-[14rem] rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm shadow-lg shadow-red-600/25 transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-red-500"
+              >
+                {t('incidents.dispatchStep.nextCase', { count: pendingCount })}
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
+            {activeCount > 0 && !planDone && (
               <button
                 onClick={onClose}
                 disabled={busy}

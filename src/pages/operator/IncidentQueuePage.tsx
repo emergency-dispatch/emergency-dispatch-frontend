@@ -7,6 +7,8 @@ import { QueueDispatchDrawer } from '../../components/operator/incidents/QueueDi
 import { AutoDispatchedDrawer } from '../../components/operator/incidents/AutoDispatchedDrawer';
 import { QUEUE_DRAWER_WIDTH } from '../../components/operator/incidents/queueDrawerWidth';
 import { StationNotAssigned } from '../../components/operator/StationNotAssigned';
+import { isAiWorkingUnheld, usePendingTriage } from '../../components/operator/incidents/incomingTriage';
+import { showToast } from '../../components/admin/common/toastStore';
 import { useDispatchStore } from '../../context/DispatchContext';
 import { useIncidentTriage } from '../../hooks/useIncidentTriage';
 import { useTranslation } from '../../i18n';
@@ -58,6 +60,17 @@ export const IncidentQueuePage: React.FC = () => {
   }, []);
 
   const pendingIncidents = useMemo(() => incidents.filter((inc) => inc.status === 'pending'), [incidents]);
+  // Ca chờ người duyệt (bỏ ca AI đang phân tích / điều phối), cùng thứ tự tab "Cần bạn xử lý": leo thang trước, còn lại giữ
+  // thứ tự ưu tiên của store — dùng cho nút "Ca tiếp theo" sau khi giao đủ tổ.
+  const pendingTriage = usePendingTriage();
+  const humanQueue = useMemo(() => {
+    const aiIds = new Set(pendingTriage.items.filter(isAiWorkingUnheld).map((item) => item.incident.id));
+    const human = pendingIncidents.filter((inc) => !aiIds.has(inc.id));
+    return [
+      ...human.filter((inc) => escalatedIncidentIds.has(inc.id)),
+      ...human.filter((inc) => !escalatedIncidentIds.has(inc.id)),
+    ];
+  }, [pendingIncidents, pendingTriage.items, escalatedIncidentIds]);
   // §31.E: xem nhanh ca AI đã điều phối (drawer chỉ xem). Ca rời danh sách (hoàn tất / hủy) → tự đóng.
   const [previewId, setPreviewId] = useState<string | null>(null);
   // §31.E: ca AI đã tự điều phối, còn đang xử lý — tab giám sát "AI đã điều phối".
@@ -121,6 +134,21 @@ export const IncidentQueuePage: React.FC = () => {
     closeDispatch(false);
     setDispatchNotice(null);
     navigate(LIVE_MAP_PATH, { state: { focusIncidentId: id } });
+  };
+
+  // Giao đủ tổ, còn ca chờ → đóng bước Điều xe (kèm thông báo có lối sang Live Map) và mở luôn ca kế tiếp.
+  const openNextCase = () => {
+    const next = humanQueue[0];
+    closeDispatch();
+    if (!next) return;
+    setQueueTab('human');
+    handleSelect(next.id);
+  };
+
+  // Giao đủ tổ, Hàng đợi trống → sang Live Map mở sẵn Chi tiết ca để theo dõi tổ nhận lệnh.
+  const followOnLiveMap = (id: string) => {
+    showToast(t('incidents.dispatchStep.autoLiveMap'));
+    openOnLiveMap(id);
   };
 
   if (stationNotAssigned) return <StationNotAssigned message={stationNotAssigned} />;
@@ -279,6 +307,9 @@ export const IncidentQueuePage: React.FC = () => {
           incidentId={dispatchingId}
           onClose={() => closeDispatch()}
           onOpenLiveMap={openOnLiveMap}
+          pendingCount={humanQueue.length}
+          onNextCase={openNextCase}
+          onPlanComplete={followOnLiveMap}
         />
       )}
     </div>

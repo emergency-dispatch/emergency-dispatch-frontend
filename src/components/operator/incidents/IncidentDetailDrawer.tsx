@@ -48,7 +48,7 @@ import { useTranslation } from '../../../i18n';
 import { IncidentTypePicker } from './IncidentTypePicker';
 import { useDispatchStore } from '../../../context/DispatchContext';
 import { AutoDispatchBanner } from './AutoDispatchInfo';
-import { IncidentCode } from './IncidentCode';
+import { IncidentCodeChip } from './IncidentCodeChip';
 
 /** AI không thấy dấu hiệu / không chạy → vẫn hiện dòng ùn tắc để Operator tự xác nhận. */
 const NO_TRAFFIC_EVIDENCE: IncidentTrafficJam = {
@@ -352,7 +352,7 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
         </div>
         <h2 className="mt-2 text-lg font-bold text-slate-900 leading-snug truncate">{incident.title}</h2>
         <div className="mt-1 flex items-center gap-x-4 gap-y-1 text-xs text-slate-500 min-w-0">
-          <IncidentCode code={incident.code} className="font-semibold text-slate-600 shrink-0" />
+          <IncidentCodeChip code={incident.code} />
           <StaleChip incident={incident} />
           <span className="inline-flex items-center gap-1 font-semibold shrink-0" style={{ color: category.color }}>
             <CategoryIcon className="w-3.5 h-3.5" />
@@ -365,8 +365,8 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
           </span>
         </div>
         {/* Địa chỉ dòng riêng, xuống dòng đầy đủ (Operator cần đọc hết để đối chiếu / gọi lại). */}
-        <p className="mt-1 flex items-start gap-1 text-xs text-slate-500">
-          <MapPin className="w-3.5 h-3.5 shrink-0 mt-px" />
+        <p className="mt-1.5 flex items-start gap-1 text-[13px] leading-snug text-slate-700">
+          <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-slate-400" />
           <span className="break-words">{incident.area}</span>
         </p>
       </div>

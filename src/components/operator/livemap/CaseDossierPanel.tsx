@@ -3,7 +3,7 @@ import { AlertCircle, ArrowLeft, Ban, Clock, Loader2, MapPin } from 'lucide-reac
 import { AutoDispatchNotice } from '../incidents/AutoDispatchInfo';
 import { DispatchAssignmentList } from '../incidents/DispatchAssignmentList';
 import { IncidentAuditTimeline } from '../incidents/IncidentAuditTimeline';
-import { IncidentCode } from '../incidents/IncidentCode';
+import { IncidentCodeChip } from '../incidents/IncidentCodeChip';
 import { AiInsightBlock, CancelCaseFields, ReporterEvidence } from '../incidents/IncidentDossierSections';
 import { LinkedReportsPanel } from '../incidents/LinkedReportsPanel';
 import { NewLinkedDot } from '../incidents/NewLinkedDot';
@@ -103,7 +103,7 @@ export const CaseDossierPanel: React.FC<CaseDossierPanelProps> = ({
         </button>
         <h2 className="mt-2.5 text-lg font-bold text-slate-900 leading-snug truncate">{incident.title}</h2>
         <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-          <IncidentCode code={incident.code} className="font-semibold text-slate-600" />
+          <IncidentCodeChip code={incident.code} />
           <span className="inline-flex items-center gap-1 font-semibold" style={{ color: category.color }}>
             <CategoryIcon className="w-3.5 h-3.5" />
             {incidentKindLabel(incident)}
@@ -115,9 +115,9 @@ export const CaseDossierPanel: React.FC<CaseDossierPanelProps> = ({
             {t('incidents.row.receivedAt', { time: formatDateTime(incident.createdAt) })}
           </span>
         </div>
-        {/* Địa chỉ dòng riêng, xuống dòng đầy đủ (giống panel thẩm định). */}
-        <p className="mt-1 flex items-start gap-1 text-xs text-slate-500">
-          <MapPin className="w-3.5 h-3.5 shrink-0 mt-px" />
+        {/* Địa chỉ dòng riêng, xuống dòng đầy đủ (giống panel thẩm định); chữ đậm hơn chữ phụ để dễ đọc cho tổ. */}
+        <p className="mt-1.5 flex items-start gap-1 text-[13px] leading-snug text-slate-700">
+          <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-slate-400" />
           <span className="break-words">{incident.area}</span>
         </p>
       </div>

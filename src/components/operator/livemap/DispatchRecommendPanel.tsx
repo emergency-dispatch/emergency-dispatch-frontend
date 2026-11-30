@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Ban, CheckCircle2, FileText, Gauge, HandHelping, History, ListChecks, Loader2, MessageSquarePlus, Plus, Radar, Radio, Users, X } from 'lucide-react';
+import { ArrowLeft, Ban, CheckCircle2, FileText, Gauge, HandHelping, History, ListChecks, Loader2, MapPin, MessageSquarePlus, Plus, Radar, Radio, Users, X } from 'lucide-react';
 import { ChangeSeverityDialog } from './ChangeSeverityDialog';
 import { DispatchShortages } from './DispatchShortages';
 import { GpsFarNote } from './GpsFarNote';
@@ -27,7 +27,7 @@ import type { FieldRequestDto } from '../../../types/fieldRequest';
 import { showToast } from '../../admin/common/toastStore';
 import { useTranslation } from '../../../i18n';
 import { AutoDispatchNotice } from '../incidents/AutoDispatchInfo';
-import { IncidentCode } from '../incidents/IncidentCode';
+import { IncidentCodeChip } from '../incidents/IncidentCodeChip';
 import { NewLinkedDot } from '../incidents/NewLinkedDot';
 import { CaseResponseNotices } from './CaseAssignments';
 
@@ -287,6 +287,39 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
     boardGrouped && selectedIncident
       ? t('liveMap.board.title', { level: selectedIncident.severity })
       : t('liveMap.board.titleNoPlan');
+
+  // Nút chọn thuật toán gợi ý — nằm trên hàng tiêu đề thẻ lực lượng để kế hoạch đứng ngay dưới tiêu đề.
+  const algorithmToggle = (
+    <div role="radiogroup" aria-label={t('liveMap.recommend.suitableTeams')} className="flex gap-0.5 p-0.5 rounded-lg bg-slate-100">
+      {(Object.keys(DISPATCH_ALGORITHM_META) as DispatchAlgorithm[]).map((key) => (
+        <button
+          key={key}
+          role="radio"
+          aria-checked={algorithm === key}
+          onClick={() => setAlgorithm(key)}
+          title={t(`enums.algorithm.${key}.description`)}
+          className={`px-2.5 py-1 rounded-md text-[11px] font-bold whitespace-nowrap transition-colors ${
+            algorithm === key ? 'bg-white text-red-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          {t(`enums.algorithm.${key}.label`)}
+        </button>
+      ))}
+    </div>
+  );
+  // Bán kính tìm tổ (+ cờ mở rộng / gấp đôi khi leo thang).
+  const radiusInfo = (suggestionLoading || suggestion) && (
+    <p className="flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
+      <Radar className="w-3 h-3" />
+      {t('liveMap.recommend.suitableTeams')}
+      {suggestion && suggestion.radiusKm > 0 && t('liveMap.recommend.radius', { km: suggestion.radiusKm })}
+      {isEscalated ? (
+        <span className="ml-1 text-[10px] font-bold text-red-600">{t('liveMap.recommend.radiusDoubled')}</span>
+      ) : suggestion?.expanded ? (
+        <span className="ml-1 text-[10px] font-bold text-amber-600">{t('liveMap.recommend.expanded')}</span>
+      ) : null}
+    </p>
+  );
   const vehicleById = new Map(vehicles.map((v) => [v.id, v]));
   const planTypes = new Set(boardGrouped && progress ? progress.items.map((item) => item.unitType) : []);
   const typeOfVehicle = (vehicleId: string) => vehicleById.get(vehicleId)?.unitType ?? null;
@@ -476,7 +509,8 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
               </button>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold" style={{ color: category.color }}>
+                  <IncidentCodeChip code={selectedIncident.code} />
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold" style={{ color: category.color }}>
                     <category.icon className="w-3.5 h-3.5 shrink-0" />
                     {incidentKindLabel(selectedIncident)}
                   </span>
@@ -489,14 +523,10 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                   )}
                 </div>
                 <p className="text-sm font-bold text-slate-900 truncate leading-snug">{selectedIncident.title}</p>
-                <p className="text-[10px] leading-relaxed text-slate-500 break-words mt-0.5">
-                  {selectedIncident.code && (
-                    <>
-                      <IncidentCode code={selectedIncident.code} className="font-semibold text-slate-600" />
-                      {' · '}
-                    </>
-                  )}
-                  {selectedIncident.area}
+                {/* Địa chỉ dòng riêng, đậm hơn chữ phụ — Operator đọc cho tổ qua bộ đàm; tối đa 2 dòng, rê chuột xem đủ. */}
+                <p className="mt-0.5 flex items-start gap-1 text-xs leading-snug text-slate-700" title={selectedIncident.area}>
+                  <MapPin className="w-3.5 h-3.5 shrink-0 mt-px text-slate-400" />
+                  <span className="line-clamp-2 break-words">{selectedIncident.area}</span>
                 </p>
               </div>
             </div>
@@ -628,49 +658,52 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
               >
                 {t('liveMap.board.count', { active: Math.max(0, activeCount), max: maxVehicles })}
               </span>
+              {showSuggestions && <div className="ml-auto">{algorithmToggle}</div>}
               {!isCompleted && onCancelIncident && (
                 <button
                   onClick={onCancelIncident}
                   title={t('liveMap.incidentList.cancelIncidentTitle')}
-                  className="ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-slate-500 hover:text-red-600 hover:bg-red-50"
+                  className={`${showSuggestions ? '' : 'ml-auto '}inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-slate-500 hover:text-red-600 hover:bg-red-50`}
                 >
                   <Ban className="w-3 h-3" />
                   {t('liveMap.detail.cancelCase')}
                 </button>
               )}
             </div>
-            <div className="px-3 pb-3 space-y-2.5">
-              {showSuggestions && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {(suggestionLoading || suggestion) && (
-                    <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-500">
-                      <Radar className="w-3 h-3" />
-                      {t('liveMap.recommend.suitableTeams')}
-                      {suggestion && suggestion.radiusKm > 0 && t('liveMap.recommend.radius', { km: suggestion.radiusKm })}
-                      {isEscalated ? (
-                        <span className="ml-1 text-[10px] font-bold text-red-600">{t('liveMap.recommend.radiusDoubled')}</span>
-                      ) : suggestion?.expanded ? (
-                        <span className="ml-1 text-[10px] font-bold text-amber-600">{t('liveMap.recommend.expanded')}</span>
-                      ) : null}
-                    </span>
-                  )}
-                  <div className="ml-auto w-full sm:w-56">
-                    <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100">
-                      {(Object.keys(DISPATCH_ALGORITHM_META) as DispatchAlgorithm[]).map((key) => (
-                        <button
-                          key={key}
-                          onClick={() => setAlgorithm(key)}
-                          title={t(`enums.algorithm.${key}.description`)}
-                          className={`py-1.5 rounded-md text-[11px] font-bold transition-colors ${algorithm === key ? 'bg-white text-red-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-                            }`}
-                        >
-                          {t(`enums.algorithm.${key}.label`)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+            {/* Tóm tắt kế hoạch ngay dưới tiêu đề: cấp này cần những tổ nào, đã giao tới đâu (chi tiết từng chức năng ở dưới),
+                rồi tới phạm vi tìm tổ gợi ý (bán kính, mở rộng / nhân đôi khi leo thang). */}
+            {boardGrouped && progress && (
+              <div className="px-3 pb-2.5 -mt-0.5 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="inline-flex items-center gap-1 text-slate-500">
+                    <ListChecks className="w-3.5 h-3.5 text-slate-400" />
+                    {t('liveMap.board.planNeeds')}
+                  </span>
+                  {progress.items.map((item) => {
+                    const done = item.assigned >= item.quantity;
+                    const name = unitTypeLabel(item.unitType);
+                    return (
+                      <span
+                        key={item.unitType}
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border font-semibold whitespace-nowrap ${
+                          done ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-800'
+                        }`}
+                      >
+                        {done && <CheckCircle2 className="w-3 h-3 shrink-0" />}
+                        {t('liveMap.board.planItem', {
+                          assigned: item.assigned,
+                          quantity: item.quantity,
+                          type: name === item.unitType && item.unitTypeName ? item.unitTypeName : name,
+                        })}
+                      </span>
+                    );
+                  })}
                 </div>
-              )}
+                {showSuggestions && radiusInfo}
+              </div>
+            )}
+            <div className="px-3 pb-3 space-y-2.5">
+              {showSuggestions && !boardGrouped && radiusInfo}
                 {isFull && extraMode && !serving && (
                   <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 space-y-1.5 mb-1">
                     <p className="text-[11px] text-amber-800">
@@ -738,7 +771,8 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                   const option = optionOf(team);
                   const isAssigning = assigningTeamId === team.teamId;
                   const isPicked = selectedForRequest.includes(team.teamId);
-                  const leader = teamByVehicle.get(option.vehicleId)?.members.find((m) => m.crewRole === 'commander');
+                  const members = teamByVehicle.get(option.vehicleId)?.members;
+                  const leader = members?.find((m) => m.crewRole === 'commander');
                   const distanceLabel = (
                     <>
                       {t('liveMap.recommend.distance', { km: option.km.toFixed(1) })}
@@ -789,6 +823,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                           selected={option}
                           onSelectOption={(unitType) => setOptionByTeam((prev) => ({ ...prev, [team.teamId]: unitType }))}
                           leaderName={leader?.fullName}
+                          members={members}
                           disabled={!!assigningTeamId || requestBusy}
                           detail={distanceLabel}
                         />

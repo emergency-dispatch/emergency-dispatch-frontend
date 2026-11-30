@@ -147,6 +147,11 @@ export const liveMapVi = {
     sameTeam: '(+ {{plates}})',
     sameTeamTitle: 'Cùng tổ với các xe: {{plates}}',
     chooseFunction: 'Chọn chức năng tổ đảm nhận',
+    leader: 'Tổ trưởng',
+    noLeader: 'Chưa đặt tổ trưởng',
+    unnamed: '(không tên)',
+    showMembers: 'Xem thành viên tổ',
+    hideMembers: 'Ẩn thành viên tổ',
   },
   map: {
     vehicle: 'Phương tiện cứu hộ',
@@ -403,6 +408,8 @@ export const liveMapVi = {
     titleNoPlan: 'Lực lượng điều phối',
     count: '{{active}}/{{max}} tổ',
     otherAssigned: 'Tổ khác đã giao',
+    planNeeds: 'Kế hoạch cần:',
+    planItem: '{{assigned}}/{{quantity}} tổ {{type}}',
   },
   plan: {
     group: 'Tổ {{type}}',

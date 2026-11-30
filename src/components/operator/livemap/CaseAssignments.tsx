@@ -98,7 +98,7 @@ export const AssignedVehicleRow: React.FC<AssignedVehicleRowProps> = ({
   return (
     <div className="flex items-center justify-between gap-1.5 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1.5">
       {team?.team ? (
-        <DispatchTeamLabel team={team.team} name={team.name} vehicle={vehicle} detail={progressEl} />
+        <DispatchTeamLabel team={team.team} name={team.name} vehicle={vehicle} detail={progressEl} showMembers />
       ) : team ? (
         // Tổ trạm khác đi hỗ trợ (không xem được chi tiết tổ) → tên tổ + biển số.
         <div className="min-w-0">

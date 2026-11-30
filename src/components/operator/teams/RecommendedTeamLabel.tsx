@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AlertTriangle, Crown, Users } from 'lucide-react';
 import { TEAM_FUNCTION_META } from './teamFunction';
 import { MIN_TEAM_SIZE } from '../../../data/dispatchConfig';
 import { useDispatchStore } from '../../../context/DispatchContext';
 import type { DispatchCandidate, DispatchTeamCandidate } from '../../../types/vehicle';
+import type { TeamMember } from '../../../types/stationTeam';
 import { useTranslation } from '../../../i18n';
+import { MembersToggle, TeamMemberChips } from './TeamMemberChips';
 
 interface RecommendedTeamLabelProps {
   team: DispatchTeamCandidate;
@@ -21,6 +23,8 @@ interface RecommendedTeamLabelProps {
   detail?: React.ReactNode;
   /** Gộp dòng nhân viên và dòng xe thành một dòng (danh sách gợi ý ở panel hẹp của Live Map) — bớt cuộn. */
   compact?: boolean;
+  /** Thành viên tổ (chỉ biết với tổ trạm mình) → số người thành nút bung danh sách họ tên + mã NV. */
+  members?: TeamMember[];
 }
 
 /**
@@ -36,8 +40,11 @@ export const RecommendedTeamLabel: React.FC<RecommendedTeamLabelProps> = ({
   hideFunction = false,
   detail,
   compact = false,
+  members,
 }) => {
   const { t } = useTranslation();
+  const [membersOpen, setMembersOpen] = useState(false);
+  const canShowMembers = !!members && members.length > 0;
   const { vehicles, unitTypeLabel } = useDispatchStore();
   const understaffed = team.staffCount < MIN_TEAM_SIZE;
   // Màu / icon chức năng theo nhóm xe; xe không có trong store (trạm khác) hoặc loại mới → nhóm cứu hộ chung.
@@ -77,9 +84,17 @@ export const RecommendedTeamLabel: React.FC<RecommendedTeamLabelProps> = ({
         )}
         <span className="truncate">
           {leaderName ? `${leaderName} · ` : ''}
-          {understaffed
-            ? t('liveMap.teamLabel.understaffed', { size: team.staffCount, min: MIN_TEAM_SIZE })
-            : t('liveMap.teamLabel.members', { count: team.staffCount })}
+          {canShowMembers ? (
+            <MembersToggle open={membersOpen} onToggle={() => setMembersOpen((v) => !v)}>
+              {understaffed
+                ? t('liveMap.teamLabel.understaffed', { size: team.staffCount, min: MIN_TEAM_SIZE })
+                : t('liveMap.teamLabel.members', { count: team.staffCount })}
+            </MembersToggle>
+          ) : understaffed ? (
+            t('liveMap.teamLabel.understaffed', { size: team.staffCount, min: MIN_TEAM_SIZE })
+          ) : (
+            t('liveMap.teamLabel.members', { count: team.staffCount })
+          )}
           {compact && (
             <span className="font-normal text-slate-400">
               {' · '}
@@ -89,6 +104,11 @@ export const RecommendedTeamLabel: React.FC<RecommendedTeamLabelProps> = ({
           )}
         </span>
       </p>
+      {membersOpen && canShowMembers && (
+        <div onClick={(e) => e.stopPropagation()}>
+          <TeamMemberChips members={members} className="py-0.5" />
+        </div>
+      )}
       {!compact && (
         <p className="text-[10px] text-slate-400 truncate">
           <span className="font-mono-data">{selected.plate}</span>

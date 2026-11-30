@@ -10,32 +10,36 @@ import {
   legendVehicleIconHtml,
   vehicle3dMarkerHtml,
 } from '../livemap/glowMarkers';
-import { VEHICLE_STATUS_META } from '../../../data/liveMapMeta';
 import { MAPBOX_ACCESS_TOKEN } from '../../../services/mapboxService';
 import type { IncidentCategory, SeverityLevel } from '../../../types/incident';
 import type { DispatchVehicleType, VehicleStatus } from '../../../types/vehicle';
 import { useTranslation } from '../../../i18n';
 
 // Ghim tổ gợi ý dùng màu "Sẵn sàng" của Live Map: tổ được gợi ý luôn là xe đang sẵn sàng.
-const CANDIDATE_COLOR = VEHICLE_STATUS_META.available.color;
 const SINGLE_POINT_ZOOM = 14;
 const MAX_FIT_ZOOM = 15;
-// Xe cách trạm dưới ngần này (độ ~ 150 m) coi như đang đậu tại trạm → xếp hàng dưới ghim trạm như Live Map.
+// Xe cách trạm dưới ngần này (độ ~ 150 m) coi như đang đậu tại trạm → xếp vào bãi dưới nhà trạm như Live Map.
 const PARKED_THRESHOLD_DEG = 0.0015;
-const STACK_SPACING_PX = 24;
-// Hàng ghim số dưới nhà trạm 3D (48px neo tâm, chân nhà ≈ +18px).
-const PARKED_ROW_OFFSET_Y = 34;
-// Xe đã giao còn đậu ở trạm → đứng bên phải nhà trạm (phía dưới là hàng ghim số).
-const PARKED_ASSIGNED_OFFSET_X = 36;
-const PARKED_ASSIGNED_SPACING_PX = 28;
+// Bãi xe dưới nhà trạm — cùng số đo với Live Map (LiveMapView `LOT_*`): 4 xe một hàng, cách 28px, hàng cách 44px,
+// hàng đầu cách tâm trạm 40px.
+const LOT_PER_ROW = 4;
+const LOT_SPACING_PX = 28;
+const LOT_ROW_SPACING_PX = 44;
+const LOT_TOP_PX = 40;
+// Nửa chiều dọc xe 3D (48px) — chừa thêm khi tính lề đáy cho bãi xe.
+const VEHICLE_HALF_PX = 24;
+// Nhiều tổ ngoài đường trùng một tọa độ → xếp ngang.
+const STACK_SPACING_PX = 28;
 
 export interface MiniMapCandidate {
   vehicleId: string;
   lat: number;
   lng: number;
   stationId: string;
-  /** Thứ hạng trong danh sách gợi ý (1, 2, 3…) — số trên ghim khớp số thứ tự bên cạnh. */
+  /** Thứ hạng trong danh sách gợi ý (1, 2, 3…) — thứ tự xếp trong bãi xe của trạm. */
   rank: number;
+  /** Hình xe (cùng bộ icon Live Map); xe trạm khác không có trong store → nhóm cứu hộ chung. */
+  type: DispatchVehicleType;
 }
 
 export interface MiniMapAssigned {
@@ -81,15 +85,12 @@ const LegendIcon: React.FC<{ html: string }> = ({ html }) => (
   <span className="shrink-0 inline-flex" aria-hidden dangerouslySetInnerHTML={{ __html: html }} />
 );
 
-function rankMarkerHtml(rank: number, highlighted: boolean): string {
-  const size = highlighted ? 30 : 22;
-  const glow = highlighted ? `0 0 0 4px ${CANDIDATE_COLOR}66, 0 2px 6px rgba(15,23,42,.45)` : '0 2px 6px rgba(15,23,42,.45)';
-  return `
-    <div class="flex items-center justify-center rounded-full border-2 font-bold text-white cursor-pointer"
-      style="width:${size}px;height:${size}px;background:${CANDIDATE_COLOR};border-color:#FFFFFF;box-shadow:${glow};font-size:${highlighted ? 14 : 11}px;line-height:1;">
-      ${rank}
-    </div>
-  `;
+/** Chỗ trong bãi theo thứ tự xe (giống `lotOffsets` của Live Map). */
+function lotOffset(index: number, count: number): [number, number] {
+  const columns = Math.min(LOT_PER_ROW, count);
+  const col = index % LOT_PER_ROW;
+  const row = Math.floor(index / LOT_PER_ROW);
+  return [Math.round((col - (columns - 1) / 2) * LOT_SPACING_PX), LOT_TOP_PX + row * LOT_ROW_SPACING_PX];
 }
 
 /**
@@ -138,33 +139,49 @@ export const DispatchMiniMap: React.FC<DispatchMiniMapProps> = ({
 
   const stationsById = useMemo(() => new Map(stations.filter(isValid).map((s) => [s.id, s])), [stations]);
 
-  // Vị trí vẽ của từng tổ: đang đậu tại trạm → neo vào trạm, xếp hàng ngang dưới ghim trạm; đang ngoài đường → vị trí GPS.
+  // Bãi xe của từng trạm (giống Live Map): tổ gợi ý theo thứ hạng, rồi tới xe đã giao còn đậu ở trạm. Tổ đang ngoài
+  // đường → vị trí GPS (trùng tọa độ thì xếp ngang).
+  const lots = useMemo(() => {
+    const byStation = new Map<string, string[]>();
+    const push = (stationId: string, id: string) => byStation.set(stationId, [...(byStation.get(stationId) ?? []), id]);
+    [...candidates]
+      .filter(isValid)
+      .sort((a, b) => a.rank - b.rank)
+      .forEach((c) => {
+        const station = stationsById.get(c.stationId);
+        if (station && isNear(station, c)) push(c.stationId, c.vehicleId);
+      });
+    assigned.filter(isValid).forEach((v) => {
+      const station = stationsById.get(v.stationId);
+      if (station && isNear(station, v)) push(v.stationId, v.vehicleId);
+    });
+    const offsets = new Map<string, [number, number]>();
+    byStation.forEach((ids) => ids.forEach((id, index) => offsets.set(id, lotOffset(index, ids.length))));
+    return offsets;
+  }, [candidates, assigned, stationsById]);
+
   const placedCandidates = useMemo(() => {
     const valid = candidates.filter(isValid);
-    const groups = new Map<string, { anchor: LatLng; parked: boolean; ids: string[] }>();
-    for (const c of valid) {
-      const station = stationsById.get(c.stationId);
-      const parked = !!station && isNear(station, c);
-      const anchor = parked && station ? { lat: station.lat, lng: station.lng } : { lat: c.lat, lng: c.lng };
-      const key = parked ? `station:${c.stationId}` : `${c.lat.toFixed(5)},${c.lng.toFixed(5)}`;
-      const group = groups.get(key) ?? { anchor, parked, ids: [] };
-      group.ids.push(c.vehicleId);
-      groups.set(key, group);
-    }
-    const placed = new Map<string, { anchor: LatLng; offset: [number, number] }>();
-    for (const { anchor, parked, ids } of groups.values()) {
-      ids.forEach((id, k) =>
-        placed.set(id, {
-          anchor,
-          offset: [Math.round((k - (ids.length - 1) / 2) * STACK_SPACING_PX), parked ? PARKED_ROW_OFFSET_Y : 0],
-        })
-      );
-    }
-    return valid.flatMap((c) => {
-      const p = placed.get(c.vehicleId);
-      return p ? [{ ...c, ...p }] : [];
+    const onRoad = new Map<string, string[]>();
+    valid.forEach((c) => {
+      if (lots.has(c.vehicleId)) return;
+      const key = `${c.lat.toFixed(5)},${c.lng.toFixed(5)}`;
+      onRoad.set(key, [...(onRoad.get(key) ?? []), c.vehicleId]);
     });
-  }, [candidates, stationsById]);
+    const roadOffset = new Map<string, [number, number]>();
+    onRoad.forEach((ids) =>
+      ids.forEach((id, k) => roadOffset.set(id, [Math.round((k - (ids.length - 1) / 2) * STACK_SPACING_PX), 0]))
+    );
+    return valid.map((c) => {
+      const lot = lots.get(c.vehicleId);
+      const station = lot ? stationsById.get(c.stationId) : undefined;
+      return {
+        ...c,
+        anchor: station ? { lat: station.lat, lng: station.lng } : { lat: c.lat, lng: c.lng },
+        offset: lot ?? roadOffset.get(c.vehicleId) ?? ([0, 0] as [number, number]),
+      };
+    });
+  }, [candidates, lots, stationsById]);
 
   // Trạm cần vẽ: trạm của các tổ gợi ý + trạm phụ trách sự cố.
   const visibleStations = useMemo(() => {
@@ -176,19 +193,19 @@ export const DispatchMiniMap: React.FC<DispatchMiniMapProps> = ({
     });
   }, [candidates, incident.responsibleStationId, stationsById]);
 
-  // Xe đã giao: còn đậu ở trạm → đứng cạnh nhà trạm, đầu xe hướng lên; đang ngoài đường → vị trí GPS, xoay theo hướng chạy.
-  const placedAssigned = useMemo(() => {
-    const parkedCount = new Map<string, number>();
-    return assigned.filter(isValid).map((v) => {
-      const station = stationsById.get(v.stationId);
-      if (!station || !isNear(station, v)) return { ...v, offset: undefined };
-      const k = parkedCount.get(v.stationId) ?? 0;
-      parkedCount.set(v.stationId, k + 1);
-      const offset: [number, number] = [PARKED_ASSIGNED_OFFSET_X + k * PARKED_ASSIGNED_SPACING_PX, 0];
-      return { ...v, lat: station.lat, lng: station.lng, offset };
-    });
-  }, [assigned, stationsById]);
-  const parkedReach = Math.max(0, ...placedAssigned.map((v) => v.offset?.[0] ?? 0));
+  // Xe đã giao: còn đậu ở trạm → chỗ trong bãi, đầu xe hướng lên; đang ngoài đường → vị trí GPS, xoay theo hướng chạy.
+  const placedAssigned = useMemo(
+    () =>
+      assigned.filter(isValid).map((v) => {
+        const offset = lots.get(v.vehicleId);
+        const station = offset ? stationsById.get(v.stationId) : undefined;
+        return station ? { ...v, lat: station.lat, lng: station.lng, offset } : { ...v, offset: undefined };
+      }),
+    [assigned, lots, stationsById]
+  );
+  // Bãi xe nằm dưới / hai bên nhà trạm → chừa lề đáy + hai bên khi thu phóng.
+  const lotDepth = Math.max(0, ...[...lots.values()].map(([, y]) => y + VEHICLE_HALF_PX));
+  const lotReach = Math.max(0, ...[...lots.values()].map(([x]) => Math.abs(x) + VEHICLE_HALF_PX));
 
   // Trạm của xe đã giao cũng phải hiện (xe đứng cạnh trạm).
   const shownStations = useMemo(() => {
@@ -205,7 +222,7 @@ export const DispatchMiniMap: React.FC<DispatchMiniMapProps> = ({
   const boundsKey = points
     .map((p) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`)
     .sort()
-    .concat(String(parkedReach))
+    .concat(`${lotDepth}:${lotReach}`)
     .join('|');
   useEffect(() => {
     if (!map) return;
@@ -215,9 +232,10 @@ export const DispatchMiniMap: React.FC<DispatchMiniMapProps> = ({
     }
     const bounds = new mapboxgl.LngLatBounds([incident.lng, incident.lat], [incident.lng, incident.lat]);
     points.forEach((p) => bounds.extend([p.lng, p.lat]));
-    // Đáy chừa thêm chỗ cho hàng ghim số dưới nhà trạm; bên phải chừa cho xe đã giao đứng cạnh trạm.
+    // Đáy chừa chỗ cho bãi xe dưới nhà trạm, hai bên cho xe ngoài cùng của hàng.
+    const side = Math.min(100, Math.max(40, lotReach + 8));
     map.fitBounds(bounds, {
-      padding: { top: 40, bottom: 56, left: 40, right: Math.min(120, 40 + parkedReach) },
+      padding: { top: 40, bottom: Math.min(130, Math.max(40, lotDepth + 8)), left: side, right: side },
       maxZoom: MAX_FIT_ZOOM,
       duration: 0,
     });
@@ -268,7 +286,7 @@ export const DispatchMiniMap: React.FC<DispatchMiniMapProps> = ({
                 lat={c.anchor.lat}
                 lng={c.anchor.lng}
                 offset={c.offset}
-                html={rankMarkerHtml(c.rank, highlighted)}
+                html={vehicle3dMarkerHtml(c.type, 'available', highlighted)}
                 zIndex={highlighted ? 5 : 3}
                 onClick={() => onSelectCandidate(c.vehicleId)}
               />
@@ -293,7 +311,7 @@ export const DispatchMiniMap: React.FC<DispatchMiniMapProps> = ({
           {t('incidents.dispatchStep.miniMap.station')}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full" style={{ background: CANDIDATE_COLOR }} />
+          <LegendIcon html={legendVehicleIconHtml(placedCandidates[0]?.type ?? 'fire_truck', 22)} />
           {t('incidents.dispatchStep.miniMap.candidate')}
         </span>
         {placedAssigned.length > 0 && (

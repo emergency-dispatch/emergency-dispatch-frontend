@@ -147,6 +147,11 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     sameTeam: '(+ {{plates}})',
     sameTeamTitle: 'Same team as: {{plates}}',
     chooseFunction: 'Choose the function this team takes on',
+    leader: 'Team leader',
+    noLeader: 'No team leader set',
+    unnamed: '(no name)',
+    showMembers: 'Show team members',
+    hideMembers: 'Hide team members',
   },
   map: {
     vehicle: 'Rescue vehicle',
@@ -396,6 +401,8 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     titleNoPlan: 'Dispatched force',
     count: '{{active}}/{{max}} teams',
     otherAssigned: 'Other assigned teams',
+    planNeeds: 'Plan requires:',
+    planItem: '{{assigned}}/{{quantity}} {{type}} team(s)',
   },
   plan: {
     group: '{{type}} teams',
