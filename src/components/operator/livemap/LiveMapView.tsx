@@ -36,6 +36,7 @@ import { useNow } from '../../../hooks/useNow';
 import { coolDownTitle } from '../../../utils/coolDown';
 import { CoolDownRemaining } from '../../admin/common/ui';
 import { trackingHubService } from '../../../services/realtime/incidentHubService';
+import { haversineDistanceKm } from '../../../utils/serviceArea';
 
 // Bán kính gom cụm (px trên màn hình) — các xe nằm gần nhau hơn mức này ở zoom hiện tại sẽ gộp lại.
 const MAX_ZOOM = 18;
@@ -43,6 +44,10 @@ const MAX_ZOOM = 18;
 const STATION_Z_INDEX = 1;
 const VEHICLE_Z_INDEX = 2;
 const INCIDENT_Z_INDEX = 3;
+// Điểm ùn tắc trùng chỗ một sự cố đang hiện (VD tạo khi Operator xác nhận ùn tắc lúc duyệt → cùng tọa độ) bị marker sự cố
+// (to hơn, vẽ sau) che mất → dời nón lên góc trên-phải marker sự cố như một huy hiệu, nằm trên cùng.
+const JAM_NEAR_INCIDENT_M = 60;
+const JAM_BADGE_OFFSET: [number, number] = [24, -24];
 
 const boundsOf = (points: Array<{ lat: number; lng: number }>) =>
   points.reduce((b, p) => b.extend([p.lng, p.lat]), new mapboxgl.LngLatBounds());
@@ -492,6 +497,19 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
   // Camera, nút định vị và chỉ đường Google Maps đều dùng tọa độ này.
   // Ghim sự cố đang vẽ — xe tại hiện trường xếp dưới ghim của sự cố mình (sự cố không có ghim → xe theo luật cũ).
   const pinnedIncidentsById = useMemo(() => new Map(dispatchIncidents.map((i) => [i.id, i])), [dispatchIncidents]);
+  const jamsOnIncident = useMemo(
+    () =>
+      new Set(
+        trafficJams
+          .filter((jam) =>
+            dispatchIncidents.some(
+              (i) => haversineDistanceKm(jam.lat, jam.lng, i.lat, i.lng) * 1000 <= JAM_NEAR_INCIDENT_M
+            )
+          )
+          .map((jam) => jam.id)
+      ),
+    [trafficJams, dispatchIncidents]
+  );
   const mapVehicles = useMemo(() => {
     const stationsById = new Map(stations.map((s) => [s.id, s]));
     return vehicles.map((v) => {
@@ -691,6 +709,8 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
               lat={jam.lat}
               lng={jam.lng}
               html={glowTrafficJamMarkerHtml(jam.status, !!jam.escalatedAt)}
+              offset={jamsOnIncident.has(jam.id) ? JAM_BADGE_OFFSET : undefined}
+              zIndex={jamsOnIncident.has(jam.id) ? INCIDENT_Z_INDEX + 1 : undefined}
               popupOffset={20}
               popupOpenKey={focusTrafficJam?.id === jam.id ? focusTrafficJam.key : undefined}
             >

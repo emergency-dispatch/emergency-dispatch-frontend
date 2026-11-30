@@ -429,6 +429,8 @@ interface DispatchContextValue {
   ) => Promise<ActionResult>;
   /** Chốt cảnh báo ùn tắc của một sự cố đã xác minh (PUT /api/incidents/{id}/traffic-jam-status). */
   reviewTrafficJam: (id: string, decision: TrafficJamDecision, notes?: string) => Promise<ActionResult>;
+  /** Tạo điểm ùn tắc tại vị trí sự cố (POST /traffic/report) — từ panel Chi tiết ca khi ca đã xác nhận ùn tắc mà chưa có điểm. */
+  createTrafficHotspotForIncident: (incidentId: string) => Promise<ActionResult>;
   rejectIncident: (
     id: string,
     reason: string,
@@ -1468,7 +1470,6 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         .filter(
           (a) =>
             a.status === 'Rejected' &&
-            !dismissedNoticeIds.has(a.id) &&
             // Đã giao tổ khác sau đó → không còn việc phải làm (còn thiếu tổ thì kế hoạch vẫn báo).
             !own.some(
               (b) =>
@@ -1476,7 +1477,7 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 new Date(b.dispatchedAt).getTime() > new Date(a.rejectedAt ?? a.dispatchedAt).getTime()
             )
         )
-        .map((a) => ({
+        .map((a): CrewResponseNotice => ({
           id: a.id,
           vehicleId: a.rescueUnitId,
           plate: a.rescueUnit?.plateNumber ?? '—',
@@ -1488,7 +1489,11 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   .filter(Boolean)
                   .join(' — '),
           at: a.rejectedAt ?? a.dispatchedAt,
-        }));
+        }))
+        // Một xe bị rút / từ chối nhiều lần (giao lại cùng tổ) → chỉ giữ lần mới nhất; đóng lần đó là đóng cả xe đó.
+        .sort((x, y) => new Date(y.at).getTime() - new Date(x.at).getTime())
+        .filter((n, i, arr) => arr.findIndex((m) => m.vehicleId === n.vehicleId) === i)
+        .filter((n) => !dismissedNoticeIds.has(n.id));
 
       return {
         ...incident,
@@ -1555,8 +1560,38 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
    * nguyên: Active → Assigned → Resolved / Expired). Backend chưa nhận `sourceIncidentId` khi báo cáo nên chỉ ghi mã
    * sự cố vào tiêu đề. Đã có điểm ùn tắc đang mở gần đó → không tạo thêm.
    */
-  const createHotspotFromIncident = async (dto: IncidentResponseDto) => {
+  /** Dữ liệu điểm ùn tắc tạo từ một sự cố: cùng tọa độ / địa chỉ / ảnh đầu, mã SC trong tiêu đề (backend chưa nhận mã sự cố gốc). */
+  const hotspotPayloadFor = (dto: IncidentResponseDto) => {
     const code = dto.code || dto.id.slice(0, 8);
+    const photo = (dto.mediaItems ?? []).find((m) => m.mediaType === 'Photo')?.mediaUrl;
+    return {
+      title: i18n.t('context.hotspotFromIncidentTitle', { code }).slice(0, 200),
+      description: i18n.t('context.hotspotFromIncidentDescription', { code, title: dto.title }).slice(0, 1000),
+      latitude: dto.latitude,
+      longitude: dto.longitude,
+      locationAddress: (dto.locationAddress || code).slice(0, 300),
+      congestionLevel: INCIDENT_HOTSPOT_LEVEL,
+      mediaUrl: photo && photo.length <= 500 ? photo : null,
+      ttlMinutes: INCIDENT_HOTSPOT_TTL_MINUTES,
+    };
+  };
+
+  /**
+   * Panel Chi tiết ca: ca đã xác nhận ùn tắc mà chưa có điểm ùn tắc (bỏ tick lúc duyệt / điểm đã hết hạn) → tạo lại để giao xe
+   * phân luồng. Panel tự thấy điểm mới qua `trafficJams`, không bật thẻ thông báo.
+   */
+  const createTrafficHotspotForIncident = async (incidentId: string): Promise<ActionResult> => {
+    const dto = incidentDtosRef.current.get(incidentId);
+    if (!dto) return { ok: false, message: i18n.t('context.incidentOrVehicleNotFound') };
+    try {
+      applyTrafficHotspot(await liveMapService.reportTrafficHotspot(hotspotPayloadFor(dto)));
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: getApiErrorMessage(err, i18n.t('liveMap.traffic.caseSection.createFailed')) };
+    }
+  };
+
+  const createHotspotFromIncident = async (dto: IncidentResponseDto) => {
     const incidentLabel = dto.code ? `${dto.code} · ${dto.title}` : dto.title;
     const nearest = trafficJams
       .map((jam) => ({ jam, distanceM: haversineDistanceKm(dto.latitude, dto.longitude, jam.lat, jam.lng) * 1000 }))
@@ -1578,18 +1613,8 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       );
       return;
     }
-    const photo = (dto.mediaItems ?? []).find((m) => m.mediaType === 'Photo')?.mediaUrl;
     try {
-      const hotspot = await liveMapService.reportTrafficHotspot({
-        title: i18n.t('context.hotspotFromIncidentTitle', { code }).slice(0, 200),
-        description: i18n.t('context.hotspotFromIncidentDescription', { code, title: dto.title }).slice(0, 1000),
-        latitude: dto.latitude,
-        longitude: dto.longitude,
-        locationAddress: (dto.locationAddress || code).slice(0, 300),
-        congestionLevel: INCIDENT_HOTSPOT_LEVEL,
-        mediaUrl: photo && photo.length <= 500 ? photo : null,
-        ttlMinutes: INCIDENT_HOTSPOT_TTL_MINUTES,
-      });
+      const hotspot = await liveMapService.reportTrafficHotspot(hotspotPayloadFor(dto));
       applyTrafficHotspot(hotspot);
       pushOperatorAlert(
         {
@@ -2036,6 +2061,7 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setIncidentDrawerOpen,
         approveIncident,
         reviewTrafficJam,
+        createTrafficHotspotForIncident,
         rejectIncident,
         transferIncident,
         unlinkLinkedReport,

@@ -19,6 +19,8 @@ interface RecommendedTeamLabelProps {
   hideFunction?: boolean;
   /** Dòng phụ đứng sau biển số xe (khoảng cách, ETA…). */
   detail?: React.ReactNode;
+  /** Gộp dòng nhân viên và dòng xe thành một dòng (danh sách gợi ý ở panel hẹp của Live Map) — bớt cuộn. */
+  compact?: boolean;
 }
 
 /**
@@ -33,6 +35,7 @@ export const RecommendedTeamLabel: React.FC<RecommendedTeamLabelProps> = ({
   disabled = false,
   hideFunction = false,
   detail,
+  compact = false,
 }) => {
   const { t } = useTranslation();
   const { vehicles, unitTypeLabel } = useDispatchStore();
@@ -77,12 +80,21 @@ export const RecommendedTeamLabel: React.FC<RecommendedTeamLabelProps> = ({
           {understaffed
             ? t('liveMap.teamLabel.understaffed', { size: team.staffCount, min: MIN_TEAM_SIZE })
             : t('liveMap.teamLabel.members', { count: team.staffCount })}
+          {compact && (
+            <span className="font-normal text-slate-400">
+              {' · '}
+              <span className="font-mono-data">{selected.plate}</span>
+              {detail}
+            </span>
+          )}
         </span>
       </p>
-      <p className="text-[10px] text-slate-400 truncate">
-        <span className="font-mono-data">{selected.plate}</span>
-        {detail}
-      </p>
+      {!compact && (
+        <p className="text-[10px] text-slate-400 truncate">
+          <span className="font-mono-data">{selected.plate}</span>
+          {detail}
+        </p>
+      )}
     </div>
   );
 };

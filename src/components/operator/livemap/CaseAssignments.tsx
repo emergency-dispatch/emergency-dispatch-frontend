@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Ban, CheckCircle2, ChevronRight, ClipboardCheck, FileCheck2, Loader2, X } from 'lucide-react';
+import { AlertTriangle, Ban, CheckCircle2, ChevronRight, ClipboardCheck, FileCheck2, Loader2, Users, X } from 'lucide-react';
 import { DispatchTeamLabel } from '../teams/DispatchTeamLabel';
 import { useDispatchStore } from '../../../context/DispatchContext';
 import { DispatchPlanHint } from './DispatchPlanHint';
@@ -56,28 +56,36 @@ export const CaseAssignments: React.FC<CaseAssignmentsProps> = ({
   const isCompleted = incident.status === 'completed';
 
   return (
-    <section className="space-y-2">
-      {incident.responseNotices.map((notice) => (
-        <div
-          key={notice.id}
-          role="alert"
-          className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-xs text-red-700"
-        >
+    // Một thẻ trắng trên nền panel xám nhạt — tách khỏi "Chọn tổ để điều" / "Phân luồng ùn tắc".
+    <section className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+      {/* Thông báo đội từ chối / không nhận lệnh: nhiều xe → gộp một khung, mỗi xe một dòng, một nút đóng cho cả khung. */}
+      {incident.responseNotices.length > 0 && (
+        <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-xs text-red-700">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-          <span className="flex-1 leading-snug">
-            <strong className="font-mono-data">{notice.plate}</strong>{' '}
-            {notice.kind === 'rejected' ? t('liveMap.incidentList.noticeRejected') : t('liveMap.incidentList.noticeTimeout')}
-            {t('liveMap.incidentList.noticeSuffix')}
-          </span>
+          <ul className="flex-1 space-y-0.5 leading-snug">
+            {incident.responseNotices.map((notice) => (
+              <li key={notice.id}>
+                <strong className="font-mono-data">{notice.plate}</strong>{' '}
+                {/* Nhiều xe: câu ngắn mỗi dòng, câu "hệ thống đã tự rút / giao tổ khác" gom ở dòng cuối. */}
+                {incident.responseNotices.length === 1
+                  ? (notice.kind === 'rejected' ? t('liveMap.incidentList.noticeRejected') : t('liveMap.incidentList.noticeTimeout')) +
+                    t('liveMap.incidentList.noticeSuffix')
+                  : notice.kind === 'rejected'
+                    ? t('liveMap.incidentList.noticeRejected')
+                    : t('liveMap.incidentList.noticeTimeoutShort')}
+              </li>
+            ))}
+            {incident.responseNotices.length > 1 && <li className="font-semibold">{t('liveMap.incidentList.noticeAssignOther')}</li>}
+          </ul>
           <button
-            onClick={() => onDismissNotice(notice.id)}
+            onClick={() => incident.responseNotices.forEach((notice) => onDismissNotice(notice.id))}
             aria-label={t('common.close')}
             className="shrink-0 text-red-400 hover:text-red-600"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
-      ))}
+      )}
 
       {isCompleted ? (
         <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
@@ -87,7 +95,9 @@ export const CaseAssignments: React.FC<CaseAssignmentsProps> = ({
       ) : (
         <>
           <div className="flex items-center justify-between">
-            <h3 className="text-[13px] font-semibold text-slate-700">
+            {/* Cùng kiểu tiêu đề với "Chọn tổ để điều" / "Phân luồng ùn tắc" để đọc thành 3 phần ngang hàng. */}
+            <h3 className="flex items-center gap-1.5 text-[13px] font-bold text-slate-900">
+              <Users className="w-4 h-4 text-slate-500 shrink-0" />
               {t('liveMap.incidentList.assignedTeams', { active: activeCount, max: maxVehicles })}
             </h3>
             <button

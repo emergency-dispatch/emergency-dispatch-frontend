@@ -22,6 +22,11 @@ interface TrafficJamPopupProps {
   onAssign?: (id: string, rescueUnitId: string, notes?: string) => Promise<ActionResult>;
   onUnassign?: (id: string, reason: string) => Promise<ActionResult>;
   onResolve?: (id: string, note?: string) => Promise<ActionResult>;
+  /**
+   * Nhúng trong panel Chi tiết ca (điểm ùn tắc nằm tại chính sự cố): bỏ nhãn tiêu đề, địa chỉ, trạm phụ trách và câu mô tả tự
+   * sinh (có mã ca) vì panel đã có — chỉ giữ tình trạng, xe giải tỏa và nút thao tác.
+   */
+  inCase?: { incidentCode: string };
 }
 
 /** §20/§24: popup điểm ùn tắc — trạng thái, xe đang giải tỏa, giao / rút đội, đánh dấu đã giải tỏa. */
@@ -32,6 +37,7 @@ export const TrafficJamPopup: React.FC<TrafficJamPopupProps> = ({
   onAssign,
   onUnassign,
   onResolve,
+  inCase,
 }) => {
   const { t } = useTranslation();
   const { unitTypeLabel } = useDispatchStore();
@@ -76,9 +82,19 @@ export const TrafficJamPopup: React.FC<TrafficJamPopupProps> = ({
   return (
     <div className="min-w-[230px] space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[10px] font-bold uppercase tracking-wide" style={{ color: statusColor }}>
-          {t('liveMap.map.trafficJam')}
-        </p>
+        {inCase ? (
+          jam.congestionLevel && (
+            <p className="text-[11px] text-slate-600">
+              {t('liveMap.traffic.level')}: <strong>{t(`liveMap.traffic.levels.${jam.congestionLevel}`)}</strong>
+            </p>
+          )
+        ) : (
+          <p className="text-[10px] font-bold uppercase tracking-wide" style={{ color: statusColor }}>
+            {t('liveMap.map.trafficJam')}
+          </p>
+        )}
+        {/* Trong ca: tiêu đề thẻ đã có nhãn tình trạng → chỉ hiện lại khi quá hạn (leo thang). */}
+        {(!inCase || escalated) && (
         <span
           className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
             escalated ? 'animate-pulse text-white' : ''
@@ -92,10 +108,14 @@ export const TrafficJamPopup: React.FC<TrafficJamPopupProps> = ({
               ? t('liveMap.traffic.statusAssigned')
               : t('liveMap.traffic.statusActive')}
         </span>
+        )}
       </div>
-      <p className="text-sm font-bold text-slate-900">{jam.area}</p>
-      <p className="text-xs text-slate-600">{jam.note}</p>
-      {jam.congestionLevel && (
+      {!inCase && <p className="text-sm font-bold text-slate-900">{jam.area}</p>}
+      {/* Trong ca: chỉ hiện ghi chú người báo (VD nhân viên hiện trường), bỏ câu tự sinh lúc duyệt (có mã ca). */}
+      {(!inCase || (inCase.incidentCode && !jam.note.includes(inCase.incidentCode))) && (
+        <p className="text-xs text-slate-600">{jam.note}</p>
+      )}
+      {!inCase && jam.congestionLevel && (
         <p className="text-[11px] text-slate-600">
           {t('liveMap.traffic.level')}: <strong>{t(`liveMap.traffic.levels.${jam.congestionLevel}`)}</strong>
         </p>
@@ -107,7 +127,7 @@ export const TrafficJamPopup: React.FC<TrafficJamPopupProps> = ({
           {t('liveMap.map.reportedAt', { time: time(jam.reportedAt) })}
           {!isAssigned && ` · ${t('liveMap.traffic.expiresIn', { count: remainingMin })}`}
         </p>
-        {jam.responsibleStationName && (
+        {!inCase && jam.responsibleStationName && (
           <p className="flex items-center gap-1">
             <Building2 className="w-3 h-3 shrink-0" />
             {t('liveMap.traffic.station', { name: jam.responsibleStationName })}

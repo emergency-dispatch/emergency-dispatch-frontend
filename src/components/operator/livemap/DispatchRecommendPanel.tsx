@@ -1,20 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  FileText,
-  Gauge,
-  HandHelping,
-  History,
-  ListChecks,
-  MessageSquarePlus,
-  X,
-  Loader2,
-  Plus,
-  Radar,
-  Radio,
-  Users,
-} from 'lucide-react';
+import { ArrowLeft, CheckCircle2, FileText, Gauge, HandHelping, History, ListChecks, Loader2, MessageSquarePlus, Plus, Radar, Radio, UserPlus, Users, X } from 'lucide-react';
 import { ChangeSeverityDialog } from './ChangeSeverityDialog';
 import { DispatchShortages } from './DispatchShortages';
 import { GpsFarNote } from './GpsFarNote';
@@ -70,6 +55,8 @@ interface DispatchRecommendPanelProps {
   attentionCount: number;
   /** Phần ca: thông báo đội, tổ đã giao (thu hồi), hủy ca, nghiệm thu — đặt trên gợi ý xe. */
   caseBody?: React.ReactNode;
+  /** Phần phụ của ca (VD phân luồng ùn tắc) — đặt SAU phần chọn tổ để điều: điều tổ cứu hộ là việc gấp nhất. */
+  caseAfter?: React.ReactNode;
   /** Đổi giá trị → mở hộp Báo cáo trùng của ca đang chọn (thông báo "Thêm người cùng báo"). */
   openLinkedKey?: number;
 }
@@ -85,6 +72,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
   onOpenDossier,
   attentionCount,
   caseBody,
+  caseAfter,
   openLinkedKey,
 }) => {
   const {
@@ -529,7 +517,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
       </div>
 
       {/* Thân ca: thông báo đội, tổ đã giao, hủy ca, nghiệm thu → rồi gợi ý xe (khi cần) */}
-      <div className="flex-1 overflow-y-auto p-3 min-h-0 space-y-2">
+      <div className="flex-1 overflow-y-auto p-3 min-h-0 space-y-3 bg-slate-50">
         {caseBody}
         {serving && fieldRequest && (
           <div className="rounded-lg border border-orange-300 bg-orange-50 p-2.5 space-y-1.5">
@@ -572,9 +560,24 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
             </button>
           </div>
         )}
-      {/* Algorithm toggle */}
-        {selectedIncident && showSuggestions && (
-        <div className="pt-1">
+        {!selectedIncident ? (
+          <div className="flex flex-col items-center justify-center h-full gap-3 text-slate-400 pb-8">
+            <Radar className="w-10 h-10 text-slate-200" />
+            <p className="text-xs text-center leading-relaxed">
+              {t('liveMap.recommend.emptyLine1')}
+              <br />
+              {t('liveMap.recommend.emptyLine2')}
+            </p>
+          </div>
+        ) : (
+        // Phần chọn tổ để điều: một thẻ riêng (nền panel xám nhạt) để không dính vào "Tổ đã giao" / "Phân luồng ùn tắc".
+        <section className="rounded-xl border border-slate-200 bg-white p-3 space-y-2 empty:hidden">
+          {showSuggestions && (
+            <>
+          <h3 className="flex items-center gap-1.5 text-[13px] font-bold text-slate-900">
+            <UserPlus className="w-4 h-4 text-red-600 shrink-0" />
+            {t('liveMap.recommend.assignSection')}
+          </h3>
           <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100">
             {(Object.keys(DISPATCH_ALGORITHM_META) as DispatchAlgorithm[]).map((key) => (
               <button
@@ -588,18 +591,9 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
               </button>
             ))}
           </div>
-        </div>
-      )}
-        {!selectedIncident ? (
-          <div className="flex flex-col items-center justify-center h-full gap-3 text-slate-400 pb-8">
-            <Radar className="w-10 h-10 text-slate-200" />
-            <p className="text-xs text-center leading-relaxed">
-              {t('liveMap.recommend.emptyLine1')}
-              <br />
-              {t('liveMap.recommend.emptyLine2')}
-            </p>
-          </div>
-        ) : !showSuggestions ? (
+            </>
+          )}
+          {!showSuggestions ? (
           // Đang đáp ứng yêu cầu nhưng Cấp 3 đã đủ xe → banner phía trên đã giải thích.
           serving ? null : <div className="space-y-2 py-2">
             {stationExhausted && !isCompleted && progress && (
@@ -838,7 +832,10 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
               </div>
             )}
           </>
+          )}
+        </section>
         )}
+        {selectedIncident && caseAfter}
       </div>
 
     </div>

@@ -9,6 +9,7 @@ import { CaseDossierPanel } from '../../components/operator/livemap/CaseDossierP
 import { DispatchIncidentList } from '../../components/operator/livemap/DispatchIncidentList';
 import { DispatchRecommendPanel } from '../../components/operator/livemap/DispatchRecommendPanel';
 import { CaseAssignments } from '../../components/operator/livemap/CaseAssignments';
+import { CaseTrafficSection } from '../../components/operator/livemap/CaseTrafficSection';
 import { ReadyTeamsCard } from '../../components/operator/livemap/ReadyTeamsCard';
 import { countAttentionCases } from '../../components/operator/livemap/caseGroups';
 import { autoDispatchVerdictAt, needsOperator } from '../../components/operator/incidents/autoDispatchVerdict';
@@ -406,6 +407,7 @@ export const LiveMapPage: React.FC = () => {
                 />
               </>
             }
+            caseAfter={<CaseTrafficSection key={`traffic-${selectedCase.id}`} incident={selectedCase} />}
           />
         </div>
       </>

@@ -15,6 +15,8 @@ export const liveMapVi = {
     noticeRejected: 'từ chối',
     noticeTimeout: 'không nhận lệnh, hệ thống đã tự rút',
     noticeSuffix: ' — giao tổ khác.',
+    noticeAssignOther: 'Lệnh đã được rút — giao tổ khác cho ca này.',
+    noticeTimeoutShort: 'không nhận lệnh',
     closed: 'Đã đóng — {{count}} tổ nộp báo cáo',
     confirmCancel: 'Hủy sự cố này? Xe đã giao sẽ trả về sẵn sàng.',
     back: 'Quay lại',
@@ -122,6 +124,7 @@ export const liveMapVi = {
     minChars: 'Tối thiểu {{min}} ký tự',
     cancelExtra: 'Thôi, không giao thêm',
     suitableTeams: 'Tổ phù hợp',
+    assignSection: 'Chọn tổ để điều',
     radius: ' · {{km}} km',
     radiusDoubled: 'Nhân đôi bán kính',
     expanded: 'Đã mở rộng',
@@ -275,6 +278,16 @@ export const liveMapVi = {
   },
   // §20/§24: điểm ùn tắc — giao / rút đội giải tỏa, leo thang khi tê liệt chưa có đội.
   traffic: {
+    // Phần "Phân luồng ùn tắc" ở panel Chi tiết ca (cùng khối giao xe với popup điểm ùn tắc trên bản đồ).
+    caseSection: {
+      summaryNoPoint: 'Chưa có điểm ùn tắc',
+      summaryAssigned: 'Xe {{plate}} đang giải tỏa',
+      title: 'Phân luồng ùn tắc',
+      noPoint: 'Ca đã xác nhận ùn tắc nhưng chưa có điểm ùn tắc trên bản đồ (chưa tạo hoặc đã hết hạn).',
+      create: 'Tạo điểm ùn tắc',
+      createFailed: 'Không tạo được điểm ùn tắc.',
+      closed: 'Ca đã hoàn tất — không cần tạo điểm ùn tắc.',
+    },
     statusActive: 'Chưa có đội',
     statusAssigned: 'Đang giải tỏa',
     overdue: 'Quá hạn',

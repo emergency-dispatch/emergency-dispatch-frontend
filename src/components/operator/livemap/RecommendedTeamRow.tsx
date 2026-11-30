@@ -39,7 +39,7 @@ export const RecommendedTeamRow: React.FC<RecommendedTeamRowProps> = ({
   return (
     <div
       onClick={onToggle}
-      className={`flex items-center gap-2 border rounded-lg px-2.5 py-2 transition-colors ${
+      className={`flex items-center gap-2 border rounded-lg px-2.5 py-1.5 transition-colors ${
         picked ? 'border-red-300 bg-red-50/60' : 'bg-white border-slate-200 hover:border-red-200 hover:bg-red-50/30'
       } ${onToggle ? 'cursor-pointer' : ''}`}
       title={
@@ -66,6 +66,7 @@ export const RecommendedTeamRow: React.FC<RecommendedTeamRowProps> = ({
           hideFunction={hideFunction}
           onSelectOption={() => undefined}
           leaderName={leader?.fullName}
+          compact
           detail={
             <>
               {t('liveMap.recommend.distance', { km: option.km.toFixed(1) })}
