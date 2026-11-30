@@ -134,14 +134,6 @@ export const MapLegend: React.FC = () => {
         <div className={sectionTitle}>{t('liveMap.legend.areas')}</div>
         <div className={grid2}>
           <Item
-            icon={<span className="w-3.5 h-3.5 rounded-full border-[1.5px] border-red-600 bg-red-600/10 shrink-0" />}
-            label={t('liveMap.legend.stationCoverage')}
-          />
-          <Item
-            icon={<span className="w-3.5 h-3.5 rounded-full border-[1.5px] border-violet-600 bg-violet-600/10 shrink-0" />}
-            label={t('liveMap.legend.otherStationCoverage')}
-          />
-          <Item
             icon={<span className="w-3.5 h-0 border-t-2 border-dashed border-blue-600 shrink-0" />}
             label={t('liveMap.legend.serviceArea')}
           />

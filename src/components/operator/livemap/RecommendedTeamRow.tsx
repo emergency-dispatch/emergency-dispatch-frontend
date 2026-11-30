@@ -18,6 +18,8 @@ interface RecommendedTeamRowProps {
   leading?: React.ReactNode;
   /** Nút riêng của dòng — bấm nút không tính là bấm thẻ. Không có → dòng chỉ chọn bằng ô tick. */
   action?: React.ReactNode;
+  /** Tổ này đã không nhận lệnh / từ chối ở chính ca này → ghi chú chữ thường sau ETA (không chọn sẵn). */
+  failed?: 'noResponse' | 'rejected' | null;
   /** Bấm bất kỳ đâu trên thẻ = chọn / bỏ chọn tổ (bàn phím dùng ô chọn). Không truyền thì thẻ không bấm được. */
   onToggle?: () => void;
 }
@@ -32,6 +34,7 @@ export const RecommendedTeamRow: React.FC<RecommendedTeamRowProps> = ({
   leading,
   action,
   onToggle,
+  failed = null,
 }) => {
   const { t } = useTranslation();
   const members = useTeamByVehicle().get(option.vehicleId)?.members;
@@ -75,6 +78,12 @@ export const RecommendedTeamRow: React.FC<RecommendedTeamRowProps> = ({
               {option.isApproximate && t('liveMap.recommend.approximate')}
               {t('liveMap.recommend.etaShort', { count: option.etaMinutes })}
               {algorithm === 'load_aware' && ` · ${option.cost.toFixed(2)}`}
+              {failed && (
+                <span className="font-semibold text-slate-700">
+                  {' · '}
+                  {t(failed === 'noResponse' ? 'liveMap.plan.failedNoResponse' : 'liveMap.plan.failedRejected')}
+                </span>
+              )}
             </>
           }
         />

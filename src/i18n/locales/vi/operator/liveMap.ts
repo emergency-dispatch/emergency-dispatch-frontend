@@ -262,8 +262,6 @@ export const liveMapVi = {
     trafficJam: 'Ùn tắc · chưa có đội',
     trafficJamAssigned: 'Ùn tắc · đang giải tỏa',
     serviceArea: 'Khu vực phục vụ',
-    stationCoverage: 'Phủ sóng trạm bạn',
-    otherStationCoverage: 'Phủ sóng trạm khác',
     approximateRoute: 'Tuyến ước lượng',
   },
   gpsSim: {
@@ -423,6 +421,8 @@ export const liveMapVi = {
     have: 'có {{count}}',
     select: 'Chọn',
     assignSelected: 'Điều phối {{count}} tổ đã chọn',
+    failedNoResponse: 'vừa không nhận lệnh ở ca này',
+    failedRejected: 'vừa từ chối ca này',
     pickNone: 'Tick chọn tổ cần điều phối',
     assignedMany: 'Đã điều phối {{count}} tổ.',
     label: 'Kế hoạch Cấp {{level}}:',

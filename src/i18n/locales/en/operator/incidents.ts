@@ -513,6 +513,7 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
     thresholdShort: 'threshold {{threshold}}%',
     estimatedShort: 'estimated',
     partialShort: 'Fewer teams than the plan — add more.',
+    handedBack: 'The teams AI dispatched did not accept, so the orders were recalled — AI will not re-dispatch; assign other teams.',
     skippedTitle: 'AI was confident but did not auto-dispatch',
     skippedHint: 'This case waits for Operator review and dispatch as usual.',
     suspectedDuplicate: 'Possible duplicate of "{{title}}"',

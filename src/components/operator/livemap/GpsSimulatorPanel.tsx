@@ -71,6 +71,10 @@ interface GpsSimulatorPanelProps {
   myStationId?: string | null;
 }
 
+// Góc dưới-trái, cạnh nút / bảng "Chú thích" (MapLegend: left-4, rộng 272px) — góc dưới-phải là chỗ thẻ cảnh báo Operator
+// (OperatorAlerts, cố định đáy-phải màn hình) nên bảng demo này hay bị che.
+const PANEL_POSITION = 'bottom-4 left-[18.5rem]';
+
 export const GpsSimulatorPanel: React.FC<GpsSimulatorPanelProps> = ({ vehicles, stations = [], myStationId = null }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(true);
@@ -249,7 +253,7 @@ export const GpsSimulatorPanel: React.FC<GpsSimulatorPanelProps> = ({ vehicles, 
     return (
       <button
         onClick={() => setOpen(true)}
-        className="absolute bottom-10 right-4 z-[1000] cad-glass rounded-xl px-3 py-2 inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-900"
+        className={`absolute ${PANEL_POSITION} z-[1000] cad-glass rounded-xl px-3 py-2 inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-900`}
       >
         <Satellite className={`w-3.5 h-3.5 ${running ? 'text-emerald-600 animate-pulse' : 'text-violet-600'}`} />
         GPS Simulator
@@ -259,7 +263,7 @@ export const GpsSimulatorPanel: React.FC<GpsSimulatorPanelProps> = ({ vehicles, 
   }
 
   return (
-    <div className="absolute bottom-10 right-4 z-[1000] w-72 cad-glass rounded-xl p-3 space-y-2.5 text-xs text-slate-700">
+    <div className={`absolute ${PANEL_POSITION} z-[1000] w-72 max-w-[calc(100%-19.5rem)] cad-glass rounded-xl p-3 space-y-2.5 text-xs text-slate-700`}>
       <div className="flex items-center justify-between">
         <p className="inline-flex items-center gap-1.5 font-bold text-slate-900">
           <Satellite className="w-3.5 h-3.5 text-violet-600" />

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronDown, Siren } from 'lucide-react';
 import { INCIDENT_CATEGORY_META } from '../../data/incidentMock';
@@ -7,6 +7,10 @@ import { useNow } from '../../hooks/useNow';
 import { escalationThresholdMinutes, isNightShift } from '../../utils/escalation';
 import { dateLocale, useTranslation } from '../../i18n';
 import { IncidentCode } from './incidents/IncidentCode';
+
+// Banner tự mở khi có ca MỚI leo thang rồi tự thu gọn sau ngần này (vẫn còn viền đỏ + nút nhỏ) — mở lâu thì che nút lớp
+// bản đồ, thẻ "Tổ sẵn sàng", hàng tab Hàng đợi.
+const AUTO_COLLAPSE_MS = 12_000;
 
 /**
  * Báo động leo thang toàn dashboard (FR-SYS-02): viền đỏ + banner khi backend đánh dấu sự cố
@@ -18,19 +22,36 @@ export const EscalationAlert: React.FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const now = useNow(15000);
-  // Thu gọn theo "bộ sự cố" hiện tại — có sự cố mới leo thang thì banner tự mở lại.
-  const [collapsedKey, setCollapsedKey] = useState<string | null>(null);
+  // Ca leo thang Operator đã thấy banner (tự thu gọn / bấm thu gọn) → chỉ ca mới leo thang mới làm banner tự mở lại.
+  const [seenIds, setSeenIds] = useState<ReadonlySet<string>>(new Set());
+  // Operator bấm mở lại từ nút nhỏ → giữ mở tới khi tự bấm thu gọn.
+  const [manualOpen, setManualOpen] = useState(false);
   // Khi drawer thẩm định / Hồ sơ ca đang mở, banner mặc định thu gọn; bấm nút nhỏ để xem nhanh ("peek").
   const [peekKey, setPeekKey] = useState<string | null>(null);
 
   const escalated = incidents.filter((i) => escalatedIncidentIds.has(i.id));
+  const key = escalated.map((i) => i.id).sort().join('|');
+  const hasNew = escalated.some((i) => !seenIds.has(i.id));
+
+  useEffect(() => {
+    if (!hasNew || incidentDrawerOpen || !key) return;
+    const timer = setTimeout(() => setSeenIds((prev) => new Set([...prev, ...key.split('|')])), AUTO_COLLAPSE_MS);
+    return () => clearTimeout(timer);
+  }, [hasNew, incidentDrawerOpen, key]);
+
   if (escalated.length === 0) return null;
 
-  const key = escalated.map((i) => i.id).sort().join('|');
-  const collapsed = incidentDrawerOpen ? peekKey !== key : collapsedKey === key;
+  const collapsed = incidentDrawerOpen ? peekKey !== key : !hasNew && !manualOpen;
 
-  const expand = () => (incidentDrawerOpen ? setPeekKey(key) : setCollapsedKey(null));
-  const collapse = () => (incidentDrawerOpen ? setPeekKey(null) : setCollapsedKey(key));
+  const expand = () => (incidentDrawerOpen ? setPeekKey(key) : setManualOpen(true));
+  const collapse = () => {
+    if (incidentDrawerOpen) {
+      setPeekKey(null);
+      return;
+    }
+    setManualOpen(false);
+    setSeenIds((prev) => new Set([...prev, ...escalated.map((i) => i.id)]));
+  };
 
   // Drawer thẩm định của Hàng đợi chiếm tối đa 56rem bên phải → đặt banner giữa vùng còn trống bên trái để không che.
   const besideRightDrawer = incidentDrawerOpen && incidentDrawerSide === 'right';

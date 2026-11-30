@@ -517,6 +517,7 @@ export const incidentsVi = {
     thresholdShort: 'ngưỡng {{threshold}}%',
     estimatedShort: 'ước lượng',
     partialShort: 'Chưa đủ tổ theo kế hoạch — cần điều thêm.',
+    handedBack: 'Tổ AI đã điều không nhận lệnh nên hệ thống đã rút — AI không điều lại, cần bạn giao tổ khác.',
     skippedTitle: 'AI đủ tin cậy nhưng không tự điều phối',
     skippedHint: 'Ca này chờ Operator thẩm định và điều xe như bình thường.',
     suspectedDuplicate: 'Nghi trùng với sự cố "{{title}}"',

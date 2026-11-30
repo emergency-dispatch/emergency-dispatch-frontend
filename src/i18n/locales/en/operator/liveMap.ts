@@ -262,8 +262,6 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     trafficJam: 'Traffic jam · no team',
     trafficJamAssigned: 'Traffic jam · being cleared',
     serviceArea: 'Service area',
-    stationCoverage: 'Your station coverage',
-    otherStationCoverage: 'Other station coverage',
     approximateRoute: 'Estimated route',
   },
   gpsSim: {
@@ -416,6 +414,8 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     have: '{{count}} available',
     select: 'Select',
     assignSelected: 'Dispatch {{count}} selected team(s)',
+    failedNoResponse: 'did not accept this case',
+    failedRejected: 'rejected this case',
     pickNone: 'Tick the teams to dispatch',
     assignedMany: '{{count}} teams dispatched.',
     label: 'Level {{level}} plan:',

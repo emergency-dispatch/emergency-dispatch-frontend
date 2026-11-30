@@ -211,9 +211,17 @@ export const AutoDispatchNotice: React.FC<{
 }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { incidents, autoDispatchSettings } = useDispatchStore();
+  const { incidents, autoDispatchSettings, assignmentsByIncident } = useDispatchStore();
   const auto = incident.autoDispatch;
   if (!auto) return null;
+  // AI đã điều nhưng không còn tổ nào đang làm (tổ không nhận lệnh → hệ thống tự rút / tổ từ chối) và chưa ai nghiệm thu:
+  // backend trả ca về Verified (hoặc giữ Escalated), AI không điều lại → ca đã về tay Operator.
+  const handedBack =
+    auto.state === 'Dispatched' &&
+    incident.status === 'approved' &&
+    incident.reportedVehicleIds.length === 0 &&
+    incident.assignedVehicleIds.length === 0 &&
+    (assignmentsByIncident.get(incident.id) ?? []).some((a) => a.status === 'Rejected');
   const dispatched = auto.state === 'Dispatched';
   const Icon = dispatched ? Bot : BotOff;
   const duplicateId = auto.suspectedDuplicateOfId;
@@ -264,11 +272,19 @@ export const AutoDispatchNotice: React.FC<{
             {incident.confidenceScore}%{!measured && ` · ${t('incidents.autoDispatch.estimatedShort')}`}
           </span>
         </div>
-        {auto.partial && !hidePartial && (
+        {handedBack ? (
           <p className="mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold text-amber-800">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
-            {t('incidents.autoDispatch.partialShort')}
+            {t('incidents.autoDispatch.handedBack')}
           </p>
+        ) : (
+          auto.partial &&
+          !hidePartial && (
+            <p className="mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold text-amber-800">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
+              {t('incidents.autoDispatch.partialShort')}
+            </p>
+          )
         )}
         {duplicateLink && <div className="text-xs">{duplicateLink}</div>}
       </div>

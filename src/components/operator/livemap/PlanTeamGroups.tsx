@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { CheckCircle2, ChevronDown, ChevronUp, HandHelping, Loader2 } from 'lucide-react';
 import { DispatchShortages } from './DispatchShortages';
 import { RecommendedTeamRow } from './RecommendedTeamRow';
@@ -61,7 +61,20 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
   renderSlot,
 }) => {
   const board = !!renderSlot;
-  const { unitTypeLabel } = useDispatchStore();
+  const { unitTypeLabel, assignmentsByIncident } = useDispatchStore();
+  // Tổ / xe đã không nhận lệnh (hệ thống tự rút) hoặc từ chối ở chính ca này → không chọn sẵn (thường là lỗi thật: đội vắng,
+  // máy tắt, xe hỏng); vẫn hiện trong danh sách kèm ghi chú, Operator muốn thì tự tick.
+  const failedOf = useMemo(() => {
+    const byKey = new Map<string, 'noResponse' | 'rejected'>();
+    (assignmentsByIncident.get(incidentId) ?? [])
+      .filter((a) => a.status === 'Rejected')
+      .forEach((a) => {
+        const kind = a.rejectionReason === 'NoResponse' ? 'noResponse' : 'rejected';
+        if (a.stationTeamId) byKey.set(`team:${a.stationTeamId}`, kind);
+        byKey.set(`unit:${a.rescueUnitId}`, kind);
+      });
+    return (row: Row) => byKey.get(`team:${row.team.teamId}`) ?? byKey.get(`unit:${row.option.vehicleId}`) ?? null;
+  }, [assignmentsByIncident, incidentId]);
   const { t } = useTranslation();
   // Operator đổi lựa chọn: unitType → các tổ đã chọn; chưa đổi thì dùng lựa chọn sẵn.
   const [overrides, setOverrides] = useState<Record<string, string[]>>({});
@@ -95,7 +108,7 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
     const picks = (
       override
         ? free.filter((row) => override.includes(row.team.teamId))
-        : free.filter((row) => !row.team.isSupportUnit)
+        : free.filter((row) => !row.team.isSupportUnit && !failedOf(row))
     ).slice(0, limit);
     picks.forEach((row) => usedTeams.add(row.team.teamId));
     room -= picks.length;
@@ -205,6 +218,7 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
                     hideFunction
                     algorithm={algorithm}
                     picked={picked}
+                    failed={failedOf(row)}
                     leading={
                       limit > 0 && (
                         <input
@@ -249,6 +263,7 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
               option={row.option}
               hideFunction
               algorithm={algorithm}
+              failed={failedOf(row)}
               action={assignButton(row)}
             />
           ))}

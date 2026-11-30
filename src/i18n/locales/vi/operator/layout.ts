@@ -180,6 +180,9 @@ export const layoutVi = {
     // Đội từ chối / không phản hồi: báo ở mọi trang vì Operator có thể đang xem ca khác.
     crewRejectedTitle: 'Đội từ chối nhiệm vụ',
     crewTimeoutTitle: 'Đội không phản hồi',
+    crewTimeoutManyTitle: '{{count}} xe không phản hồi',
+    crewRejectedManyTitle: '{{count}} xe từ chối / không phản hồi',
+    mixedRejectReason: 'Từ chối hoặc không phản hồi',
     noResponseReason: 'Không phản hồi (hệ thống tự rút lệnh)',
     crewRejectedMessage: '{{unit}} · {{incident}} · {{reason}}',
     crewRejectedIncidentClosed: 'Sự cố đã tự đóng vì tổ khác đã nghiệm thu.',

@@ -63,6 +63,8 @@ const POLL_MS = 60000;
 const TIER2_SIREN_MS = 4000;
 // Thông báo "xe trạm bạn đi hỗ trợ" / "sự cố đã chuyển trạm" tự đóng sau khoảng này; cảnh báo ngoài khu vực giữ tới khi đóng.
 const INFO_ALERT_MS = 15000;
+// Các lượt bị rút / từ chối của cùng ca tới trong khoảng này coi là một đợt → bíp một lần.
+const CREW_ALERT_BEEP_GAP_MS = 5000;
 /** Giữ tối đa bấy nhiêu nghiệm thu "chưa xem" (ca cũ nhất bị bỏ). */
 const MAX_UNSEEN_COMPLETIONS = 100;
 
@@ -299,6 +301,10 @@ export interface OperatorAlert {
   title: string;
   message: string;
   at: string;
+  /** `crew_rejected`: biển số các xe đã từ chối / không phản hồi của ca (gom một thẻ mỗi ca). */
+  units?: string[];
+  /** `crew_rejected`: mọi xe trong thẻ đều do hệ thống tự rút (không phản hồi). */
+  allNoResponse?: boolean;
 }
 
 /** §34: tổ được giao + chức năng (mã loại xe) tổ đảm nhận; `teamName` chỉ để ghép vào câu báo lỗi. */
@@ -706,6 +712,8 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   /** Ghi đè / thêm sự cố từ API hoặc SignalR; sự cố đã hủy bị gỡ khỏi bảng. */
   // BR-07: số báo cáo trùng đã thấy của từng sự cố (cập nhật ngay, không chờ render) → biết lúc nào được gộp thêm.
   const linkedCountsRef = useRef<Map<string, number>>(new Map());
+  // Thẻ "đội không phản hồi / từ chối": hệ thống rút nhiều lượt cùng lúc → nhiều sự kiện liền nhau, chỉ bíp một lần mỗi đợt.
+  const crewBeepAtRef = useRef<Map<string, number>>(new Map());
   const [newLinkedReportIds, setNewLinkedReportIds] = useState<Set<string>>(new Set());
   const markLinkedReportsSeen = useCallback((incidentId: string) => {
     setNewLinkedReportIds((prev) => {
@@ -1228,35 +1236,58 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const others = [...assignmentsRef.current.values()].filter((x) => x.incidentId === a.incidentId && x.id !== a.id);
           const wasLast = !others.some(isActiveAssignment);
           const closed = wasLast && others.some((x) => x.status === 'Completed');
-          const base = i18n.t('layout.operatorAlerts.crewRejectedMessage', {
-            unit: a.rescueUnit?.plateNumber ?? '—',
-            incident: incident.title,
-            // §52: hệ thống tự rút → nhãn riêng (ghi chú backend chỉ có tiếng Việt).
-            reason:
-              a.rejectionReason === 'NoResponse'
-                ? i18n.t('layout.operatorAlerts.noResponseReason')
-                : a.rejectionNotes?.trim() || i18n.t(`enums.rejectionReason.${a.rejectionReason ?? 'Other'}`),
-          });
           const hint = closed
             ? i18n.t('layout.operatorAlerts.crewRejectedIncidentClosed')
             : wasLast
               ? i18n.t('layout.operatorAlerts.crewRejectedNoTeamLeft')
               : null;
-          if (!closed) staffAudioService.playPriorityBeep();
-          pushOperatorAlert(
-            {
+          const nowMs = Date.now();
+          if (!closed && nowMs - (crewBeepAtRef.current.get(a.incidentId) ?? 0) > CREW_ALERT_BEEP_GAP_MS) {
+            staffAudioService.playPriorityBeep();
+          }
+          crewBeepAtRef.current.set(a.incidentId, nowMs);
+          const plate = a.rescueUnit?.plateNumber ?? '—';
+          const noResponse = a.rejectionReason === 'NoResponse';
+          // Một thẻ mỗi ca: xe mới từ chối / không phản hồi cộng dồn vào thẻ đang mở của ca đó (thay vì mỗi xe một thẻ).
+          setOperatorAlerts((prev) => {
+            const old = prev.find((x) => x.kind === 'crew_rejected' && x.incidentId === a.incidentId);
+            const units = [...new Set([...(old?.units ?? []), plate])];
+            const allNoResponse = (old?.allNoResponse ?? true) && noResponse;
+            const reason =
+              units.length > 1
+                ? i18n.t(allNoResponse ? 'layout.operatorAlerts.noResponseReason' : 'layout.operatorAlerts.mixedRejectReason')
+                : noResponse
+                  ? i18n.t('layout.operatorAlerts.noResponseReason')
+                  : a.rejectionNotes?.trim() || i18n.t(`enums.rejectionReason.${a.rejectionReason ?? 'Other'}`);
+            const base = i18n.t('layout.operatorAlerts.crewRejectedMessage', {
+              unit: units.join(', '),
+              incident: incident.code || incident.title,
+              reason,
+            });
+            const alert: OperatorAlert = {
+              id: old?.id ?? `crew_rejected-${a.incidentId}-${nowMs}`,
               kind: 'crew_rejected',
               incidentId: a.incidentId,
-              title: i18n.t(
-                a.rejectionReason === 'NoResponse'
-                  ? 'layout.operatorAlerts.crewTimeoutTitle'
-                  : 'layout.operatorAlerts.crewRejectedTitle'
-              ),
+              title:
+                units.length > 1
+                  ? i18n.t(allNoResponse ? 'layout.operatorAlerts.crewTimeoutManyTitle' : 'layout.operatorAlerts.crewRejectedManyTitle', {
+                      count: units.length,
+                    })
+                  : i18n.t(noResponse ? 'layout.operatorAlerts.crewTimeoutTitle' : 'layout.operatorAlerts.crewRejectedTitle'),
               message: hint ? `${base}. ${hint}` : base,
-            },
-            // Sự cố đã tự đóng: không còn việc phải giao lại → tự đóng như thông báo thường.
-            closed ? INFO_ALERT_MS : undefined
-          );
+              at: new Date(nowMs).toISOString(),
+              units,
+              allNoResponse,
+            };
+            return [alert, ...prev.filter((x) => x !== old)].slice(0, 5);
+          });
+          // Sự cố đã tự đóng: không còn việc phải giao lại → tự đóng như thông báo thường.
+          if (closed) {
+            setTimeout(
+              () => setOperatorAlerts((prev) => prev.filter((x) => !(x.kind === 'crew_rejected' && x.incidentId === a.incidentId))),
+              INFO_ALERT_MS
+            );
+          }
           if (wasLast) refreshBoard();
         }
         // Tổ vừa nộp nghiệm thu cho sự cố trạm mình → báo nhẹ, mở thẳng màn Nghiệm thu.
