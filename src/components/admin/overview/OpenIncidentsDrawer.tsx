@@ -62,7 +62,7 @@ export const OpenIncidentsDrawer: React.FC<OpenIncidentsDrawerProps> = ({ title,
   const orphanCount = items.filter((item) => orphanReason(item) !== null).length;
 
   return (
-    <>
+    <div className="contents">
       <div className="fixed inset-0 bg-black/60 z-[1400]" onClick={onClose} />
       <aside
         role="dialog"
@@ -194,6 +194,6 @@ export const OpenIncidentsDrawer: React.FC<OpenIncidentsDrawerProps> = ({ title,
           </div>
         </ReasonModal>
       )}
-    </>
+    </div>
   );
 };

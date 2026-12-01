@@ -52,6 +52,12 @@ export const adminStationsEn: Messages<typeof adminStationsVi> = {
     collapseMap: 'Minimize',
     expandedPlaceholder: 'The map is open in expanded view.',
     recenter: 'Back to station',
+    recenterArea: 'Back to service area',
+    noLocation: 'No location yet',
+    pickPrompt: 'Type an address or click the map to place the station',
+    areaMissing: 'The service area is not set up (or is turned off). Draw it first to place stations in the right spot — you can still create the station now.',
+    areaSetup: 'Set up service area',
+    outsideArea: 'This station is outside the service area — incidents inside the area may not be assigned to it.',
     legend: {
       thisStation: 'This station',
       otherStations: 'Other stations',

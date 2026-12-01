@@ -49,6 +49,12 @@ export const adminStationsVi = {
     collapseMap: 'Thu nhỏ',
     expandedPlaceholder: 'Bản đồ đang mở ở chế độ phóng to.',
     recenter: 'Về vị trí trạm',
+    recenterArea: 'Về khu vực phục vụ',
+    noLocation: 'Chưa chọn vị trí',
+    pickPrompt: 'Gõ địa chỉ hoặc bấm lên bản đồ để đặt trạm',
+    areaMissing: 'Chưa thiết lập khu vực phục vụ (hoặc đang tắt). Nên vẽ khu vực trước để đặt trạm đúng chỗ — vẫn có thể tạo trạm ngay.',
+    areaSetup: 'Thiết lập khu vực phục vụ',
+    outsideArea: 'Trạm nằm ngoài khu vực phục vụ — sự cố trong khu vực có thể không được giao cho trạm này.',
     legend: {
       thisStation: 'Trạm này',
       otherStations: 'Trạm khác',

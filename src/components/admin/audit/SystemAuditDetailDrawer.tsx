@@ -51,7 +51,7 @@ export const SystemAuditDetailDrawer: React.FC<SystemAuditDetailDrawerProps> = (
   }, [onClose]);
 
   return (
-    <>
+    <div className="contents">
       <div className="fixed inset-0 bg-black/60 z-[1400]" onClick={onClose} />
       <aside
         role="dialog"
@@ -175,6 +175,6 @@ export const SystemAuditDetailDrawer: React.FC<SystemAuditDetailDrawerProps> = (
           {t('admin.monitoring.readOnlyRecord')}
         </div>
       </aside>
-    </>
+    </div>
   );
 };

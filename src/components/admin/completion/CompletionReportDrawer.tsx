@@ -79,7 +79,7 @@ export const CompletionReportDrawer: React.FC<CompletionReportDrawerProps> = ({
   }, [onClose]);
 
   return (
-    <>
+    <div className="contents">
       <div className="fixed inset-0 bg-black/60 z-[1400]" onClick={onClose} />
       <aside
         role="dialog"
@@ -271,6 +271,6 @@ export const CompletionReportDrawer: React.FC<CompletionReportDrawerProps> = ({
           {t('admin.monitoring.completion.drawer.readOnly')}
         </div>
       </aside>
-    </>
+    </div>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LocateFixed, Loader2, Maximize2, Minimize2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, LocateFixed, Loader2, Maximize2, Minimize2, MousePointerClick } from 'lucide-react';
 import { AddressSearchField } from './AddressSearchField';
 import { HeadOperatorField } from './HeadOperatorField';
 import { StationMapPicker, type MapReferenceArea, type MapReferenceStation } from './StationMapPicker';
@@ -20,7 +21,8 @@ import {
   type StationUpsertDto,
 } from '../../../types/station';
 import { useTranslation } from '../../../i18n';
-import { parseBoundary } from '../settings/serviceAreaBoundary';
+import { parseBoundary, pointInBoundary } from '../settings/serviceAreaBoundary';
+import { haversineDistanceKm } from '../../../utils/serviceArea';
 import { legendStationIconHtml } from '../../operator/livemap/glowMarkers';
 
 interface StationFormDrawerProps {
@@ -62,6 +64,8 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
     phoneNumber: initialStation?.phoneNumber ?? '',
     isActive: initialStation?.isActive ?? true,
   });
+  // Trạm mới không đặt ghim sẵn ở tọa độ mặc định (dễ lưu nhầm chỗ): phải gõ địa chỉ hoặc bấm bản đồ mới có vị trí.
+  const [locationPicked, setLocationPicked] = useState(!!initialStation);
   const [headOperatorId, setHeadOperatorId] = useState<string | null>(initialStation?.headOperatorId ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,15 +90,12 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
   }, 'station-form-references');
   const referenceArea = useMemo<MapReferenceArea | null>(() => {
     const area = references.data?.area;
-    // Tâm 0,0 = chưa cấu hình (xem ServiceAreaSettingsPage).
-    if (!area || !area.enabled || area.radiusKm <= 0 || (area.centerLat === 0 && area.centerLng === 0)) return null;
-    // §33: có đa giác ranh giới thì vẽ đúng đa giác (giống trang Khu vực phục vụ / Live Map).
-    return {
-      lat: area.centerLat,
-      lng: area.centerLng,
-      radiusKm: area.radiusKm,
-      polygons: parseBoundary(area.boundaryGeoJson),
-    };
+    if (!area || !area.enabled) return null;
+    // §33: có đa giác ranh giới thì vẽ đúng đa giác (giống trang Khu vực phục vụ / Live Map) — kể cả khi chưa có tâm / bán kính.
+    const polygons = parseBoundary(area.boundaryGeoJson);
+    // Không đa giác: tâm 0,0 hoặc bán kính 0 = chưa cấu hình (xem ServiceAreaSettingsPage).
+    if (polygons.length === 0 && (area.radiusKm <= 0 || (area.centerLat === 0 && area.centerLng === 0))) return null;
+    return { lat: area.centerLat, lng: area.centerLng, radiusKm: area.radiusKm, polygons };
   }, [references.data]);
   const referenceStations = useMemo<MapReferenceStation[]>(
     () =>
@@ -120,7 +121,18 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
     return () => document.removeEventListener('keydown', handleKey);
   }, [showExpanded]);
 
+  // Đã tải xong cài đặt mà không có khu vực phục vụ (chưa thiết lập / đang tắt) → nhắc thiết lập trước khi đặt trạm.
+  const areaMissing = !references.loading && !referenceArea;
+  // Trạm đặt ngoài khu vực phục vụ → cảnh báo (không chặn): sự cố trong khu vực có thể không chọn trạm này.
+  const outsideArea =
+    locationPicked &&
+    !!referenceArea &&
+    (referenceArea.polygons?.length
+      ? !pointInBoundary(form.latitude, form.longitude, referenceArea.polygons)
+      : haversineDistanceKm(form.latitude, form.longitude, referenceArea.lat, referenceArea.lng) > referenceArea.radiusKm);
+
   const handlePickLocation = async (latitude: number, longitude: number) => {
+    setLocationPicked(true);
     setForm((f) => ({ ...f, latitude, longitude }));
     const seq = ++geocodeSeq.current;
     setGeocoding(true);
@@ -153,7 +165,12 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
       ? t('admin.stations.form.nameDuplicate', { name: trimmedName })
       : null;
   const canSubmit =
-    trimmedName.length > 0 && form.address.trim().length > 0 && hotlineValid && !codeError && !nameError;
+    trimmedName.length > 0 &&
+    form.address.trim().length > 0 &&
+    locationPicked &&
+    hotlineValid &&
+    !codeError &&
+    !nameError;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -189,6 +206,8 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
       lat={form.latitude}
       lng={form.longitude}
       onChange={handlePickLocation}
+      hasPoint={locationPicked}
+      fitToArea={!locationPicked}
       markerVariant="station"
       recenterKey={recenterKey}
       referenceArea={referenceArea}
@@ -220,12 +239,25 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
       {referenceArea && legendRow('border-dashed border-blue-600', t('admin.stations.form.legend.serviceArea'))}
     </div>
   );
-  const coordinates = `${form.latitude.toFixed(5)}, ${form.longitude.toFixed(5)}`;
-  const recenterButton = (
-    <button type="button" onClick={() => setRecenterKey((k) => k + 1)} className={mapOverlayButtonClass}>
-      <LocateFixed className="w-3.5 h-3.5" />
-      {t('admin.stations.form.recenter')}
-    </button>
+  const coordinates = locationPicked
+    ? `${form.latitude.toFixed(5)}, ${form.longitude.toFixed(5)}`
+    : t('admin.stations.form.noLocation');
+  // Chưa có vị trí: nút căn về khu vực phục vụ (không có khu vực thì không có gì để căn → ẩn).
+  const recenterButton =
+    locationPicked || referenceArea ? (
+      <button type="button" onClick={() => setRecenterKey((k) => k + 1)} className={mapOverlayButtonClass}>
+        <LocateFixed className="w-3.5 h-3.5" />
+        {t(locationPicked ? 'admin.stations.form.recenter' : 'admin.stations.form.recenterArea')}
+      </button>
+    ) : null;
+  // Gợi ý giữa bản đồ khi trạm mới chưa có vị trí (không chặn thao tác bấm lên bản đồ).
+  const pickPrompt = !locationPicked && (
+    <div className="pointer-events-none absolute inset-x-0 top-14 flex justify-center px-4">
+      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/85 text-white text-xs font-semibold shadow-lg">
+        <MousePointerClick className="w-3.5 h-3.5" />
+        {t('admin.stations.form.pickPrompt')}
+      </span>
+    </div>
   );
 
   // Khung bản đồ lớn: dùng cho panel giữa màn (≥ xl) và chế độ phóng to (màn hẹp).
@@ -251,6 +283,7 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
       <div className="relative flex-1 min-h-0">
         {mapPicker}
         <div className="absolute top-2.5 left-2.5">{recenterButton}</div>
+        {pickPrompt}
         {mapLegend}
       </div>
     </div>
@@ -267,6 +300,19 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
       }
     >
       <Notice notice={error ? { kind: 'error', message: error } : null} />
+
+      {/* Thứ tự thiết lập: khu vực phục vụ trước rồi mới đặt trạm (không chặn — vẫn tạo trạm được). */}
+      {areaMissing && (
+        <div className="flex items-start gap-2.5 px-4 py-3 rounded-xl border border-amber-200 bg-amber-50 text-sm text-amber-800">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+          <div className="space-y-1">
+            <p>{t('admin.stations.form.areaMissing')}</p>
+            <Link to="/admin/settings/service-area" className="inline-block font-bold underline underline-offset-2 hover:no-underline">
+              {t('admin.stations.form.areaSetup')}
+            </Link>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-[9rem_1fr] gap-3 items-start">
         <FormField
@@ -309,6 +355,7 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
             setGeocoding(false);
             setGeocodeMiss(false);
             setForm((f) => ({ ...f, address: s.label.slice(0, ADDRESS_MAX), latitude: s.lat, longitude: s.lng }));
+            setLocationPicked(true);
             setRecenterKey((k) => k + 1);
           }}
           maxLength={ADDRESS_MAX}
@@ -354,6 +401,12 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
         required
         hint={t(isWide ? 'admin.stations.form.locationOnSidePanel' : 'admin.stations.form.locationHint')}
       >
+        {outsideArea && (
+          <p className="flex items-start gap-1.5 text-xs font-semibold text-amber-700">
+            <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" />
+            {t('admin.stations.form.outsideArea')}
+          </p>
+        )}
         {isWide ? (
           <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-600">
             <LocateFixed className="w-3.5 h-3.5 shrink-0 text-red-600" />
@@ -369,6 +422,7 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
               ) : (
                 <>
                   {mapPicker}
+                  {pickPrompt}
                   <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-2">
                     <button type="button" onClick={() => setExpanded(true)} className={mapOverlayButtonClass}>
                       <Maximize2 className="w-3.5 h-3.5" />

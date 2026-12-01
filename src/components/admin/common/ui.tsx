@@ -116,7 +116,8 @@ export const DrawerShell: React.FC<{
 }> = ({ title, onClose, children, footer, onSubmit, aside }) => {
   const { t } = useTranslation();
   return (
-  <>
+  // display:contents — trang hay đặt drawer trong khối space-y-*: margin-top của space-y đẩy nền tối + panel (fixed) xuống 16px.
+  <div className="contents">
     <div className="fixed inset-0 bg-black/60 z-[1400]" onClick={onClose} />
     {aside && (
       <div
@@ -146,7 +147,7 @@ export const DrawerShell: React.FC<{
         </div>
       </form>
     </aside>
-  </>
+  </div>
   );
 };
 
@@ -188,7 +189,8 @@ export const ConfirmModal: React.FC<{
 }> = ({ title, children, confirmLabel, confirmDisabled, submitting, onCancel, onConfirm }) => {
   const { t } = useTranslation();
   return (
-  <div className="fixed inset-0 z-[1500] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true">
+  // !m-0: trang đặt hộp thoại trong khối space-y-* thì margin-top của space-y đẩy nền tối (fixed) xuống 16px.
+  <div className="fixed inset-0 !m-0 z-[1500] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true">
     <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4">
       <h3 className="text-base font-bold text-slate-900">{title}</h3>
       <div className="text-sm text-slate-600 space-y-3">{children}</div>

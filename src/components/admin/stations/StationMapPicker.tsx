@@ -131,6 +131,10 @@ interface StationMapPickerProps {
   referenceArea?: MapReferenceArea | null;
   /** Các trạm khác để tham chiếu (icon trạm + tên). Truyền mảng đã memo. */
   referenceStations?: MapReferenceStation[];
+  /** false = chưa chọn vị trí (trạm mới): không vẽ ghim tới khi Admin gõ địa chỉ / bấm bản đồ. Mặc định true. */
+  hasPoint?: boolean;
+  /** Mở bản đồ / bấm căn lại → thu vừa khu vực phục vụ tham chiếu (`referenceArea`) thay vì điểm đang chọn. */
+  fitToArea?: boolean;
   /** Hình điểm đang chọn: 'station' = icon trạm (form trạm), 'point' = chấm đỏ (tâm khu vực, mặc định). Chỉ đọc lúc khởi tạo. */
   markerVariant?: 'point' | 'station';
   /**
@@ -163,6 +167,8 @@ export const StationMapPicker: React.FC<StationMapPickerProps> = ({
   referenceStations,
   markerVariant = 'point',
   boundary,
+  hasPoint = true,
+  fitToArea = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
@@ -170,8 +176,10 @@ export const StationMapPicker: React.FC<StationMapPickerProps> = ({
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   // Latest values for the style 'load' callback, which fires after the initial render.
-  const latestRef = useRef({ lat, lng, radiusKm, color, fitToRadius, referenceArea, polygons: boundary?.polygons });
-  latestRef.current = { lat, lng, radiusKm, color, fitToRadius, referenceArea, polygons: boundary?.polygons };
+  const latestRef = useRef({ lat, lng, radiusKm, color, fitToRadius, fitToArea, hasPoint, referenceArea, polygons: boundary?.polygons });
+  latestRef.current = { lat, lng, radiusKm, color, fitToRadius, fitToArea, hasPoint, referenceArea, polygons: boundary?.polygons };
+  // Ghim đã gắn lên bản đồ chưa (trạm mới chưa chọn vị trí thì chưa gắn).
+  const markerAddedRef = useRef(false);
   const boundaryRef = useRef(boundary);
   boundaryRef.current = boundary;
   // Người dùng đã tự kéo/zoom bản đồ → thôi tự căn lại theo vòng khi khung đổi kích thước.
@@ -199,11 +207,24 @@ export const StationMapPicker: React.FC<StationMapPickerProps> = ({
 
     // Căn khung nhìn: đa giác (nếu có) → vòng tròn (fitToRadius) → vòng tham chiếu. false = không có gì để căn.
     const fitView = (duration: number) => {
-      const { lat: cLat, lng: cLng, radiusKm: cRadius, fitToRadius: cFit, referenceArea: cArea, polygons } = latestRef.current;
+      const { lat: cLat, lng: cLng, radiusKm: cRadius, fitToRadius: cFit, fitToArea: cFitArea, referenceArea: cArea, polygons } =
+        latestRef.current;
       const b = polygons ? boundaryBounds(polygons) : null;
       if (b) {
         map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 48, duration });
         return true;
+      }
+      // Trạm mới chưa có vị trí: nhìn cả khu vực phục vụ để Admin biết nên đặt trạm ở đâu.
+      if (cFitArea && cArea) {
+        const ab = cArea.polygons?.length ? boundaryBounds(cArea.polygons) : null;
+        if (ab) {
+          map.fitBounds([[ab[0], ab[1]], [ab[2], ab[3]]], { padding: 40, duration });
+          return true;
+        }
+        if (cArea.radiusKm > 0) {
+          map.fitBounds(boundsOfCircle(cArea.lat, cArea.lng, cArea.radiusKm), { padding: 24, duration });
+          return true;
+        }
       }
       if (!cFit) return false;
       if (cRadius !== undefined) {
@@ -248,9 +269,11 @@ export const StationMapPicker: React.FC<StationMapPickerProps> = ({
         }
       });
     } else {
-      marker = new mapboxgl.Marker({ element: createPickerElement(markerVariant), draggable: true })
-        .setLngLat([lng, lat])
-        .addTo(map);
+      marker = new mapboxgl.Marker({ element: createPickerElement(markerVariant), draggable: true }).setLngLat([lng, lat]);
+      if (latestRef.current.hasPoint) {
+        marker.addTo(map);
+        markerAddedRef.current = true;
+      }
 
       marker.on('dragend', () => {
         const pos = marker!.getLngLat();
@@ -319,11 +342,18 @@ export const StationMapPicker: React.FC<StationMapPickerProps> = ({
   }, []);
 
   useEffect(() => {
-    markerRef.current?.setLngLat([lng, lat]);
+    const map = mapRef.current;
+    const marker = markerRef.current;
+    marker?.setLngLat([lng, lat]);
+    if (map && marker && hasPoint !== markerAddedRef.current) {
+      if (hasPoint) marker.addTo(map);
+      else marker.remove();
+      markerAddedRef.current = hasPoint;
+    }
     if (radiusKm === undefined) return;
     const source = mapRef.current?.getSource(COVERAGE_SOURCE_ID) as mapboxgl.GeoJSONSource | undefined;
     source?.setData(buildCoveragePolygon(lat, lng, radiusKm));
-  }, [lat, lng, radiusKm]);
+  }, [lat, lng, radiusKm, hasPoint]);
 
   // Lớp tham chiếu nằm dưới vòng tròn của điểm đang chọn. Dữ liệu về sau (gọi API) nên đợi style sẵn sàng.
   useEffect(() => {
@@ -347,6 +377,8 @@ export const StationMapPicker: React.FC<StationMapPickerProps> = ({
         );
       }
       (map.getSource(REFERENCE_SOURCE_ID) as mapboxgl.GeoJSONSource).setData(toReferenceCollection(referenceArea));
+      // Khu vực phục vụ tải về sau khi bản đồ đã mở → căn lại theo khu vực (nếu Admin chưa tự kéo / zoom).
+      if (latestRef.current.fitToArea && referenceArea && !userMovedRef.current) fitViewRef.current?.(0);
     };
 
     // isStyleLoaded() còn false lúc tile đang tải → đợi 'idle' (luôn bắn lại), giống MapServiceAreaLayer.

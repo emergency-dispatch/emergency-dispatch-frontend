@@ -45,7 +45,7 @@ export const IncidentReportDrawer: React.FC<IncidentReportDrawerProps> = ({ item
   }, [onClose]);
 
   return (
-    <>
+    <div className="contents">
       <div className="fixed inset-0 bg-black/60 z-[1400]" onClick={onClose} />
       <aside
         role="dialog"
@@ -137,6 +137,6 @@ export const IncidentReportDrawer: React.FC<IncidentReportDrawerProps> = ({ item
           {t('admin.monitoring.reports.drawer.readOnly')}
         </div>
       </aside>
-    </>
+    </div>
   );
 };
