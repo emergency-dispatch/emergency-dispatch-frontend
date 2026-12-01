@@ -7,7 +7,7 @@ import { accountAdminService } from '@/services/admin/accountAdminService';
 import { searchAddress } from '@/services/admin/geocodeService';
 import { mapboxService } from '@/services/mapboxService';
 import { FakeMap } from '../../setup/mapboxGlMock';
-import { page, renderWithRouter, t } from '../../setup/render';
+import { expectToast, page, renderWithRouter, t } from '../../setup/render';
 import type { StationResponseDto } from '@/types/station';
 
 vi.mock('@/services/admin/stationAdminService', async (orig) => ({
@@ -34,6 +34,7 @@ const st = vi.mocked(stationAdminService);
 
 const station = (o: Partial<StationResponseDto> = {}): StationResponseDto => ({
   id: 's1',
+  code: 'ST-01',
   name: 'Trạm Thủ Đức',
   address: 'Đường D1',
   latitude: 10.84,
@@ -56,7 +57,7 @@ const station = (o: Partial<StationResponseDto> = {}): StationResponseDto => ({
 beforeEach(() => {
   vi.clearAllMocks();
   FakeMap.instances.length = 0;
-  st.list.mockResolvedValue(page([station(), station({ id: 's2', name: 'Trạm Cũ', isActive: false, headOperatorId: null, headOperatorName: null })]) as never);
+  st.list.mockResolvedValue(page([station(), station({ id: 's2', code: 'ST-02', name: 'Trạm Cũ', isActive: false, headOperatorId: null, headOperatorName: null })]) as never);
   vi.mocked(accountAdminService.listAccounts).mockResolvedValue(
     page([
       { id: 'op1', fullName: 'Chị Lan', email: 'lan@resq.vn' },
@@ -75,7 +76,7 @@ describe('StationsPage', () => {
     expect(within(screen.getByText('Trạm Cũ').closest('tr')!).getByText(t('admin.stations.table.inactive'))).toBeInTheDocument();
   });
 
-  it('tạo trạm: kiểm tra hotline / bán kính, chọn địa chỉ gợi ý, chọn Operator', async () => {
+  it('tạo trạm: mã / tên trùng, hotline, chọn địa chỉ gợi ý, chọn Operator; bán kính gửi mặc định 10 km', async () => {
     st.create.mockResolvedValue(station({ id: 'new', name: 'Trạm Mới' }));
     vi.mocked(searchAddress).mockResolvedValue([{ label: 'Lô E2a, Khu CNC', lat: 10.85, lng: 106.81 }]);
     renderWithRouter(<StationsPage />);
@@ -84,24 +85,36 @@ describe('StationsPage', () => {
     const drawer = screen.getByRole('heading', { name: t('admin.stations.form.addTitle') }).closest('aside')!;
     const save = within(drawer).getByRole('button', { name: t('admin.stations.form.save') });
     expect(save).toBeDisabled();
+    // Không còn ô nhập bán kính (backend chọn trạm theo quãng đường bộ).
+    expect(drawer.querySelector('input[type=number]')).toBeNull();
 
-    const [nameInput, addressInput] = within(drawer).getAllByRole('textbox');
+    const [codeInput, nameInput, addressInput] = within(drawer).getAllByRole('textbox');
+    // Mã trạm: tự viết hoa, kiểm định dạng + trùng với trạm khác ngay khi gõ (khớp CreateStationDto).
+    await userEvent.type(codeInput, 'st-01');
+    expect(codeInput).toHaveValue('ST-01');
+    expect(await within(drawer).findByText(t('admin.stations.form.codeDuplicate', { code: 'ST-01' }))).toBeInTheDocument();
+    await userEvent.clear(codeInput);
+    await userEvent.type(codeInput, 'X');
+    expect(within(drawer).getByText(t('admin.stations.form.codeInvalid'))).toBeInTheDocument();
+    await userEvent.type(codeInput, '9');
+    expect(within(drawer).queryByText(t('admin.stations.form.codeInvalid'))).not.toBeInTheDocument();
+
+    await userEvent.type(nameInput, 'trạm thủ đức');
+    expect(within(drawer).getByText(t('admin.stations.form.nameDuplicate', { name: 'trạm thủ đức' }))).toBeInTheDocument();
+    await userEvent.clear(nameInput);
     await userEvent.type(nameInput, 'Trạm Mới');
+
     await userEvent.type(addressInput, 'Lô E2a');
-    const suggestion = await within(drawer).findByText('Lô E2a, Khu CNC');
+    const suggestion = await within(drawer).findByText('Lô E2a, Khu CNC', {}, { timeout: 2000 });
+    // Đang gõ chỉ tìm Mapbox (§43: không gọi OpenStreetMap khi gõ).
+    expect(searchAddress).toHaveBeenCalledWith('Lô E2a', expect.anything(), { fallbackToNominatim: false });
     fireEvent.mouseDown(suggestion.closest('button')!);
+    fireEvent.click(suggestion.closest('button')!);
 
     const hotline = drawer.querySelector('input[inputmode=tel]') as HTMLInputElement;
     await userEvent.type(hotline, '11');
     expect(within(drawer).getByText(t('admin.stations.form.hotlineInvalid'))).toBeInTheDocument();
     await userEvent.type(hotline, '4');
-
-    const radius = drawer.querySelector('input[type=number]') as HTMLInputElement;
-    await userEvent.clear(radius);
-    await userEvent.type(radius, '99');
-    expect(save).toBeDisabled();
-    await userEvent.clear(radius);
-    await userEvent.type(radius, '12');
 
     // Operator đã phụ trách trạm khác (op1 – Trạm Thủ Đức) không có trong danh sách
     const headSelect = within(drawer).getAllByRole('combobox')[0];
@@ -112,16 +125,17 @@ describe('StationsPage', () => {
     expect(save).toBeEnabled();
     await userEvent.click(save);
     expect(st.create).toHaveBeenCalledWith({
+      code: 'X9',
       name: 'Trạm Mới',
       address: 'Lô E2a, Khu CNC',
       latitude: 10.85,
       longitude: 106.81,
       phoneNumber: '114',
       isActive: true,
-      coverageRadiusKm: 12,
+      coverageRadiusKm: 10,
       headOperatorId: 'op2',
     });
-    expect(await screen.findByRole('status')).toHaveTextContent(t('admin.stations.added', { name: 'Trạm Mới' }));
+    await expectToast(t('admin.stations.added', { name: 'Trạm Mới' }));
   });
 
   it('bấm bản đồ → tra địa chỉ; không tìm thấy thì giữ địa chỉ cũ', async () => {
@@ -146,8 +160,18 @@ describe('StationsPage', () => {
     const row = (await screen.findByText('Trạm Thủ Đức')).closest('tr')!;
     await userEvent.click(within(row).getByRole('button', { name: t('admin.stations.table.edit') }));
     await userEvent.click(screen.getByRole('button', { name: t('admin.stations.form.save') }));
-    expect(st.update).toHaveBeenCalledWith('s1', expect.objectContaining({ name: 'Trạm Thủ Đức', headOperatorId: 'op1', coverageRadiusKm: 10 }));
-    expect(await screen.findByRole('status')).toHaveTextContent(t('admin.stations.updated', { name: 'Trạm Thủ Đức' }));
+    expect(st.update).toHaveBeenCalledWith('s1', expect.objectContaining({ code: 'ST-01', name: 'Trạm Thủ Đức', headOperatorId: 'op1', coverageRadiusKm: 10 }));
+    await expectToast(t('admin.stations.updated', { name: 'Trạm Thủ Đức' }));
+  });
+
+  it('sửa trạm có bán kính cũ ngoài 5–50 km → gửi lại giá trị đã kẹp (DTO vẫn bắt buộc)', async () => {
+    st.list.mockResolvedValue(page([station({ coverageRadiusKm: 99 })]) as never);
+    st.update.mockResolvedValue(station());
+    renderWithRouter(<StationsPage />);
+    const row = (await screen.findByText('Trạm Thủ Đức')).closest('tr')!;
+    await userEvent.click(within(row).getByRole('button', { name: t('admin.stations.table.edit') }));
+    await userEvent.click(screen.getByRole('button', { name: t('admin.stations.form.save') }));
+    expect(st.update).toHaveBeenCalledWith('s1', expect.objectContaining({ coverageRadiusKm: 50 }));
   });
 
   it('xóa trạm còn xe đang làm nhiệm vụ → chặn', async () => {
@@ -172,10 +196,10 @@ describe('StationsPage', () => {
     await within(dialog).findByText('51A-1');
     await userEvent.click(within(dialog).getByRole('button', { name: t('admin.stations.deleteDialog.confirm') }));
     expect(st.remove).toHaveBeenCalledWith('s1');
-    const status = await screen.findByRole('status');
-    expect(status).toHaveTextContent(t('admin.stations.deleted', { name: 'Trạm Thủ Đức' }));
-    expect(status).toHaveTextContent(t('admin.stations.deletedUnits', { count: 1 }));
-    expect(status).toHaveTextContent(t('admin.stations.deletedStaff', { count: 2 }));
+    // Một toast dài gộp câu đã xóa + số xe / nhân sự bị ảnh hưởng.
+    await expectToast(
+      [t('admin.stations.deleted', { name: 'Trạm Thủ Đức' }), t('admin.stations.deletedUnits', { count: 1 }), t('admin.stations.deletedStaff', { count: 2 })].join(' '),
+    );
   });
 
   it('xóa trạm trống', async () => {

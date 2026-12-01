@@ -8,6 +8,7 @@ import { AuthContext, type AuthContextType } from '@/contexts/AuthContext';
 import { OperatorTopbar } from '@/components/operator/OperatorTopbar';
 import { AdminTopbar } from '@/components/admin/AdminTopbar';
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
+import { adminNavGroups } from '@/components/admin/adminNav';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { useNotifications } from '@/hooks/useNotifications';
 import { incidentHubService } from '@/services/realtime/incidentHubService';
@@ -139,7 +140,12 @@ describe('Admin layout', () => {
     renderWith(<AdminSidebar collapsed={false} onToggle={onToggle} />, '/admin/vehicles', adminAuth);
     const active = screen.getByRole('link', { name: t('admin.layout.nav.vehicles') });
     expect(active).toHaveAttribute('aria-current', 'page');
-    expect(screen.getAllByRole('link')).toHaveLength(11);
+    // Logo về trang chủ + mỗi mục của adminNavGroups (14 mục: thêm nhóm Danh mục, Báo cáo nghiệm thu…).
+    const navItems = adminNavGroups.flatMap((g) => g.items);
+    expect(navItems).toHaveLength(14);
+    expect(screen.getAllByRole('link')).toHaveLength(navItems.length + 1);
+    for (const item of navItems) expect(screen.getByRole('link', { name: t(`admin.layout.nav.${item.key}`) })).toHaveAttribute('href', item.path);
+    for (const group of adminNavGroups) if (group.key) expect(screen.getByText(t(`admin.layout.groups.${group.key}`))).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: t('admin.layout.collapseSidebar') }));
     expect(onToggle).toHaveBeenCalled();
   });

@@ -48,7 +48,7 @@ describe('incident helpers', () => {
 
   it('severityToBackend / EVENT_TYPE_FROM_CATEGORY', () => {
     expect([1, 2, 3].map((s) => severityToBackend(s as 1 | 2 | 3))).toEqual(['Level1', 'Level2', 'Level3']);
-    expect(EVENT_TYPE_FROM_CATEGORY).toEqual({ fire: 'FireExplosion', accident: 'TrafficAccident' });
+    expect(EVENT_TYPE_FROM_CATEGORY).toEqual({ fire: 'FireExplosion', accident: 'TrafficAccident', other: 'Other' });
   });
 
   it('normalizeHazardTag / isAiFallbackTag', () => {
@@ -143,7 +143,10 @@ describe('mapIncidentResponseToIncident', () => {
       status: 'AiProcessed',
       aiClassification: ai({ confidenceScore: 0.876, summary: 'chung', summaryVi: 'tiếng Việt', summaryEn: 'English', summaryEnIsFallback: true }),
     });
-    expect(mapIncidentResponseToIncident(base)).toMatchObject({ confidenceScore: 88, aiPending: false, aiSummary: 'tiếng Việt', aiSummaryIsFallback: false });
+    // % làm tròn xuống: backend so số thô với ngưỡng, 87,6% không được hiện thành 88%.
+    expect(mapIncidentResponseToIncident(base)).toMatchObject({ confidenceScore: 87, aiPending: false, aiSummary: 'tiếng Việt', aiSummaryIsFallback: false });
+    expect(mapIncidentResponseToIncident(dto({ aiClassification: ai({ confidenceScore: 0.896 }) })).confidenceScore).toBe(89);
+    expect(mapIncidentResponseToIncident(dto({ aiClassification: ai({ confidenceScore: 0.9 }) })).confidenceScore).toBe(90);
     expect(mapIncidentResponseToIncident(base, 'en')).toMatchObject({ aiSummary: 'English', aiSummaryIsFallback: true });
     expect(mapIncidentResponseToIncident(dto({ aiClassification: ai({ summary: 'chung' }) }), 'en').aiSummary).toBe('chung');
     expect(mapIncidentResponseToIncident(dto({ aiClassification: ai({ isSuccess: false }) })).aiFailed).toBe(true);

@@ -32,6 +32,7 @@ const page = <T,>(items: T[], totalPages = 1, totalCount = items.length) => ({
 
 const station = (o: Partial<StationResponseDto> = {}): StationResponseDto => ({
   id: 's1',
+  code: 'ST-01',
   name: 'Trạm A',
   address: 'Đường D1',
   latitude: 10.84,
@@ -433,6 +434,12 @@ describe('auditTrailService', () => {
     expect(params.from).toBe(new Date('2026-10-01T00:00:00').toISOString());
     expect(params.to).toBe(new Date('2026-10-02T23:59:59.999').toISOString());
     expect(params).toMatchObject({ action: 'Created', incidentId: undefined, pageIndex: 1, pageSize: 20 });
+  });
+
+  it('list gửi incidentCode (một phần mã SC) + actorId theo AuditTrailFilterDto', async () => {
+    api.get.mockResolvedValue(apiOk(page([])));
+    await auditTrailService.list({ incidentCode: '0042', actorId: 'u1' });
+    expect(api.get.mock.calls[0][1].params).toMatchObject({ incidentId: undefined, incidentCode: '0042', actorId: 'u1' });
   });
 
   it('list chặn khoảng ngày ngược và mã sự cố không phải GUID', async () => {

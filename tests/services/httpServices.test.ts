@@ -219,8 +219,23 @@ describe('liveMapService', () => {
       mapStation({ id: 's', name: 'A', address: 'D1', latitude: 1, longitude: 2, coverageRadiusKm: 5, rescueUnits: [{ id: 'u1' }, { id: 'u2' }] } as never),
     ).toEqual({ id: 's', name: 'A', address: 'D1', lat: 1, lng: 2, coverageRadiusKm: 5, vehicleIds: ['u1', 'u2'] });
 
-    const base = { id: 'h', title: 'Kẹt', latitude: 1, longitude: 2, createdAt: 't', mediaUrl: null };
-    expect(mapTrafficHotspot({ ...base, locationAddress: 'Ngã tư', description: 'Kẹt xe' } as never)).toEqual({
+    // Cùng tên trường với TrafficHotspotResponseDto của backend (enum là chuỗi).
+    const base = { id: 'h', title: 'Kẹt', latitude: 1, longitude: 2, createdAt: 't', expiresAt: 'e', mediaUrl: null };
+    expect(
+      mapTrafficHotspot({
+        ...base,
+        locationAddress: 'Ngã tư',
+        description: 'Kẹt xe',
+        status: 'Assigned',
+        congestionLevel: 'Severe',
+        responsibleStationId: 's1',
+        responsibleStationName: 'Trạm 1',
+        assignedRescueUnitId: 'u1',
+        assignedUnitPlate: '51A-1',
+        assignedAt: 'a',
+        escalatedAt: null,
+      } as never),
+    ).toEqual({
       id: 'h',
       area: 'Ngã tư',
       lat: 1,
@@ -228,8 +243,27 @@ describe('liveMapService', () => {
       note: 'Kẹt xe',
       reportedAt: 't',
       mediaUrl: null,
+      status: 'assigned',
+      congestionLevel: 'Severe',
+      expiresAt: 'e',
+      responsibleStationId: 's1',
+      responsibleStationName: 'Trạm 1',
+      assignedUnitId: 'u1',
+      assignedUnitPlate: '51A-1',
+      assignedAt: 'a',
+      escalatedAt: null,
     });
-    expect(mapTrafficHotspot({ ...base, locationAddress: '', description: null } as never)).toMatchObject({ area: 'Kẹt', note: 'Kẹt' });
+    // Thiếu địa chỉ / mô tả → dùng tiêu đề; backend cũ chưa có status → suy từ xe được giao; mức đọc từ congestionLevelName.
+    expect(mapTrafficHotspot({ ...base, locationAddress: '', description: null } as never)).toMatchObject({
+      area: 'Kẹt',
+      note: 'Kẹt',
+      status: 'active',
+      congestionLevel: null,
+      assignedUnitId: null,
+    });
+    expect(
+      mapTrafficHotspot({ ...base, locationAddress: 'X', assignedRescueUnitId: 'u2', congestionLevelName: 'Moderate' } as never),
+    ).toMatchObject({ status: 'assigned', congestionLevel: 'Moderate' });
   });
 
   it('getStations chỉ lấy trạm hoạt động và map', async () => {
@@ -261,8 +295,22 @@ describe('liveMapService', () => {
     expect(api.put).toHaveBeenCalledWith('/rescue-units/u1', { plateNumber: 'y' });
     await liveMapService.setRescueUnitStatus('u1', 'Maintenance');
     expect(api.put).toHaveBeenLastCalledWith('/rescue-units/u1/status', { status: 'Maintenance' });
+    // Body khớp ResolveTrafficHotspotDto / AssignTrafficHotspotDto / UnassignTrafficHotspotDto của backend.
     await liveMapService.resolveTrafficJam('h1');
-    expect(api.put).toHaveBeenLastCalledWith('/traffic/h1/resolve');
+    expect(api.put).toHaveBeenLastCalledWith('/traffic/h1/resolve', { note: undefined });
+    await liveMapService.resolveTrafficJam('h1', 'Đã thông');
+    expect(api.put).toHaveBeenLastCalledWith('/traffic/h1/resolve', { note: 'Đã thông' });
+    await liveMapService.assignTrafficJam('h1', 'u1');
+    expect(api.put).toHaveBeenLastCalledWith('/traffic/h1/assign', { rescueUnitId: 'u1', notes: undefined });
+    await liveMapService.assignTrafficJam('h1', 'u1', 'Phân luồng');
+    expect(api.put).toHaveBeenLastCalledWith('/traffic/h1/assign', { rescueUnitId: 'u1', notes: 'Phân luồng' });
+    await liveMapService.unassignTrafficJam('h1', 'Xe hỏng giữa đường');
+    expect(api.put).toHaveBeenLastCalledWith('/traffic/h1/unassign', { reason: 'Xe hỏng giữa đường' });
+
+    api.post.mockResolvedValue(apiOk({}));
+    const report = { title: 'Ùn tắc', latitude: 1, longitude: 2, locationAddress: 'Ngã tư', congestionLevel: 'Severe' };
+    await liveMapService.reportTrafficHotspot(report as never);
+    expect(api.post).toHaveBeenLastCalledWith('/traffic/report', report);
   });
 
   it('getServiceArea đọc cả dạng bọc { values } và dạng phẳng', async () => {
@@ -275,5 +323,16 @@ describe('liveMapService', () => {
   it('getEscalationSettings gộp với mặc định', async () => {
     api.get.mockResolvedValue(apiOk({ values: { dayThresholdMinutes: 8 } }));
     await expect(liveMapService.getEscalationSettings()).resolves.toEqual({ ...DEFAULT_ESCALATION_SETTINGS, dayThresholdMinutes: 8 });
+  });
+
+  it('getAutoDispatchSettings đọc phần AI tự điều phối trong SettingsRecordDto { values }', async () => {
+    api.get.mockResolvedValueOnce(
+      apiOk({ values: { autoDispatchEnabled: true, autoDispatchMinConfidence: 0.85, recoveryMinutes: 5 } }),
+    );
+    await expect(liveMapService.getAutoDispatchSettings()).resolves.toEqual({ enabled: true, minConfidence: 0.85, recoveryMinutes: 5 });
+    expect(api.get).toHaveBeenLastCalledWith('/settings/dispatch');
+    // Thiếu trường → tắt, ngưỡng mặc định 0.90 như DispatchSettingsDto của backend.
+    api.get.mockResolvedValueOnce(apiOk({ values: {} }));
+    await expect(liveMapService.getAutoDispatchSettings()).resolves.toEqual({ enabled: false, minConfidence: 0.9, recoveryMinutes: undefined });
   });
 });

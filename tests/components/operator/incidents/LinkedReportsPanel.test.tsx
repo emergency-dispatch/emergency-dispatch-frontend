@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LinkedReportsPanel } from '@/components/operator/incidents/LinkedReportsPanel';
 import { incidentService } from '@/services/incidentService';
-import { t } from '../../../setup/render';
+import { expectToast, renderWithRouter, t } from '../../../setup/render';
 import type { LinkedReportDto } from '@/types/incident';
 
 vi.mock('@/services/incidentService', () => ({
@@ -46,7 +46,7 @@ describe('LinkedReportsPanel', () => {
       report({ incidentId: 'r2', reporterName: 'Lê C', isOutlier: true, reportedEventType: 'FireExplosion', quickCheckEventType: 'TrafficAccident' }),
       report({ incidentId: 'r3', reporterName: 'Phạm D', status: 'Cancelled' }),
     ]);
-    render(<LinkedReportsPanel parentIncidentId="p1" linkedReportCount={2} />);
+    renderWithRouter(<LinkedReportsPanel parentIncidentId="p1" linkedReportCount={2} />);
 
     expect(await screen.findByText('Trần B')).toBeInTheDocument();
     expect(getLinked).toHaveBeenCalledWith('p1');
@@ -64,7 +64,7 @@ describe('LinkedReportsPanel', () => {
 
   it('Tách ra: hỏi lại, gửi lý do (tùy chọn), báo thành công và tải lại', async () => {
     getLinked.mockResolvedValue([report()]);
-    render(<LinkedReportsPanel parentIncidentId="p1" linkedReportCount={1} />);
+    renderWithRouter(<LinkedReportsPanel parentIncidentId="p1" linkedReportCount={1} />);
     await userEvent.click(await screen.findByRole('button', { name: t('incidents.linked.unlink') }));
 
     expect(screen.getByText(t('incidents.linked.unlinkPrompt'))).toBeInTheDocument();
@@ -73,13 +73,14 @@ describe('LinkedReportsPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: t('incidents.linked.unlinkConfirm') }));
 
     expect(unlink).toHaveBeenCalledWith('r1', 'cháy nhà bên cạnh');
-    expect(await screen.findByText(t('incidents.linked.unlinkDone'))).toBeInTheDocument();
+    // Thành công → toast (ToastHost của OperatorLayout), lỗi mới hiện trong panel.
+    await expectToast(t('incidents.linked.unlinkDone'));
     await waitFor(() => expect(getLinked).toHaveBeenCalledTimes(2));
   });
 
   it('Xác nhận trùng: không ghi chú vẫn gửi được; "Quay lại" hủy thao tác', async () => {
     getLinked.mockResolvedValue([report()]);
-    render(<LinkedReportsPanel parentIncidentId="p1" linkedReportCount={1} />);
+    renderWithRouter(<LinkedReportsPanel parentIncidentId="p1" linkedReportCount={1} />);
     await userEvent.click(await screen.findByRole('button', { name: t('incidents.linked.confirm') }));
     await userEvent.click(screen.getByRole('button', { name: t('incidents.linked.back') }));
     expect(screen.queryByText(t('incidents.linked.confirmPrompt'))).not.toBeInTheDocument();
@@ -87,13 +88,13 @@ describe('LinkedReportsPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: t('incidents.linked.confirm') }));
     await userEvent.click(screen.getByRole('button', { name: t('incidents.linked.confirmConfirm') }));
     expect(confirmDup).toHaveBeenCalledWith('r1', '');
-    expect(await screen.findByText(t('incidents.linked.confirmDone'))).toBeInTheDocument();
+    await expectToast(t('incidents.linked.confirmDone'));
   });
 
   it('thao tác lỗi → hiện thông báo của backend', async () => {
     getLinked.mockResolvedValue([report()]);
     confirmDup.mockRejectedValue(new Error('Báo cáo này không nằm trong nhóm gom nào.'));
-    render(<LinkedReportsPanel parentIncidentId="p1" linkedReportCount={1} />);
+    renderWithRouter(<LinkedReportsPanel parentIncidentId="p1" linkedReportCount={1} />);
     await userEvent.click(await screen.findByRole('button', { name: t('incidents.linked.confirm') }));
     await userEvent.click(screen.getByRole('button', { name: t('incidents.linked.confirmConfirm') }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Báo cáo này không nằm trong nhóm gom nào.');
@@ -101,7 +102,7 @@ describe('LinkedReportsPanel', () => {
 
   it('chỉ xem (Operator khác giữ ca) → không có nút thao tác', async () => {
     getLinked.mockResolvedValue([report()]);
-    render(<LinkedReportsPanel parentIncidentId="p1" linkedReportCount={1} readOnly />);
+    renderWithRouter(<LinkedReportsPanel parentIncidentId="p1" linkedReportCount={1} readOnly />);
     expect(await screen.findByText('Trần B')).toBeInTheDocument();
     expect(screen.getByText(t('incidents.linked.readOnly'))).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: t('incidents.linked.unlink') })).not.toBeInTheDocument();
@@ -121,7 +122,7 @@ describe('LinkedReportsPanel', () => {
     getLinked.mockResolvedValue([
       report({ mediaUrls: ['a.jpg', 'b.jpg', 'c.mp4', 'd.jpg', 'e.jpg', 'f.jpg'] }),
     ]);
-    render(<LinkedReportsPanel parentIncidentId="p1" linkedReportCount={1} />);
+    renderWithRouter(<LinkedReportsPanel parentIncidentId="p1" linkedReportCount={1} />);
     const item = (await screen.findByText('Trần B')).closest('li')!;
     expect(within(item).getAllByRole('link')).toHaveLength(4);
     expect(within(item).getByText('+2')).toBeInTheDocument();

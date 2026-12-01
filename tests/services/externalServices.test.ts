@@ -135,14 +135,16 @@ describe('mapboxService', () => {
       expect(fetchMock.mock.calls[1][0]).toContain('nominatim.openstreetmap.org/reverse?lat=10.84&lon=106.8');
     });
 
-    it('cả hai lỗi → chuỗi tọa độ', async () => {
+    // Từ bb2c355 (28/11): cả hai nguồn không có kết quả → trả địa chỉ mặc định của khu vực phục vụ (không còn chuỗi tọa độ).
+    it('cả hai lỗi → địa chỉ mặc định Khu Công nghệ cao', async () => {
       fetchMock.mockRejectedValueOnce(new Error('x')).mockRejectedValueOnce(new Error('y'));
-      await expect(mapboxService.reverseGeocode(106.80001, 10.84449)).resolves.toBe('Tọa độ (10.8445, 106.8000)');
+      await expect(mapboxService.reverseGeocode(106.80001, 10.84449)).resolves.toBe('Khu Công nghệ cao TP.HCM');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
-    it('OSM không có display_name → chuỗi tọa độ', async () => {
+    it('Mapbox lỗi HTTP, OSM không có display_name → địa chỉ mặc định', async () => {
       fetchMock.mockReturnValueOnce(json({}, false, 500)).mockReturnValueOnce(json({}));
-      await expect(mapboxService.reverseGeocode(1, 2)).resolves.toBe('Tọa độ (2.0000, 1.0000)');
+      await expect(mapboxService.reverseGeocode(1, 2)).resolves.toBe('Khu Công nghệ cao TP.HCM');
     });
   });
 
@@ -167,14 +169,35 @@ describe('mapboxService', () => {
       await expect(mapboxService.forwardGeocode('Khu cong nghe cao')).resolves.toEqual({ lat: 10.84, lng: 106.8, address: 'SHTP' });
     });
 
-    it('Mapbox lỗi → OSM', async () => {
-      fetchMock.mockRejectedValueOnce(new Error('x')).mockReturnValueOnce(json([{ lat: '10.5', lon: '106.5', display_name: '' }]));
-      await expect(mapboxService.forwardGeocode('abc xyz')).resolves.toEqual({ lat: 10.5, lng: 106.5, address: 'abc xyz' });
+    it('Mapbox lỗi → Photon (chỉ lấy địa điểm ở VN, ghép nhãn từ properties)', async () => {
+      fetchMock.mockRejectedValueOnce(new Error('x')).mockReturnValueOnce(
+        json({
+          features: [
+            { geometry: { coordinates: [100.5, 13.7] }, properties: { countrycode: 'TH', name: 'Bangkok' } },
+            { geometry: { coordinates: [106.81, 10.85] }, properties: { countrycode: 'vn', name: 'FPT', street: 'D1', district: 'Thủ Đức', city: 'TP.HCM' } },
+          ],
+        }),
+      );
+      await expect(mapboxService.forwardGeocode('fpt d1')).resolves.toEqual({ lat: 10.85, lng: 106.81, address: 'FPT, D1, Thủ Đức, TP.HCM' });
+      expect(fetchMock.mock.calls[1][0]).toContain('photon.komoot.io/api/?q=fpt%20d1');
     });
 
-    it('không tìm thấy → null', async () => {
-      fetchMock.mockReturnValueOnce(json({ features: [] })).mockReturnValueOnce(json([]));
+    it('Mapbox + Photon không có kết quả → Nominatim', async () => {
+      fetchMock
+        .mockRejectedValueOnce(new Error('x'))
+        .mockReturnValueOnce(json({ features: [] }))
+        .mockReturnValueOnce(json([{ lat: '10.5', lon: '106.5', display_name: '' }]));
+      await expect(mapboxService.forwardGeocode('abc xyz')).resolves.toEqual({ lat: 10.5, lng: 106.5, address: 'abc xyz' });
+      expect(fetchMock.mock.calls[2][0]).toContain('nominatim.openstreetmap.org/search?q=abc%20xyz');
+    });
+
+    it('không tìm thấy ở cả 3 nguồn → null', async () => {
+      fetchMock
+        .mockReturnValueOnce(json({ features: [] }))
+        .mockReturnValueOnce(json({ features: [] }))
+        .mockReturnValueOnce(json([]));
       await expect(mapboxService.forwardGeocode('không tồn tại')).resolves.toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(3);
     });
   });
 

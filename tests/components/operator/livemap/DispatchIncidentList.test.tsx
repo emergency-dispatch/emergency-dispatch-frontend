@@ -1,11 +1,15 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DispatchIncidentList } from '@/components/operator/livemap/DispatchIncidentList';
+import { AuthContext, type AuthContextType } from '@/contexts/AuthContext';
 import { useTeamByVehicle } from '@/hooks/useStationTeams';
 import { makeDispatchStore, mockStore } from '../../../setup/dispatchStore';
 import { makeIncident } from '../../../setup/fixtures';
 import { t } from '../../../setup/render';
+import type { FieldRequestDto } from '@/types/fieldRequest';
 import type { Vehicle } from '@/types/vehicle';
 
 vi.mock('@/context/DispatchContext', () => ({ useDispatchStore: () => mockStore.current }));
@@ -19,99 +23,190 @@ const props = () => ({
   onSelectIncident: vi.fn(),
   panelError: null as string | null,
   onClearError: vi.fn(),
-  cancellingVehicleId: null,
-  cancellingIncidentId: null,
-  onCancelVehicle: vi.fn(),
-  onCancelIncident: vi.fn(),
-  onDismissNotice: vi.fn(),
+  onServeFieldRequest: vi.fn(),
+  highlightFieldRequestId: null as string | null,
+  onOpenLinked: vi.fn(),
 });
 
-beforeEach(() => {
-  vi.mocked(useTeamByVehicle).mockReturnValue(
-    new Map([['v1', { id: 't', stationId: 'st-1', name: 'Tổ Alpha', vehicleIds: ['v1'], vehiclePlates: ['51A-1'], members: [{ staffId: 'a', crewRole: 'commander', fullName: 'Tuấn' }, { staffId: 'b', crewRole: 'driver' }] }]]),
+function LocationProbe() {
+  return <div data-testid="loc">{useLocation().pathname}</div>;
+}
+
+const renderList = (p: ComponentProps<typeof DispatchIncidentList>) =>
+  render(
+    <AuthContext.Provider value={{ user: { id: 'op1', stationId: 'st-1' } } as unknown as AuthContextType}>
+      <MemoryRouter initialEntries={['/dashboard/command-center/live-map']}>
+        <DispatchIncidentList {...p} />
+        <Routes>
+          <Route path="*" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>
+    </AuthContext.Provider>,
   );
+
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+/** Thẻ ca = khối chứa tiêu đề (gồm cả dòng lý do + nút hành động). */
+const card = (title: string) => screen.getByText(title).closest('.border-l-\\[3px\\]') as HTMLElement;
+const section = (group: 'attention' | 'active' | 'completed') => screen.getByRole('region', { name: t(`liveMap.cases.groups.${group}`) });
+
+beforeEach(() => {
+  vi.mocked(useTeamByVehicle).mockReturnValue(new Map());
   mockStore.current = makeDispatchStore({
-    vehicles: [v({ id: 'v1', plate: '51A-1' }), v({ id: 'v2', plate: '51A-2', status: 'on_scene' }), v({ id: 'v3', plate: '51A-3', incidentId: null, assignmentId: null })],
+    vehicles: [v({ id: 'v1', plate: '51A-1', etaMinutes: 6 }), v({ id: 'v2', plate: '51A-2', status: 'on_scene', etaMinutes: null })],
     incidents: [
       makeIncident({ id: 'i1', title: 'Cháy xưởng', status: 'approved', severity: 3, assignedVehicleIds: ['v1', 'v2'], isOutOfServiceArea: true }),
       makeIncident({ id: 'i2', title: 'Va chạm nhẹ', status: 'approved', severity: 1, category: 'accident' }),
-      makeIncident({ id: 'i3', title: 'Đã xong', status: 'completed', assignedVehicleIds: ['v3'], reportedVehicleIds: ['v3'] }),
+      makeIncident({ id: 'i3', title: 'Đã xong', status: 'completed', assignedVehicleIds: ['v3'], reportedVehicleIds: ['v3'], completedAt: minutesAgo(2) }),
       makeIncident({ id: 'i4', title: 'Chờ duyệt', status: 'pending' }),
+      makeIncident({ id: 'i5', title: 'Xong lâu rồi', status: 'completed', reportedVehicleIds: ['v9'], completedAt: minutesAgo(30) }),
     ],
-    escalatedIncidentIds: new Set(['i1']),
-    escalationTiers: new Map([['i1', 2]]),
   });
 });
 
-const card = (title: string) => screen.getByText(title).closest('button')!.parentElement!;
-
-describe('DispatchIncidentList', () => {
-  it('chỉ sự cố đã duyệt / hoàn tất; đang mở trước, cấp cao trước', () => {
-    render(<DispatchIncidentList {...props()} />);
-    const titles = ['Cháy xưởng', 'Va chạm nhẹ', 'Đã xong'].map((x) => screen.getByText(x));
-    expect(titles[0].compareDocumentPosition(titles[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(titles[1].compareDocumentPosition(titles[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+describe('DispatchIncidentList – Theo dõi ca', () => {
+  it('chỉ ca đã duyệt / vừa hoàn tất, chia 3 nhóm; ca hoàn tất quá 10 phút tự ẩn', () => {
+    renderList(props());
+    const regions = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
+    expect(regions).toEqual([t('liveMap.cases.groups.attention'), t('liveMap.cases.groups.active'), t('liveMap.cases.groups.completed')]);
+    expect(within(section('attention')).getByText('Va chạm nhẹ')).toBeInTheDocument();
+    expect(within(section('active')).getByText('Cháy xưởng')).toBeInTheDocument();
+    expect(within(section('completed')).getByText('Đã xong')).toBeInTheDocument();
     expect(screen.queryByText('Chờ duyệt')).not.toBeInTheDocument();
+    expect(screen.queryByText('Xong lâu rồi')).not.toBeInTheDocument();
   });
 
-  it('nhãn leo thang cấp 2, ngoài vùng, số xe đã giao', () => {
-    render(<DispatchIncidentList {...props()} />);
+  it('ca hoàn tất lâu nhưng đang được chọn → vẫn hiện', () => {
+    renderList({ ...props(), selectedIncidentId: 'i5' });
+    expect(screen.getByText('Xong lâu rồi')).toBeInTheDocument();
+  });
+
+  it('ca đang diễn ra: xe đi đầu (ETA nhỏ nhất) + số tổ / giới hạn; chip ngoài khu vực, mã SC', () => {
+    renderList(props());
     const c = card('Cháy xưởng');
-    expect(c).toHaveTextContent(t('liveMap.incidentList.escalatedTier2'));
+    expect(c).toHaveTextContent(t('enums.vehicleStatus.en_route'));
+    expect(c).toHaveTextContent(t('liveMap.incidentList.eta', { count: 6 }));
+    // Cấp 3 chưa có kế hoạch → tối đa 5 tổ (BR-14).
+    expect(c).toHaveTextContent(t('liveMap.cases.vehicleCount', { active: 2, max: 5 }));
     expect(c).toHaveTextContent(t('liveMap.incidentList.outOfArea'));
-    expect(c).toHaveTextContent(t('liveMap.incidentList.assignedTeams', { active: 2, max: 5 }));
-    expect(c).toHaveTextContent('Tổ Alpha');
-    expect(c).toHaveTextContent(t('liveMap.incidentList.vehicleNoTeam'));
-    expect(within(card('Va chạm nhẹ')).getByText(t('liveMap.incidentList.noTeamAssigned'))).toBeInTheDocument();
+    expect(c).toHaveTextContent('SC-261201-0001');
     expect(card('Đã xong')).toHaveTextContent(t('liveMap.incidentList.closed', { count: 1 }));
   });
 
-  it('chọn / bỏ chọn sự cố', async () => {
+  it('đã duyệt chưa có tổ → "Giao tổ" mở ca; bấm thẻ cũng mở ca', async () => {
     const p = props();
-    const { rerender } = render(<DispatchIncidentList {...p} />);
-    await userEvent.click(screen.getByText('Va chạm nhẹ'));
+    renderList(p);
+    const c = card('Va chạm nhẹ');
+    expect(c).toHaveTextContent(t('liveMap.cases.reason.noVehicle'));
+    await userEvent.click(within(c).getByRole('button', { name: t('liveMap.cases.cta.dispatch') }));
     expect(p.onSelectIncident).toHaveBeenCalledWith('i2');
-    rerender(<DispatchIncidentList {...p} selectedIncidentId="i2" />);
-    await userEvent.click(screen.getByText('Va chạm nhẹ'));
-    expect(p.onSelectIncident).toHaveBeenLastCalledWith(null);
+    await userEvent.click(screen.getByText('Cháy xưởng'));
+    expect(p.onSelectIncident).toHaveBeenLastCalledWith('i1');
   });
 
-  it('thu hồi xe chưa tới hiện trường', async () => {
-    const p = props();
-    render(<DispatchIncidentList {...p} />);
-    const recall = within(card('Cháy xưởng')).getAllByTitle(t('liveMap.incidentList.recallTitle'));
-    expect(recall).toHaveLength(1); // xe tại hiện trường không thu hồi được
-    await userEvent.click(recall[0]);
-    expect(p.onCancelVehicle).toHaveBeenCalledWith('v1');
+  it('đội từ chối / không phản hồi → lý do + "Giao lại"', () => {
+    mockStore.current = makeDispatchStore({
+      incidents: [
+        makeIncident({ id: 'r1', title: 'Bị từ chối', status: 'approved', assignedVehicleIds: ['v1'], responseNotices: [{ id: 'n1', vehicleId: 'v1', plate: '51A-1', kind: 'rejected', reason: '', at: '' }] }),
+        makeIncident({ id: 'r2', title: 'Không nhận lệnh', status: 'approved', assignedVehicleIds: ['v2'], responseNotices: [{ id: 'n2', vehicleId: 'v2', plate: '51A-2', kind: 'timeout', reason: '', at: '' }] }),
+      ] as never,
+    });
+    renderList(props());
+    expect(card('Bị từ chối')).toHaveTextContent(t('liveMap.cases.reason.rejected', { plate: '51A-1' }));
+    expect(card('Không nhận lệnh')).toHaveTextContent(t('liveMap.cases.reason.timeout', { plate: '51A-2' }));
+    expect(within(card('Bị từ chối')).getByRole('button', { name: t('liveMap.cases.cta.reassign') })).toBeInTheDocument();
   });
 
-  it('hủy sự cố có chọn lý do', async () => {
-    const p = props();
-    render(<DispatchIncidentList {...p} />);
-    await userEvent.click(within(card('Va chạm nhẹ')).getByTitle(t('liveMap.incidentList.cancelIncidentTitle')));
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: t('liveMap.incidentList.cancelReason') }), 'Duplicate');
-    await userEvent.click(screen.getByRole('button', { name: t('liveMap.incidentList.confirm') }));
-    expect(p.onCancelIncident).toHaveBeenCalledWith('i2', 'Duplicate');
+  it('leo thang cấp 2 → lý do leo thang; ca leo thang xếp trước trong nhóm', () => {
+    mockStore.current = makeDispatchStore({
+      vehicles: [v({ id: 'v1' }), v({ id: 'v2' })],
+      incidents: [
+        makeIncident({ id: 'a', title: 'Cấp 3 thường', status: 'approved', severity: 3, assignedVehicleIds: ['v1'] }),
+        makeIncident({ id: 'b', title: 'Cấp 1 leo thang', status: 'approved', severity: 1, assignedVehicleIds: ['v2'] }),
+      ],
+      escalatedIncidentIds: new Set(['a', 'b']),
+      escalationTiers: new Map([['b', 2]]),
+    });
+    renderList(props());
+    expect(card('Cấp 1 leo thang')).toHaveTextContent(t('liveMap.incidentList.escalatedTier2'));
+    expect(card('Cấp 3 thường')).toHaveTextContent(t('liveMap.incidentList.escalated'));
+    // Cùng leo thang → cấp cao trước.
+    const titles = within(section('attention')).getAllByText(/Cấp 3 thường|Cấp 1 leo thang/).map((e) => e.textContent);
+    expect(titles).toEqual(['Cấp 3 thường', 'Cấp 1 leo thang']);
   });
 
-  it('thông báo đội từ chối + lỗi panel', async () => {
-    mockStore.current = {
-      ...mockStore.current,
-      incidents: [makeIncident({ id: 'i9', title: 'Có phản hồi', status: 'approved', responseNotices: [{ id: 'n1', vehicleId: 'v1', plate: '51A-1', kind: 'rejected', reason: '', at: '' }] })],
-    };
+  it('BR-07: còn báo cáo trùng chưa xác nhận → "Xem trùng" mở hộp báo cáo trùng', async () => {
+    mockStore.current = makeDispatchStore({
+      vehicles: [v({ id: 'v1' })],
+      incidents: [makeIncident({ id: 'l1', title: 'Có SOS trùng', status: 'approved', assignedVehicleIds: ['v1'], linkedReportCount: 2 })],
+    });
     const p = props();
-    render(<DispatchIncidentList {...p} panelError="Không giao được xe" />);
-    expect(screen.getByText(t('liveMap.incidentList.noticeRejected'), { exact: false })).toBeInTheDocument();
-    await userEvent.click(screen.getByText('51A-1').parentElement!.nextElementSibling as HTMLElement);
-    expect(p.onDismissNotice).toHaveBeenCalledWith('i9', 'n1');
-    expect(screen.getByText('Không giao được xe')).toBeInTheDocument();
+    renderList(p);
+    const c = card('Có SOS trùng');
+    expect(c).toHaveTextContent(t('liveMap.cases.reason.linkedPending', { count: 2 }));
+    await userEvent.click(within(c).getByRole('button', { name: t('liveMap.cases.cta.reviewLinked') }));
+    expect(p.onOpenLinked).toHaveBeenCalledWith('l1');
+  });
+
+  it('§21.2: đội xin chi viện → "Đáp ứng" mở chế độ đáp ứng yêu cầu', async () => {
+    const backup = { id: 'fr1', incidentId: 'f1', type: 'Backup', status: 'Open', quantity: 1, createdAt: minutesAgo(1) } as FieldRequestDto;
+    mockStore.current = makeDispatchStore({
+      vehicles: [v({ id: 'v1' })],
+      incidents: [makeIncident({ id: 'f1', title: 'Cần chi viện', status: 'approved', assignedVehicleIds: ['v1'] })],
+      fieldRequests: [backup],
+    });
+    const p = props();
+    renderList(p);
+    const c = card('Cần chi viện');
+    expect(c).toHaveTextContent(t('liveMap.cases.reason.fieldRequest', { count: 1 }));
+    await userEvent.click(within(c).getByRole('button', { name: t('liveMap.cases.cta.serve') }));
+    expect(p.onServeFieldRequest).toHaveBeenCalledWith(backup);
+  });
+
+  it('chưa đủ tổ theo kế hoạch (§32) → "Còn thiếu …"; trạm hết tổ loại đó → nút trung tính', () => {
+    mockStore.current = makeDispatchStore({
+      vehicles: [v({ id: 'v1', unitType: 'FireTruck' })],
+      incidents: [makeIncident({ id: 'p1', title: 'Thiếu tổ', status: 'approved', severity: 2, assignedVehicleIds: ['v1'] })],
+      vehicleLimitFor: () => ({
+        max: 2,
+        planLevel: 'Level2',
+        planUnits: [
+          { unitTypeCode: 'FireTruck', unitTypeName: 'Xe chữa cháy', quantity: 1, priority: 1 },
+          { unitTypeCode: 'Ambulance', unitTypeName: 'Xe cứu thương', quantity: 1, priority: 2 },
+        ],
+      }) as never,
+      assignmentsByIncident: new Map([['p1', [{ rescueUnitId: 'v1', status: 'EnRoute', rescueUnit: { unitType: 'FireTruck' } } as never]]]),
+    });
+    renderList(props());
+    const units = t('liveMap.plan.teams', { count: 1, type: t('enums.unitType.Ambulance') });
+    const c = card('Thiếu tổ');
+    expect(c).toHaveTextContent(t('liveMap.cases.reason.planShortNoTeam', { units }));
+    expect(within(c).getByRole('button', { name: t('liveMap.cases.cta.open') })).not.toHaveClass('bg-red-600');
+  });
+
+  it('"Xem ở Nghiệm thu" → trang Nghiệm thu', async () => {
+    renderList(props());
+    await userEvent.click(screen.getByRole('button', { name: t('liveMap.cases.viewCompletion') }));
+    expect(screen.getByTestId('loc')).toHaveTextContent('/dashboard/command-center/completion');
+  });
+
+  it('lỗi panel (đóng được) + lỗi tải danh sách', async () => {
+    mockStore.current = makeDispatchStore({ incidentsError: 'Mất kết nối máy chủ' });
+    const p = props();
+    renderList({ ...p, panelError: 'Không giao được tổ' });
+    expect(screen.getByText('Không giao được tổ')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: t('liveMap.incidentList.dismissError') }));
     expect(p.onClearError).toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Mất kết nối máy chủ');
+    expect(screen.queryByText(t('liveMap.incidentList.empty'))).not.toBeInTheDocument();
   });
 
-  it('danh sách trống', () => {
+  it('đang tải / danh sách trống', () => {
+    mockStore.current = makeDispatchStore({ incidentsLoading: true });
+    const { unmount } = renderList(props());
+    expect(screen.getByText(t('liveMap.cases.loading'))).toBeInTheDocument();
+    unmount();
     mockStore.current = makeDispatchStore();
-    render(<DispatchIncidentList {...props()} />);
+    renderList(props());
     expect(screen.getByText(t('liveMap.incidentList.empty'))).toBeInTheDocument();
   });
 });

@@ -5,7 +5,7 @@ import VehiclesPage from '@/pages/admin/VehiclesPage';
 import { vehicleAdminService } from '@/services/admin/vehicleAdminService';
 import { stationAdminService } from '@/services/admin/stationAdminService';
 import { incidentHubService } from '@/services/realtime/incidentHubService';
-import { page, renderWithRouter, t } from '../../setup/render';
+import { expectToast, page, renderWithRouter, t } from '../../setup/render';
 import type { RescueUnitResponseDto } from '@/types/rescueUnit';
 
 vi.mock('@/services/admin/vehicleAdminService', async (orig) => ({
@@ -33,16 +33,21 @@ const unit = (o: Partial<RescueUnitResponseDto>): RescueUnitResponseDto => ({
   ...o,
 });
 
-const handlers = new Map<string, () => void>();
+const handlers = new Map<string, (payload?: unknown) => void>();
+let reconnected: (() => void) | null = null;
 
 beforeEach(() => {
   vi.clearAllMocks();
   handlers.clear();
-  vi.spyOn(incidentHubService, 'on').mockImplementation(((e: string, cb: () => void) => {
+  reconnected = null;
+  vi.spyOn(incidentHubService, 'on').mockImplementation(((e: string, cb: (payload?: unknown) => void) => {
     handlers.set(e, cb);
     return () => {};
   }) as typeof incidentHubService.on);
-  vi.spyOn(incidentHubService, 'onReconnected').mockReturnValue(() => {});
+  vi.spyOn(incidentHubService, 'onReconnected').mockImplementation((cb) => {
+    reconnected = cb;
+    return () => {};
+  });
   vi.spyOn(incidentHubService, 'start').mockResolvedValue(true);
   vi.spyOn(incidentHubService, 'stop').mockResolvedValue();
   vi.mocked(stationAdminService.list).mockResolvedValue(
@@ -70,7 +75,15 @@ describe('Admin VehiclesPage', () => {
     expect(within(row('51A-002')).getByRole('button', { name: t('admin.vehicles.table.toMaintenance') })).toBeDisabled();
     expect(within(row('51A-002')).getByRole('button', { name: t('admin.vehicles.table.delete') })).toBeDisabled();
     expect(within(row('51A-003')).getByRole('button', { name: t('admin.vehicles.table.toAvailable') })).toBeEnabled();
-    expect(incidentHubService.start).toHaveBeenCalled();
+  });
+
+  it('kết nối hub do AdminLayout giữ: trang chỉ đăng ký sự kiện, không start / stop (§67)', async () => {
+    const { unmount } = renderWithRouter(<VehiclesPage />);
+    await screen.findByText('51A-001');
+    expect(handlers.has('ReceiveRescueUnitStatus')).toBe(true);
+    unmount();
+    expect(incidentHubService.start).not.toHaveBeenCalled();
+    expect(incidentHubService.stop).not.toHaveBeenCalled();
   });
 
   it('chuyển bảo trì → thông báo + tải lại', async () => {
@@ -79,9 +92,7 @@ describe('Admin VehiclesPage', () => {
     await screen.findByText('51A-001');
     await userEvent.click(within(row('51A-001')).getByRole('button', { name: t('admin.vehicles.table.toMaintenance') }));
     expect(veh.setStatus).toHaveBeenCalledWith('a', 'Maintenance');
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      t('admin.vehicles.statusChanged', { plate: '51A-001', status: t('enums.unitStatus.Maintenance') }),
-    );
+    await expectToast(t('admin.vehicles.statusChanged', { plate: '51A-001', status: t('enums.unitStatus.Maintenance') }));
     await waitFor(() => expect(veh.list).toHaveBeenCalledTimes(2));
   });
 
@@ -101,7 +112,7 @@ describe('Admin VehiclesPage', () => {
     await userEvent.click(within(row('51A-001')).getByRole('button', { name: t('admin.vehicles.table.delete') }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t('admin.vehicles.deleteDialog.confirm') }));
     expect(veh.remove).toHaveBeenCalledWith('a');
-    expect(await screen.findByRole('status')).toHaveTextContent(t('admin.vehicles.deleted', { plate: '51A-001' }));
+    await expectToast(t('admin.vehicles.deleted', { plate: '51A-001' }));
   });
 
   it('thêm xe: mặc định trạm đầu tiên, chọn loại', async () => {
@@ -117,7 +128,7 @@ describe('Admin VehiclesPage', () => {
     await waitFor(() => expect(save).toBeEnabled());
     await userEvent.click(save);
     expect(veh.create).toHaveBeenCalledWith({ plateNumber: '51B-999', unitType: 'Ambulance', stationId: 's1', status: undefined });
-    expect(await screen.findByRole('status')).toHaveTextContent(t('admin.vehicles.added', { plate: '51B-999' }));
+    await expectToast(t('admin.vehicles.added', { plate: '51B-999' }));
   });
 
   it('sửa xe đang làm nhiệm vụ: khóa trạm và trạng thái', async () => {
@@ -150,14 +161,27 @@ describe('Admin VehiclesPage', () => {
     renderWithRouter(<VehiclesPage />);
     await screen.findByText('51A-001');
     vi.useFakeTimers();
+    // Payload khớp RescueUnitStatusEventDto của backend (enum dạng chuỗi).
+    const evt = (status: string) => ({ rescueUnitId: 'a', plateNumber: '51A-001', stationId: 's1', status, previousStatus: 'Available', coolDownUntil: null, changedAt: '2026-12-01T00:00:00Z' });
     act(() => {
-      handlers.get('ReceiveRescueUnitStatus')!();
-      handlers.get('ReceiveRescueUnitStatus')!();
+      handlers.get('ReceiveRescueUnitStatus')!(evt('Dispatched'));
+      handlers.get('ReceiveRescueUnitStatus')!(evt('EnRoute'));
     });
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(600);
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(veh.list).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
     });
     vi.useRealTimers();
     await waitFor(() => expect(veh.list).toHaveBeenCalledTimes(2));
+  });
+
+  it('kết nối lại hub → tải lại (có thể đã lỡ sự kiện)', async () => {
+    renderWithRouter(<VehiclesPage />);
+    await screen.findByText('51A-001');
+    act(() => reconnected!());
+    await waitFor(() => expect(veh.list).toHaveBeenCalledTimes(2), { timeout: 1500 });
   });
 });

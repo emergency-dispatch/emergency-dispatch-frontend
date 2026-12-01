@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import EscalationSettingsPage from '@/pages/admin/EscalationSettingsPage';
 import { escalationService } from '@/services/admin/escalationService';
 import { adminSettingsService } from '@/services/admin/adminSettingsService';
-import { renderWithRouter, t } from '../../setup/render';
+import { expectToast, renderWithRouter, t } from '../../setup/render';
 import type { EscalationLogDto, EscalationRuleDto } from '@/types/escalation';
 
 vi.mock('@/services/admin/escalationService', async (orig) => ({
@@ -18,24 +18,55 @@ vi.mock('@/services/admin/adminSettingsService', async (orig) => ({
 
 const esc = vi.mocked(escalationService);
 const settings = vi.mocked(adminSettingsService);
-const escValues = { dayThresholdMinutes: 5, nightThresholdMinutes: 2.5, nightStart: '22:00', nightEnd: '06:00', radiusMultiplier: 2, maxRadiusKm: 30 };
+// Đủ trường như EscalationSettingsDto / DispatchSettingsDto của backend (PUT ghi đè cả object).
+const escValues = {
+  dayThresholdMinutes: 5,
+  nightThresholdMinutes: 2.5,
+  nightStart: '22:00',
+  nightEnd: '06:00',
+  radiusMultiplier: 2,
+  maxRadiusKm: 30,
+  fieldRequestThresholdMinutes: 3,
+  acceptTimeoutMinutes: 3,
+};
+const dispatchValues = {
+  weights: { distance: 0.5, stationLoad: 0.3, activeMissions: 0.2 },
+  radiusStepsKm: [10, 15],
+  recoveryMinutes: 5,
+  autoExpireHours: 24,
+  autoDispatchEnabled: false,
+  autoDispatchMinConfidence: 0.9,
+  autoDispatchMode: 'Ensemble' as const,
+  autoDispatchDuplicateRadiusMeters: 500,
+  autoDispatchDuplicateWindowMinutes: 30,
+};
+
+/** Khung "Leo thang" (form riêng, nút Lưu riêng) — trang có thêm khung Tham số điều phối phía trên. */
+const escalationSection = async () =>
+  (await screen.findByRole('heading', { name: t('admin.settings.escalation.sectionTitle') })).parentElement!;
+const field = (section: HTMLElement, label: string) => within(section).getByText(label).closest('div')!.querySelector('input')!;
 
 const rule = (o: Partial<EscalationRuleDto>): EscalationRuleDto => ({
   id: 'r',
   minSeverityLevel: 'Level3',
-  timeoutMinutes: 5,
   notifyRoles: '["Operator","Admin"]',
-  expandRadiusPercent: 0,
   isActive: true,
   description: 'Cấp 3 cần báo ngay',
   createdAt: '',
   updatedAt: null,
+  effectiveDayThresholdMinutes: 5,
+  effectiveNightThresholdMinutes: 2.5,
+  effectiveNightStart: '22:00',
+  effectiveNightEnd: '06:00',
+  effectiveRadiusMultiplier: 2,
+  effectiveMaxRadiusKm: 30,
   ...o,
 });
 
 const log = (o: Partial<EscalationLogDto>): EscalationLogDto => ({
   id: 'l',
   incidentId: 'abcdef12-0000',
+  incidentCode: 'SC-261001-0007',
   incidentTitle: 'Cháy xưởng',
   incidentSeverity: 'Level3',
   incidentStatus: 'Escalated',
@@ -53,7 +84,7 @@ const log = (o: Partial<EscalationLogDto>): EscalationLogDto => ({
 beforeEach(() => {
   vi.clearAllMocks();
   settings.getEscalationSettings.mockResolvedValue({ values: escValues, updatedAt: null, updatedByName: null });
-  settings.getDispatchSettings.mockResolvedValue({ values: { radiusStepsKm: [10, 15] } as never, updatedAt: null, updatedByName: null });
+  settings.getDispatchSettings.mockResolvedValue({ values: dispatchValues, updatedAt: null, updatedByName: null });
   esc.listRules.mockResolvedValue([rule({ id: 'r1' }), rule({ id: 'r2', minSeverityLevel: 'Level1', isActive: false, notifyRoles: '[]', description: null })]);
   esc.listLogs.mockResolvedValue({ items: [log({ id: 'l1' }), log({ id: 'l2', incidentTitle: null, resolvedAt: '2026-10-01T03:10:00Z', resolutionTimeMs: 600000 })], hasNextPage: true });
 });
@@ -61,30 +92,66 @@ beforeEach(() => {
 const ruleRow = (text: string) => screen.getByText(text).closest('tr')!;
 
 describe('EscalationSettingsSection', () => {
-  it('cấu hình ngưỡng: mô tả ca đêm qua nửa đêm, lỗi bước 0.5, lưu', async () => {
+  it('cấu hình ngưỡng: mô tả ca đêm qua nửa đêm, lỗi bước 0.5, lưu cả object', async () => {
     settings.updateEscalationSettings.mockResolvedValue({ values: escValues, updatedAt: 'x', updatedByName: null });
     renderWithRouter(<EscalationSettingsPage />);
-    expect(await screen.findByText(t('admin.settings.escalation.nightOvernight', { start: '22:00', end: '06:00' }))).toBeInTheDocument();
-    const [day] = screen.getAllByRole('spinbutton');
+    const section = await escalationSection();
+    expect(await within(section).findByText(t('admin.settings.escalation.nightOvernight', { start: '22:00', end: '06:00' }))).toBeInTheDocument();
+    const save = within(section).getByRole('button', { name: t('admin.common.settings.save') });
+    expect(save).toBeDisabled();
+    const day = field(section, t('admin.settings.escalation.day'));
     await userEvent.clear(day);
     await userEvent.type(day, '3.3');
-    expect(screen.getByText(t('admin.settings.validation.halfStep'))).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: t('admin.common.settings.save') })).toBeDisabled();
+    expect(within(section).getByText(t('admin.settings.validation.halfStep'))).toBeInTheDocument();
+    expect(save).toBeDisabled();
     await userEvent.clear(day);
     await userEvent.type(day, '3.5');
-    fireEvent.change(screen.getByLabelText(t('admin.settings.escalation.nightStart')), { target: { value: '01:00' } });
-    expect(screen.getByText(t('admin.settings.escalation.nightSameDay', { start: '01:00', end: '06:00' }))).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: t('admin.common.settings.save') }));
+    fireEvent.change(within(section).getByLabelText(t('admin.settings.escalation.nightStart')), { target: { value: '01:00' } });
+    expect(within(section).getByText(t('admin.settings.escalation.nightSameDay', { start: '01:00', end: '06:00' }))).toBeInTheDocument();
+    await userEvent.click(save);
     expect(settings.updateEscalationSettings).toHaveBeenCalledWith({ ...escValues, dayThresholdMinutes: 3.5, nightStart: '01:00' });
+    await expectToast(t('admin.settings.escalation.saved'));
   });
 
   it('bán kính tối đa nhỏ hơn nấc điều phối cuối → lỗi', async () => {
     renderWithRouter(<EscalationSettingsPage />);
-    await screen.findByText(t('admin.settings.escalation.radiusTitle'));
-    const max = screen.getAllByRole('spinbutton')[3];
+    const section = await escalationSection();
+    const max = field(section, t('admin.settings.escalation.maxRadius'));
     await userEvent.clear(max);
     await userEvent.type(max, '12');
-    expect(screen.getByText(t('admin.settings.validation.maxBelowLastStep', { km: 15 }))).toBeInTheDocument();
+    expect(within(section).getByText(t('admin.settings.validation.maxBelowLastStep', { km: 15 }))).toBeInTheDocument();
+  });
+
+  it('§52 thời gian chờ tổ nhận lệnh: 0 = tắt hợp lệ; 0.5 hoặc > 30 → lỗi', async () => {
+    settings.updateEscalationSettings.mockResolvedValue({ values: escValues, updatedAt: 'x', updatedByName: null });
+    renderWithRouter(<EscalationSettingsPage />);
+    const section = await escalationSection();
+    const accept = field(section, t('admin.settings.escalation.acceptTimeout'));
+    const rangeError = t('admin.settings.validation.acceptTimeoutRange', { min: 1, max: 30 });
+    for (const bad of ['0.5', '31']) {
+      await userEvent.clear(accept);
+      await userEvent.type(accept, bad);
+      expect(within(section).getByText(rangeError)).toBeInTheDocument();
+    }
+    await userEvent.clear(accept);
+    await userEvent.type(accept, '0');
+    expect(within(section).queryByText(rangeError)).not.toBeInTheDocument();
+    await userEvent.click(within(section).getByRole('button', { name: t('admin.common.settings.save') }));
+    expect(settings.updateEscalationSettings).toHaveBeenCalledWith({ ...escValues, acceptTimeoutMinutes: 0 });
+  });
+
+  it('backend cũ chưa có acceptTimeoutMinutes → hiện 3 phút và PUT gửi kèm (không gửi thì backend đặt lại 3)', async () => {
+    const { acceptTimeoutMinutes: _omit, ...legacy } = escValues;
+    settings.getEscalationSettings.mockResolvedValue({ values: legacy as never, updatedAt: null, updatedByName: null });
+    settings.updateEscalationSettings.mockResolvedValue({ values: escValues, updatedAt: 'x', updatedByName: null });
+    renderWithRouter(<EscalationSettingsPage />);
+    const section = await escalationSection();
+    expect(field(section, t('admin.settings.escalation.acceptTimeout'))).toHaveValue(3);
+    const day = field(section, t('admin.settings.escalation.day'));
+    await userEvent.clear(day);
+    await userEvent.type(day, '6');
+    await userEvent.click(within(section).getByRole('button', { name: t('admin.common.settings.save') }));
+    expect(settings.updateEscalationSettings).toHaveBeenCalledWith({ ...escValues, dayThresholdMinutes: 6, acceptTimeoutMinutes: 3 });
   });
 });
 
@@ -104,7 +171,7 @@ describe('EscalationSettingsPage – quy tắc', () => {
     await screen.findByText('Cấp 3 cần báo ngay');
     await userEvent.click(within(ruleRow('Cấp 3 cần báo ngay')).getByRole('button', { name: t('admin.settings.escalation.rules.disable') }));
     expect(esc.setActive).toHaveBeenCalledWith('r1', false);
-    expect(await screen.findByRole('status')).toHaveTextContent(t('admin.settings.escalation.rules.disabled'));
+    await expectToast(t('admin.settings.escalation.rules.disabled'));
   });
 
   it('xóa quy tắc đang bật duy nhất → cảnh báo', async () => {
@@ -116,7 +183,7 @@ describe('EscalationSettingsPage – quy tắc', () => {
     expect(within(dialog).getByText(t('admin.settings.escalation.rules.deleteLastActive'))).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: t('admin.settings.escalation.rules.delete') }));
     expect(esc.deleteRule).toHaveBeenCalledWith('r1');
-    expect(await screen.findByRole('status')).toHaveTextContent(t('admin.settings.escalation.rules.deleted'));
+    await expectToast(t('admin.settings.escalation.rules.deleted'));
   });
 
   it('quét ngay', async () => {
@@ -125,10 +192,10 @@ describe('EscalationSettingsPage – quy tắc', () => {
     await screen.findByText('Cấp 3 cần báo ngay');
     await userEvent.click(screen.getByRole('button', { name: t('admin.settings.escalation.rules.scanNow') }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t('admin.settings.escalation.rules.scanNow') }));
-    expect(await screen.findByRole('status')).toHaveTextContent(t('admin.settings.escalation.rules.scanResult', { count: 3 }));
+    await expectToast(t('admin.settings.escalation.rules.scanResult', { count: 3 }));
     await userEvent.click(screen.getByRole('button', { name: t('admin.settings.escalation.rules.scanNow') }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t('admin.settings.escalation.rules.scanNow') }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(t('admin.settings.escalation.rules.scanNone')));
+    await expectToast(t('admin.settings.escalation.rules.scanNone'));
   });
 
   it('thêm quy tắc: bắt buộc chọn vai trò', async () => {
@@ -147,7 +214,7 @@ describe('EscalationSettingsPage – quy tắc', () => {
     await userEvent.type(within(drawer).getByRole('textbox'), 'Báo Admin');
     await userEvent.click(save);
     expect(esc.createRule).toHaveBeenCalledWith({ minSeverityLevel: 'Level3', notifyRoles: ['Admin'], isActive: true, description: 'Báo Admin' });
-    expect(await screen.findByRole('status')).toHaveTextContent(t('admin.settings.escalation.rules.added'));
+    await expectToast(t('admin.settings.escalation.rules.added'));
   });
 
   it('sửa quy tắc', async () => {
@@ -165,6 +232,8 @@ describe('EscalationSettingsPage – nhật ký', () => {
     renderWithRouter(<EscalationSettingsPage />);
     expect(await screen.findByText('Cháy xưởng')).toBeInTheDocument();
     expect(screen.getByText(t('admin.monitoring.incident.missing'))).toBeInTheDocument();
+    // §38: mã sự cố hiển thị thay cho Guid.
+    expect(screen.getAllByText('SC-261001-0007').length).toBe(2);
     expect(screen.getByText(t('admin.settings.escalation.logs.notYet'))).toBeInTheDocument();
     expect(screen.getByText(new RegExp(t('admin.settings.escalation.logs.resolvedAfter', { minutes: 10 }).trim()))).toBeInTheDocument();
     expect(screen.getByText(t('admin.settings.escalation.logs.range', { from: 1, to: 2 }))).toBeInTheDocument();

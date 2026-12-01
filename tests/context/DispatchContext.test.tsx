@@ -11,6 +11,9 @@ import { liveMapService } from '@/services/liveMapService';
 import { staffAudioService } from '@/services/staffAudioService';
 import { incidentHubService, trackingHubService } from '@/services/realtime/incidentHubService';
 import { stationTeamService } from '@/services/stationTeamService';
+import { fieldRequestService } from '@/services/fieldRequestService';
+import { typeCatalogService } from '@/services/typeCatalogService';
+import type { TrafficJamReport } from '@/types/incident';
 import type { IncidentResponseDto } from '@/types/incident';
 import type { DispatchAssignmentResponseDto } from '@/types/dispatch';
 import type { RescueUnitResponseDto } from '@/types/rescueUnit';
@@ -29,6 +32,8 @@ vi.mock('@/services/incidentService', () => ({
     unlock: vi.fn(),
     createByOperator: vi.fn(),
     revealPhone: vi.fn(),
+    changeSeverity: vi.fn(),
+    unlinkReport: vi.fn(),
   },
 }));
 vi.mock('@/services/dispatchService', () => ({
@@ -47,10 +52,20 @@ vi.mock('@/services/liveMapService', async (orig) => ({
     updateRescueUnit: vi.fn(),
     createRescueUnit: vi.fn(),
     resolveTrafficJam: vi.fn(),
+    getAutoDispatchSettings: vi.fn(),
+    reportTrafficHotspot: vi.fn(),
+    assignTrafficJam: vi.fn(),
+    unassignTrafficJam: vi.fn(),
   },
 }));
+vi.mock('@/services/fieldRequestService', () => ({
+  fieldRequestService: { getOpen: vi.fn(), acknowledge: vi.fn(), fulfill: vi.fn(), decline: vi.fn() },
+}));
+vi.mock('@/services/typeCatalogService', () => ({
+  typeCatalogService: { listIncidentTypes: vi.fn(), listUnitTypes: vi.fn() },
+}));
 vi.mock('@/services/staffAudioService', () => ({
-  staffAudioService: { playPriorityBeep: vi.fn(), playEmergencySiren: vi.fn(), stopEmergencySiren: vi.fn() },
+  staffAudioService: { playPriorityBeep: vi.fn(), playEmergencySiren: vi.fn(), stopEmergencySiren: vi.fn(), playSuccessChime: vi.fn() },
 }));
 vi.mock('@/services/stationTeamService', () => ({
   stationTeamService: { loadTeams: vi.fn(), reloadStationTeams: vi.fn(), loadStaff: vi.fn() },
@@ -109,6 +124,27 @@ const assignment = (o: Partial<DispatchAssignmentResponseDto> = {}): DispatchAss
   ...o,
 });
 
+/** Điểm ùn tắc đã map (TrafficJamReport) — đủ trường như mapTrafficHotspot trả. */
+const jam = (o: Partial<TrafficJamReport> = {}): TrafficJamReport => ({
+  id: 'j1',
+  area: 'Ngã tư',
+  lat: 0,
+  lng: 0,
+  note: '',
+  reportedAt: '',
+  mediaUrl: null,
+  status: 'active',
+  congestionLevel: 'Severe',
+  expiresAt: '',
+  responsibleStationId: 's1',
+  responsibleStationName: 'Trạm 1',
+  assignedUnitId: null,
+  assignedUnitPlate: null,
+  assignedAt: null,
+  escalatedAt: null,
+  ...o,
+});
+
 const conflict = () =>
   new AxiosError('Conflict', '409', undefined, undefined, {
     status: 409,
@@ -159,8 +195,20 @@ beforeEach(() => {
   disp.getAssignmentsByIncident.mockResolvedValue(ok([assignment()]) as never);
   disp.getActiveAssignments.mockResolvedValue(ok([]) as never);
   live.getStations.mockResolvedValue([{ id: 's1', name: 'Trạm 1', address: '', lat: 0, lng: 0, coverageRadiusKm: 5, vehicleIds: [] }]);
-  live.getActiveTrafficJams.mockResolvedValue([{ id: 'j1', area: 'Ngã tư', lat: 0, lng: 0, note: '', reportedAt: '', mediaUrl: null }]);
-  live.getEscalationSettings.mockResolvedValue({ dayThresholdMinutes: 7, nightThresholdMinutes: 3, nightStart: '22:00', nightEnd: '06:00', radiusMultiplier: 2, maxRadiusKm: 30 });
+  live.getActiveTrafficJams.mockResolvedValue([jam()]);
+  live.getEscalationSettings.mockResolvedValue({
+    dayThresholdMinutes: 7,
+    nightThresholdMinutes: 3,
+    nightStart: '22:00',
+    nightEnd: '06:00',
+    radiusMultiplier: 2,
+    maxRadiusKm: 30,
+    acceptTimeoutMinutes: 3,
+  });
+  live.getAutoDispatchSettings.mockResolvedValue({ enabled: false, minConfidence: 0.9 });
+  vi.mocked(fieldRequestService.getOpen).mockResolvedValue([]);
+  vi.mocked(typeCatalogService.listIncidentTypes).mockResolvedValue([]);
+  vi.mocked(typeCatalogService.listUnitTypes).mockResolvedValue([]);
   live.getServiceArea.mockResolvedValue({ enabled: true, name: 'SHTP', centerLat: 1, centerLng: 2, radiusKm: 4.5 });
   live.getRescueUnits.mockResolvedValue([
     unit(),
@@ -196,6 +244,32 @@ describe('DispatchProvider – tải dữ liệu', () => {
     expect(trackingHubService.start).toHaveBeenCalled();
   });
 
+  it('§66 hàng đợi trả tối đa 200 mục → queueHiddenCount theo X-Total-Count', async () => {
+    inc.getQueue.mockResolvedValue({ ...ok([dto({ id: 'i1' }), dto({ id: 'i3' })]), totalCount: 205 } as never);
+    const { result } = await renderStore();
+    expect(result.current.queueHiddenCount).toBe(203);
+  });
+
+  it('danh mục loại sự cố / loại xe + AI tự điều phối; ReceiveSettingsChanged "dispatch" → tải lại', async () => {
+    vi.mocked(typeCatalogService.listUnitTypes).mockResolvedValue([{ code: 'LadderTruck', nameVi: 'Xe thang 32m', nameEn: 'Ladder 32m', name: '' } as never]);
+    vi.mocked(typeCatalogService.listIncidentTypes).mockResolvedValue([
+      { code: 'OilSpill', category: 'Other', nameVi: 'Tràn dầu', nameEn: 'Oil spill', name: '', dispatchPlan: [] } as never,
+    ]);
+    live.getAutoDispatchSettings.mockResolvedValue({ enabled: true, minConfidence: 0.85 });
+    const { result } = await renderStore();
+    await waitFor(() => expect(result.current.autoDispatchSettings).toEqual({ enabled: true, minConfidence: 0.85 }));
+    expect(typeCatalogService.listUnitTypes).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(result.current.unitTypeLabel('LadderTruck')).toBe('Xe thang 32m'));
+    expect(result.current.unitTypeLabel('FireTruck')).toBe('Xe chữa cháy');
+    expect(result.current.incidentTypesOf('other').map((t) => t.code)).toEqual(['OilSpill']);
+    expect(result.current.incidentKindLabel({ category: 'other', incidentTypeCode: 'OilSpill' })).toBe('Khác · Tràn dầu');
+    expect(result.current.incidentKindLabel({ category: 'fire', incidentTypeCode: 'FireExplosion' })).toBe('Cháy nổ');
+
+    live.getAutoDispatchSettings.mockResolvedValue({ enabled: false, minConfidence: 0.9 });
+    act(() => hubHandlers.get('ReceiveSettingsChanged')!({ key: 'dispatch' }));
+    await waitFor(() => expect(result.current.autoDispatchSettings?.enabled).toBe(false));
+  });
+
   it('xe: map trạng thái theo lượt điều phối, ẩn xe tuần tra, tính ETA', async () => {
     const { result } = await renderStore();
     await waitFor(() => expect(result.current.vehicles).toHaveLength(3));
@@ -223,21 +297,84 @@ describe('DispatchProvider – tải dữ liệu', () => {
 });
 
 describe('DispatchProvider – thao tác sự cố', () => {
-  it('approveIncident gửi cấp + loại + ùn tắc và cập nhật sự cố', async () => {
+  it('approveIncident gửi cấp + loại + loại chi tiết + ùn tắc (VerifyIncidentDto) và cập nhật sự cố', async () => {
     inc.verify.mockResolvedValue(ok(dto({ id: 'i1', status: 'Verified', verifiedAt: 'now' })) as never);
     const { result } = await renderStore();
     let res;
     await act(async () => {
-      res = await result.current.approveIncident('i1', 3, 'ghi chú', 'fire', 'Confirmed');
+      res = await result.current.approveIncident('i1', 3, 'ghi chú', 'other', 'Confirmed', 'OilSpill');
     });
     expect(res).toEqual({ ok: true });
     expect(inc.verify).toHaveBeenCalledWith('i1', {
       confirmedSeverity: 'Level3',
-      confirmedEventType: 'FireExplosion',
+      confirmedEventType: 'Other',
+      confirmedIncidentTypeCode: 'OilSpill',
       operatorNotes: 'ghi chú',
       confirmedTrafficJamStatus: 'Confirmed',
     });
     expect(result.current.incidents.find((i) => i.id === 'i1')!.status).toBe('approved');
+    // Không yêu cầu tạo điểm ùn tắc → không gọi.
+    expect(live.reportTrafficHotspot).not.toHaveBeenCalled();
+  });
+
+  it('duyệt "Có ùn tắc" + tạo điểm → POST /traffic/report tại sự cố (mã SC trong tiêu đề, TTL 60, Severe)', async () => {
+    inc.verify.mockResolvedValue(
+      ok(dto({ id: 'i1', code: 'SC-261201-0007', status: 'Verified', latitude: 10.85, longitude: 106.81, locationAddress: 'Đường D1' })) as never,
+    );
+    live.reportTrafficHotspot.mockResolvedValue({ id: 'j9', title: 't', latitude: 10.85, longitude: 106.81, locationAddress: 'Đường D1', createdAt: '', expiresAt: '', isActive: true, status: 'Active' } as never);
+    const { result } = await renderStore();
+    await waitFor(() => expect(result.current.trafficJams).toHaveLength(1));
+    await act(async () => {
+      await result.current.approveIncident('i1', 2, undefined, undefined, 'Confirmed', undefined, true);
+    });
+    await waitFor(() => expect(live.reportTrafficHotspot).toHaveBeenCalledTimes(1));
+    const payload = live.reportTrafficHotspot.mock.calls[0][0];
+    expect(payload).toMatchObject({ latitude: 10.85, longitude: 106.81, locationAddress: 'Đường D1', congestionLevel: 'Severe', ttlMinutes: 60 });
+    expect(payload.title).toContain('SC-261201-0007');
+    await waitFor(() => expect(result.current.trafficJams.map((j) => j.id)).toContain('j9'));
+    expect(result.current.operatorAlerts[0]).toMatchObject({ kind: 'traffic_jam_created', incidentId: 'i1', trafficJamId: 'j9' });
+  });
+
+  it('đã có điểm ùn tắc ≤ 200 m quanh sự cố → không tạo thêm, chỉ báo', async () => {
+    live.getActiveTrafficJams.mockResolvedValue([jam({ id: 'near', lat: 10.8401, lng: 106.8 })]);
+    inc.verify.mockResolvedValue(ok(dto({ id: 'i1', status: 'Verified', latitude: 10.84, longitude: 106.8 })) as never);
+    const { result } = await renderStore();
+    await waitFor(() => expect(result.current.trafficJams).toHaveLength(1));
+    await act(async () => {
+      await result.current.approveIncident('i1', 2, undefined, undefined, 'Confirmed', undefined, true);
+    });
+    expect(live.reportTrafficHotspot).not.toHaveBeenCalled();
+    expect(result.current.operatorAlerts[0]).toMatchObject({ kind: 'traffic_jam_created', trafficJamId: 'near' });
+  });
+
+  it('createTrafficHotspotForIncident (panel Chi tiết ca) / lỗi', async () => {
+    live.reportTrafficHotspot.mockResolvedValueOnce({ id: 'j5', title: 't', latitude: 0, longitude: 0, locationAddress: 'A', createdAt: '', expiresAt: '', isActive: true, status: 'Active' } as never);
+    const { result } = await renderStore();
+    await waitFor(() => expect(result.current.trafficJams).toHaveLength(1));
+    await act(async () => {
+      await expect(result.current.createTrafficHotspotForIncident('i2')).resolves.toEqual({ ok: true });
+    });
+    expect(result.current.trafficJams.map((j) => j.id)).toContain('j5');
+    await expect(result.current.createTrafficHotspotForIncident('khong-co')).resolves.toMatchObject({ ok: false });
+    live.reportTrafficHotspot.mockRejectedValueOnce(new Error('TTL không hợp lệ'));
+    await expect(result.current.createTrafficHotspotForIncident('i2')).resolves.toEqual({ ok: false, message: 'TTL không hợp lệ' });
+  });
+
+  it('§21.1 changeIncidentSeverity gửi ChangeSeverityRequestDto, trả câu backend', async () => {
+    inc.changeSeverity.mockResolvedValue({ incident: dto({ id: 'i2', status: 'Dispatched', severity: 'Level3' }), message: 'Đã nâng lên Cấp 3' });
+    const { result } = await renderStore();
+    let res;
+    await act(async () => {
+      res = await result.current.changeIncidentSeverity('i2', 3, 'fire', 'Cháy lan rộng');
+    });
+    expect(inc.changeSeverity).toHaveBeenCalledWith('i2', {
+      newSeverity: 'Level3',
+      newEventType: 'FireExplosion',
+      newIncidentTypeCode: undefined,
+      reason: 'Cháy lan rộng',
+    });
+    expect(res).toEqual({ ok: true, message: 'Đã nâng lên Cấp 3' });
+    expect(result.current.incidents.find((i) => i.id === 'i2')!.severity).toBe(3);
   });
 
   it('approveIncident thất bại / 409 → tải lại bảng', async () => {
@@ -344,51 +481,120 @@ describe('DispatchProvider – thao tác sự cố', () => {
 });
 
 describe('DispatchProvider – điều xe', () => {
-  it('assignVehicle: kiểm tra xe sẵn sàng và giới hạn số xe', async () => {
+  const teamA = { teamId: 't1', teamName: 'Tổ Alpha', unitType: 'FireTruck' };
+  const teamB = { teamId: 't2', teamName: 'Tổ Bravo', unitType: 'Ambulance' };
+
+  it('assignTeams: sự cố không có / chưa chọn tổ → lỗi; vượt giới hạn BR-14 mà không xin giao thêm → chặn', async () => {
     const { result } = await renderStore();
-    await waitFor(() => expect(result.current.vehicles).toHaveLength(3));
-    await expect(result.current.assignVehicle('zzz', 'i1')).resolves.toMatchObject({ ok: false });
-    await expect(result.current.assignVehicle('u4', 'i1')).resolves.toMatchObject({ ok: false, message: expect.stringContaining('51A-4') });
-    // i2 (Cấp 2) đã có 1 xe → không giao thêm nếu không có lý do
-    await expect(result.current.assignVehicle('u1', 'i2')).resolves.toMatchObject({ ok: false });
+    await expect(result.current.assignTeams([teamA], 'zzz')).resolves.toMatchObject({ ok: false });
+    await expect(result.current.assignTeams([], 'i1')).resolves.toMatchObject({ ok: false });
+    // i2 (Cấp 2, chưa có kế hoạch → 1 tổ) đã có 1 lượt đang chạy.
+    await expect(result.current.assignTeams([teamA], 'i2')).resolves.toMatchObject({ ok: false });
+    // Cấp 3 tối đa 5 tổ, không vượt được kể cả xin giao thêm.
+    const six = Array.from({ length: 6 }, (_, i) => ({ ...teamA, teamId: `t${i}` }));
+    await expect(result.current.assignTeams(six, 'i3', 'nearest', { allowExtraUnits: true, notes: 'cần thêm' })).resolves.toMatchObject({
+      ok: false,
+    });
     expect(disp.assignUnit).not.toHaveBeenCalled();
   });
 
-  it('assignVehicle thành công / giao thêm có lý do', async () => {
+  it('assignTeams: gửi teams[{teamId, unitType}] theo AssignDispatchDto; giao thêm Cấp 1–2 có lý do', async () => {
     disp.assignUnit.mockResolvedValue(ok([assignment({ id: 'a2', incidentId: 'i2', rescueUnitId: 'u1', status: 'Dispatched' })]) as never);
     const { result } = await renderStore();
     await waitFor(() => expect(result.current.vehicles).toHaveLength(3));
     let res;
     await act(async () => {
-      res = await result.current.assignVehicle('u1', 'i2', 'load_aware', { allowExtraUnits: true, notes: '  cần thêm  ' });
+      res = await result.current.assignTeams([teamA], 'i2', 'load_aware', { allowExtraUnits: true, notes: '  cần thêm  ' });
     });
     expect(res).toEqual({ ok: true });
-    expect(disp.assignUnit).toHaveBeenCalledWith({ incidentId: 'i2', rescueUnitId: 'u1', algorithm: 'LoadAware', allowExtraUnits: true, notes: 'cần thêm' });
+    expect(disp.assignUnit).toHaveBeenCalledWith({
+      incidentId: 'i2',
+      teams: [{ teamId: 't1', unitType: 'FireTruck' }],
+      algorithm: 'LoadAware',
+      allowExtraUnits: true,
+      notes: 'cần thêm',
+    });
+    // Lượt mới → xe chuyển sang chờ đội xác nhận.
     expect(result.current.vehicles.find((v) => v.id === 'u1')!.status).toBe('awaiting_ack');
+    expect(result.current.assignmentsByIncident.get('i2')!.map((a) => a.id)).toEqual(['a1', 'a2']);
   });
 
-  it('assignVehicle lỗi 409 → tải lại xe và bảng', async () => {
+  it('assignTeams: nhiều tổ một lệnh (Cấp 3), không có lý do thì không gửi allowExtraUnits / notes', async () => {
+    disp.assignUnit.mockResolvedValue(ok([]) as never);
+    const { result } = await renderStore();
+    await act(async () => {
+      await result.current.assignTeams([teamA, teamB], 'i3');
+    });
+    expect(disp.assignUnit).toHaveBeenCalledWith({
+      incidentId: 'i3',
+      teams: [
+        { teamId: 't1', unitType: 'FireTruck' },
+        { teamId: 't2', unitType: 'Ambulance' },
+      ],
+      algorithm: 'NearestAvailable',
+    });
+  });
+
+  it('assignTeams lỗi 409 → tải lại xe và bảng, câu lỗi kèm tên tổ', async () => {
     disp.assignUnit.mockRejectedValue(conflict());
     const { result } = await renderStore();
     await waitFor(() => expect(result.current.vehicles).toHaveLength(3));
     live.getRescueUnits.mockClear();
+    inc.getQueue.mockClear();
     let res: unknown;
     await act(async () => {
-      res = await result.current.assignVehicle('u1', 'i1');
+      res = await result.current.assignTeams([teamA], 'i1');
     });
-    expect(res).toEqual({ ok: false, message: 'Đã bị người khác xử lý (51A-1)' });
+    expect(res).toEqual({ ok: false, message: 'Đã bị người khác xử lý (Tổ Alpha)' });
     expect(live.getRescueUnits).toHaveBeenCalled();
+    await waitFor(() => expect(inc.getQueue).toHaveBeenCalled());
   });
 
-  it('cancelAssignment', async () => {
-    disp.updateAssignmentStatus.mockResolvedValue(ok(assignment({ status: 'Cancelled' })) as never);
+  it('§21.2 assignForFieldRequest: gửi fieldRequestId, gỡ yêu cầu khỏi panel', async () => {
+    const request = { id: 'fr1', incidentId: 'i2', type: 'Backup', status: 'Open', quantity: 1 } as never;
+    vi.mocked(fieldRequestService.getOpen).mockResolvedValue([request]);
+    disp.assignUnit.mockResolvedValue({ success: true, message: 'Đã điều 1 tổ chi viện', data: [] } as never);
+    const { result } = await renderStore();
+    await waitFor(() => expect(result.current.fieldRequests).toHaveLength(1));
+    let res;
+    await act(async () => {
+      res = await result.current.assignForFieldRequest('fr1', 'i2', [teamA], 'nearest');
+    });
+    expect(res).toEqual({ ok: true, message: 'Đã điều 1 tổ chi viện' });
+    expect(disp.assignUnit).toHaveBeenCalledWith({
+      incidentId: 'i2',
+      teams: [{ teamId: 't1', unitType: 'FireTruck' }],
+      algorithm: 'NearestAvailable',
+      fieldRequestId: 'fr1',
+    });
+    expect(result.current.fieldRequests).toEqual([]);
+  });
+
+  it('cancelAssignment: xe không có lượt → lỗi; thu hồi lượt cuối → tải lại bảng + câu backend (§35)', async () => {
+    disp.updateAssignmentStatus.mockResolvedValue({ success: true, message: 'Sự cố đã về hàng chờ.', data: assignment({ status: 'Cancelled' }) } as never);
     const { result } = await renderStore();
     await waitFor(() => expect(result.current.vehicles).toHaveLength(3));
     await expect(result.current.cancelAssignment('u1')).resolves.toMatchObject({ ok: false });
+    inc.getQueue.mockClear();
+    let res;
     await act(async () => {
-      await result.current.cancelAssignment('u2');
+      res = await result.current.cancelAssignment('u2');
     });
     expect(disp.updateAssignmentStatus).toHaveBeenCalledWith('a1', { status: 'Cancelled', notes: 'Điều phối viên hủy giao xe.' });
+    expect(res).toEqual({ ok: true, notice: 'Sự cố đã về hàng chờ.' });
+    await waitFor(() => expect(inc.getQueue).toHaveBeenCalled());
+  });
+
+  it('cancelAssignment: còn lượt khác của sự cố → không kèm notice', async () => {
+    disp.getAssignmentsByIncident.mockResolvedValue(ok([assignment(), assignment({ id: 'a3', rescueUnitId: 'u1', status: 'OnScene' })]) as never);
+    disp.updateAssignmentStatus.mockResolvedValue({ success: true, message: 'x', data: assignment({ status: 'Cancelled' }) } as never);
+    const { result } = await renderStore();
+    await waitFor(() => expect(result.current.vehicles.find((v) => v.id === 'u2')?.assignmentId).toBe('a1'));
+    let res;
+    await act(async () => {
+      res = await result.current.cancelAssignment('u2');
+    });
+    expect(res).toEqual({ ok: true });
   });
 
   it('setVehicleStatus / saveVehicle / resolveTrafficJam', async () => {
@@ -396,7 +602,8 @@ describe('DispatchProvider – điều xe', () => {
     live.getRescueUnit.mockResolvedValue(unit({ status: 'CoolDown', stationId: 's1' }));
     live.updateRescueUnit.mockResolvedValue(unit({ plateNumber: '51A-NEW' }));
     live.createRescueUnit.mockResolvedValue(unit({ id: 'u9', plateNumber: '51A-9' }));
-    live.resolveTrafficJam.mockResolvedValue();
+    // Backend cũ không trả dữ liệu khi giải tỏa → store vẫn gỡ điểm khỏi bản đồ.
+    live.resolveTrafficJam.mockResolvedValue(undefined as never);
     const { result } = await renderStore();
     await waitFor(() => expect(result.current.vehicles).toHaveLength(3));
 

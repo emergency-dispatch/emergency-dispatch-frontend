@@ -67,21 +67,42 @@ describe('CitizenPhoneModal', () => {
 });
 
 describe('CitizenReportsModal', () => {
-  it('Citizen: dùng my-reports, gộp sự cố lưu cục bộ, mới nhất trước', async () => {
-    localStorage.setItem('resq_my_reported_incident_ids', JSON.stringify(['local-1']));
+  it('Citizen: chỉ dùng my-reports (mới nhất trước), dọn id lưu cục bộ không thuộc tài khoản', async () => {
+    localStorage.setItem('resq_my_reported_incident_ids', JSON.stringify(['r2', 'other-account']));
+    // Cùng cấu trúc MyReportDto của backend (reportedAt, mediaUrls / mediaItems).
     inc.getMyReports.mockResolvedValue({
       success: true,
       message: '',
-      data: { items: [{ id: 'r1', title: 'Cháy cũ', description: '', locationAddress: 'A', status: 'Completed', severity: 'Level1', reportedAt: '2026-09-01T00:00:00Z', mediaUrls: ['a.jpg'] }] },
+      data: {
+        items: [
+          { id: 'r1', code: 'SC-1', title: 'Cháy cũ', description: '', locationAddress: 'A', status: 'Completed', severity: 'Level1', reportedAt: '2026-09-01T00:00:00Z', mediaUrls: ['a.jpg'], mediaItems: [] },
+          { id: 'r2', code: 'SC-2', title: 'Cháy kho mới', description: '', locationAddress: 'B', status: 'Pending', severity: 'Level2', reportedAt: '2026-10-05T00:00:00Z', mediaUrls: [], mediaItems: [] },
+        ],
+      },
     } as never);
-    inc.getById.mockResolvedValue({ success: true, message: '', data: dto({ id: 'local-1', title: 'Cháy kho mới', createdAt: '2026-10-05T00:00:00Z' }) } as never);
     withAuth(<CitizenReportsModal isOpen onClose={vi.fn()} />, { user: { role: UserRole.Citizen } as never });
     expect(await screen.findByText('Cháy kho mới')).toBeInTheDocument();
     expect(inc.getMyReports).toHaveBeenCalledWith({ pageSize: 50 });
     expect(inc.getIncidents).not.toHaveBeenCalled();
+    // Đã đăng nhập → không gọi chi tiết các id cục bộ (tránh 403 với sự cố của tài khoản khác).
+    expect(inc.getById).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem('resq_my_reported_incident_ids')!)).toEqual(['r2']);
     const titles = screen.getAllByText(/Cháy kho mới|Cháy cũ/).map((e) => e.textContent);
-    expect(titles[0]).toBe('Cháy kho mới');
+    expect(titles).toEqual(['Cháy kho mới', 'Cháy cũ']);
     expect(screen.getByText(t('citizen.reports.status.completed'))).toBeInTheDocument();
+  });
+
+  it('khách vãng lai: tải chi tiết các sự cố vừa báo từ trình duyệt này, bỏ id không còn truy cập được', async () => {
+    localStorage.setItem('resq_my_reported_incident_ids', JSON.stringify(['local-1', 'gone']));
+    inc.getById.mockImplementation((id: string) =>
+      id === 'local-1'
+        ? Promise.resolve({ success: true, message: '', data: dto({ id: 'local-1', title: 'Cháy kho mới', createdAt: '2026-10-05T00:00:00Z' }) } as never)
+        : Promise.reject(new Error('403')),
+    );
+    withAuth(<CitizenReportsModal isOpen onClose={vi.fn()} />, { user: null });
+    expect(await screen.findByText('Cháy kho mới')).toBeInTheDocument();
+    expect(inc.getMyReports).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem('resq_my_reported_incident_ids')!)).toEqual(['local-1']);
   });
 
   it('Operator / Admin dùng danh sách toàn hệ thống', async () => {

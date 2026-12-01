@@ -7,7 +7,16 @@ import { BLOCK_DURATIONS, BLOCK_STATUSES, BLOCK_STATUS_META, extendedExpiry, for
 import { escalationSeverityMeta, severityLabel } from '@/components/admin/escalation/escalationMeta';
 import { RESCUE_UNIT_STATUS_META, RESCUE_UNIT_TYPE_META } from '@/components/admin/fleetMeta';
 import { REPORT_SEVERITIES, cancellationLabel, formatDateTime, formatMinutes, severityMeta } from '@/components/admin/reports/reportMeta';
-import { dispatchToDraft, draftToDispatch, draftToEscalation, escalationToDraft, sameSettings, toNumber } from '@/components/admin/settings/settingsDraft';
+import {
+  dispatchToDraft,
+  draftToDispatch,
+  draftToEscalation,
+  escalationToDraft,
+  sameSettings,
+  toNumber,
+  type DispatchDraft,
+} from '@/components/admin/settings/settingsDraft';
+import type { DispatchSettings, EscalationSettings } from '@/services/admin/adminSettingsService';
 import {
   actorRoleLabel,
   auditActionMeta,
@@ -23,7 +32,7 @@ import { MAP_VISIBLE_VEHICLE_STATUSES, incidentMarkerHtml, stationMarkerHtml, tr
 import { TEAM_FUNCTION_META } from '@/components/operator/teams/teamFunction';
 import { QUEUE_COLUMNS } from '@/components/operator/incidents/queueColumns';
 import { SEVERITY_LEVEL_COLOR, SEVERITY_LEVEL_META, CANCELLATION_REASON_LABEL, CANCELLATION_REASON_OPTIONS } from '@/data/incidentMock';
-import { DISPATCH_VEHICLE_TYPES, VEHICLE_STATUS_META, VEHICLE_TYPE_META } from '@/data/liveMapMeta';
+import { DISPATCH_VEHICLE_TYPES, TRAFFIC_JAM_STATUS_COLOR, VEHICLE_STATUS_META, VEHICLE_TYPE_META } from '@/data/liveMapMeta';
 import { INCIDENT_SOURCE_ICON } from '@/data/incidentSourceMeta';
 import { MAX_VEHICLES_BY_LEVEL, SEARCH_RADII_KM, LOAD_AWARE_WEIGHTS, MIN_TEAM_SIZE, MAX_TEAM_SIZE } from '@/data/dispatchConfig';
 import { RESCUE_UNIT_STATUSES, RESCUE_UNIT_TYPES } from '@/types/rescueUnit';
@@ -65,7 +74,10 @@ describe('adminNav', () => {
   it('findAdminNavItem khớp chính xác hoặc trang con', () => {
     expect(findAdminNavItem('/admin/stations')?.key).toBe('stations');
     expect(findAdminNavItem('/admin/stations/abc')?.key).toBe('stations');
-    expect(findAdminNavItem('/admin/settings/dispatch')?.key).toBe('dispatch');
+    expect(findAdminNavItem('/admin/settings/escalation')?.key).toBe('escalation');
+    expect(findAdminNavItem('/admin/incident-types')?.key).toBe('incidentTypes');
+    // Tham số điều phối đã gộp vào trang Leo thang: /admin/settings/dispatch chỉ còn là route chuyển hướng.
+    expect(findAdminNavItem('/admin/settings/dispatch')).toBeNull();
     expect(findAdminNavItem('/admin/stationsx')).toBeNull();
     expect(findAdminNavItem('/admin')).toBeNull();
   });
@@ -173,18 +185,83 @@ describe('settingsDraft', () => {
   });
 
   it('chuyển qua lại dispatch / escalation', () => {
-    const dispatch = { weights: { distance: 0.5, stationLoad: 0.3, activeMissions: 0.2 }, radiusStepsKm: [10, 15], recoveryMinutes: 5 };
+    const dispatch: DispatchSettings = {
+      weights: { distance: 0.5, stationLoad: 0.3, activeMissions: 0.2 },
+      radiusStepsKm: [10, 15],
+      recoveryMinutes: 5,
+      autoExpireHours: 24,
+      autoDispatchEnabled: true,
+      autoDispatchMode: 'Single',
+      autoDispatchMinConfidence: 0.9,
+      autoDispatchDuplicateRadiusMeters: 500,
+      autoDispatchDuplicateWindowMinutes: 30,
+    };
     const draft = dispatchToDraft(dispatch);
-    expect(draft).toEqual({ distance: '0.5', stationLoad: '0.3', activeMissions: '0.2', radiusStepsKm: ['10', '15'], recoveryMinutes: '5' });
+    expect(draft).toEqual({
+      distance: '0.5',
+      stationLoad: '0.3',
+      activeMissions: '0.2',
+      radiusStepsKm: ['10', '15'],
+      recoveryMinutes: '5',
+      autoExpireHours: '24',
+      autoDispatchEnabled: true,
+      autoDispatchMode: 'Single',
+      // Ngưỡng hiển thị theo %, không sinh số lẻ dấu phẩy động (0.9 * 100).
+      autoDispatchMinConfidencePercent: '90',
+      autoDispatchDuplicateRadiusMeters: '500',
+      autoDispatchDuplicateWindowMinutes: '30',
+    });
     expect(draftToDispatch(draft)).toEqual(dispatch);
+    expect(draftToDispatch({ ...draft, autoDispatchMinConfidencePercent: '87.5' }).autoDispatchMinConfidence).toBe(0.875);
 
-    const esc = { dayThresholdMinutes: 5, nightThresholdMinutes: 2.5, nightStart: '22:00', nightEnd: '06:00', radiusMultiplier: 2, maxRadiusKm: 30 };
+    const esc: EscalationSettings = {
+      dayThresholdMinutes: 5,
+      nightThresholdMinutes: 2.5,
+      nightStart: '22:00',
+      nightEnd: '06:00',
+      radiusMultiplier: 2,
+      maxRadiusKm: 30,
+      fieldRequestThresholdMinutes: 3,
+      acceptTimeoutMinutes: 0,
+    };
     expect(draftToEscalation(escalationToDraft(esc))).toEqual(esc);
   });
 
+  it('backend cũ thiếu trường mới → dùng mặc định của DTO backend', () => {
+    const legacy = {
+      weights: { distance: 0.5, stationLoad: 0.3, activeMissions: 0.2 },
+      radiusStepsKm: [10],
+      recoveryMinutes: 5,
+      autoExpireHours: 24,
+    } as unknown as DispatchSettings;
+    expect(dispatchToDraft(legacy)).toMatchObject({
+      autoDispatchEnabled: false,
+      autoDispatchMode: 'Ensemble',
+      autoDispatchMinConfidencePercent: '90',
+      autoDispatchDuplicateRadiusMeters: '500',
+      autoDispatchDuplicateWindowMinutes: '30',
+    });
+    const escLegacy = { dayThresholdMinutes: 5, nightThresholdMinutes: 2.5, nightStart: '22:00', nightEnd: '06:00', radiusMultiplier: 2, maxRadiusKm: 30, fieldRequestThresholdMinutes: 3 } as unknown as EscalationSettings;
+    // §52: thiếu acceptTimeoutMinutes → 3 phút (PUT không gửi thì backend cũng đặt lại 3).
+    expect(escalationToDraft(escLegacy).acceptTimeoutMinutes).toBe('3');
+  });
+
   it('sameSettings so sánh theo giá trị số', () => {
-    const a = draftToDispatch({ distance: '0.5', stationLoad: '0.3', activeMissions: '0.2', radiusStepsKm: ['10'], recoveryMinutes: '5.0' });
-    const b = draftToDispatch({ distance: '0.50', stationLoad: '0.3', activeMissions: '0.2', radiusStepsKm: ['10'], recoveryMinutes: '5' });
+    const draft: DispatchDraft = {
+      distance: '0.5',
+      stationLoad: '0.3',
+      activeMissions: '0.2',
+      radiusStepsKm: ['10'],
+      recoveryMinutes: '5.0',
+      autoExpireHours: '24',
+      autoDispatchEnabled: false,
+      autoDispatchMode: 'Ensemble',
+      autoDispatchMinConfidencePercent: '90',
+      autoDispatchDuplicateRadiusMeters: '500',
+      autoDispatchDuplicateWindowMinutes: '30',
+    };
+    const a = draftToDispatch(draft);
+    const b = draftToDispatch({ ...draft, distance: '0.50', recoveryMinutes: '5', autoDispatchMinConfidencePercent: '90.0' });
     expect(sameSettings(a, b)).toBe(true);
     expect(sameSettings(a, { ...b, recoveryMinutes: 6 })).toBe(false);
   });
@@ -258,8 +335,8 @@ describe('auditMeta', () => {
 });
 
 describe('mapIcons', () => {
-  it('chỉ vẽ xe đang tới hiện trường', () => {
-    expect(MAP_VISIBLE_VEHICLE_STATUSES).toEqual(['accepted', 'en_route']);
+  it('vẽ xe đang làm nhiệm vụ (chờ xác nhận → tại hiện trường); xe sẵn sàng / hồi sức / bảo trì vẽ riêng hoặc không vẽ', () => {
+    expect(MAP_VISIBLE_VEHICLE_STATUSES).toEqual(['awaiting_ack', 'accepted', 'en_route', 'on_scene']);
   });
 
   it('vehicleMarkerHtml: màu theo trạng thái, kích thước khi chọn, vòng sáng khi đang chạy', () => {
@@ -281,7 +358,12 @@ describe('mapIcons', () => {
   });
 
   it('trafficJamMarkerHtml / stationMarkerHtml', () => {
-    expect(trafficJamMarkerHtml()).toContain('#2563EB');
+    // Cam = chưa có đội, xanh dương = đã giao đội; leo thang (còn Active) → viền đỏ + vòng nhấp nháy.
+    expect(trafficJamMarkerHtml()).toContain(TRAFFIC_JAM_STATUS_COLOR.active);
+    expect(trafficJamMarkerHtml('assigned')).toContain(TRAFFIC_JAM_STATUS_COLOR.assigned);
+    expect(trafficJamMarkerHtml('active', true)).toContain(`border-color:${TRAFFIC_JAM_STATUS_COLOR.escalated}`);
+    expect(trafficJamMarkerHtml('active', true)).toContain('animate-ping');
+    expect(trafficJamMarkerHtml('assigned', true)).not.toContain('animate-ping');
     expect(stationMarkerHtml()).toContain('#1E293B');
     expect(stationMarkerHtml(true)).toContain('#B91C1C');
   });

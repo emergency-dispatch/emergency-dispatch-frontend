@@ -55,11 +55,17 @@ describe('operatorAdminLanguage – Accept-Language', () => {
     expect(calls[0].headers['Accept-Language']).toBe('en');
   });
 
-  it.each(['/', '/staff', '/dashboardx', '/administrator'])('không gửi ở %s', async (path) => {
+  // Từ a0f1e73 (26/11) interceptor của apiClient gắn ngôn ngữ giao diện cho mọi request (Citizen / Staff cũng nhận câu
+  // thông báo theo VI / EN), không chỉ Command Center / Admin.
+  it.each(['/', '/staff', '/dashboardx', '/administrator'])('các trang khác cũng gửi ngôn ngữ giao diện ở %s', async (path) => {
     window.history.pushState({}, '', path);
+    await i18n.changeLanguage('en');
     const calls = useAdapter(() => ({ status: 200, data: {} }));
     await apiClient.get('/x');
-    expect(calls[0].headers['Accept-Language']).toBeUndefined();
+    expect(calls[0].headers['Accept-Language']).toBe('en');
+    await i18n.changeLanguage('vi');
+    await apiClient.get('/x');
+    expect(calls[1].headers['Accept-Language']).toBe('vi');
   });
 
   it('không ghi đè Accept-Language có sẵn', async () => {

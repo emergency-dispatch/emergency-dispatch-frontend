@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReportsPage from '@/pages/admin/ReportsPage';
 import { reportAdminService } from '@/services/admin/reportAdminService';
 import { stationAdminService } from '@/services/admin/stationAdminService';
-import { page, t } from '../../setup/render';
+import { ToastHost } from '@/components/admin/common/ToastHost';
+import { expectToast, page, t } from '../../setup/render';
 import type { IncidentHistoryItemDto } from '@/types/report';
 
 vi.mock('@/services/admin/reportAdminService', () => ({
@@ -49,6 +50,7 @@ const renderPage = (url = '/admin/reports') =>
         <Route path="/admin/reports" element={<ReportsPage />} />
         <Route path="/admin/audit-trail" element={<AuditProbe />} />
       </Routes>
+      <ToastHost />
     </MemoryRouter>,
   );
 
@@ -87,7 +89,7 @@ describe('ReportsPage', () => {
     await screen.findByText('Cháy kho');
     await userEvent.click(screen.getByRole('button', { name: t('admin.monitoring.reports.exportCsv') }));
     expect(svc.exportIncidents).toHaveBeenCalledWith(expect.objectContaining({ status: 'All' }), 'Csv');
-    expect(await screen.findByRole('status')).toHaveTextContent(t('admin.monitoring.reports.downloaded', { name: 'bao-cao.csv' }));
+    await expectToast(t('admin.monitoring.reports.downloaded', { name: 'bao-cao.csv' }));
     await userEvent.click(screen.getByRole('button', { name: t('admin.monitoring.reports.exportPdf') }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Quá 5000 dòng');
   });

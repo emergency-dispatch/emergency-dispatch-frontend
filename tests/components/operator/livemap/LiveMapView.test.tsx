@@ -7,13 +7,18 @@ import { MapLayerToggle, applyTileMode, baseLayerId, createBaseMapStyle } from '
 import { circlePolygon } from '@/components/operator/livemap/MapServiceAreaLayer';
 import { AuthContext, type AuthContextType } from '@/contexts/AuthContext';
 import { useTeamByVehicle } from '@/hooks/useStationTeams';
+import { makeDispatchStore, mockStore } from '../../../setup/dispatchStore';
 import { FakeMap } from '../../../setup/mapboxGlMock';
 import { makeIncident } from '../../../setup/fixtures';
 import { t } from '../../../setup/render';
 import { haversineDistanceKm } from '@/utils/serviceArea';
 import type { Station, Vehicle } from '@/types/vehicle';
 
-vi.mock('@/hooks/useStationTeams', () => ({ useTeamByVehicle: vi.fn() }));
+vi.mock('@/hooks/useStationTeams', async (orig) => ({
+  ...(await orig<typeof import('@/hooks/useStationTeams')>()),
+  useTeamByVehicle: vi.fn(),
+}));
+vi.mock('@/context/DispatchContext', () => ({ useDispatchStore: () => mockStore.current }));
 
 const station = (o: Partial<Station>): Station => ({ id: 'st-1', name: 'Trạm 1', address: '', lat: 10.84, lng: 106.8, coverageRadiusKm: 5, vehicleIds: [], ...o });
 const v = (o: Partial<Vehicle>): Vehicle =>
@@ -22,8 +27,13 @@ const v = (o: Partial<Vehicle>): Vehicle =>
 const baseProps = () => {
   const vehicles = [
     v({ id: 'moving', plate: '51A-1', status: 'en_route', incidentId: 'i1', hasLiveGps: true, etaMinutes: 3 }),
-    v({ id: 'parked', plate: '51A-2' }),
+    // Xe Sẵn sàng đúng tại trạm → đậu trong bãi.
+    v({ id: 'parked', plate: '51A-2', lat: 10.84, lng: 106.8 }),
     v({ id: 'acc', plate: '51A-3', status: 'accepted', incidentId: 'i1' }),
+    // Xe trạm khác đang làm ca của trạm khác → không vẽ.
+    v({ id: 'foreign', plate: '99H-1', status: 'en_route', incidentId: 'ix', stationId: 'st-2' }),
+    // Xe trạm khác đi hỗ trợ ca của trạm mình → vẽ.
+    v({ id: 'support', plate: '99H-2', status: 'en_route', incidentId: 'i1', stationId: 'st-2' }),
   ];
   const incidents = [makeIncident({ id: 'i1', status: 'approved', lat: 10.86, lng: 106.82 })];
   return {
@@ -34,7 +44,26 @@ const baseProps = () => {
     selectedIncidentId: null as string | null,
     onSelectIncident: vi.fn(),
     stations: [station({}), station({ id: 'st-2', name: 'Trạm 2', lat: 10.9 })],
-    trafficJams: [{ id: 'j1', area: 'Ngã tư', lat: 10.87, lng: 106.83, note: 'Kẹt', reportedAt: '', mediaUrl: null }],
+    trafficJams: [
+      {
+        id: 'j1',
+        area: 'Ngã tư',
+        lat: 10.87,
+        lng: 106.83,
+        note: 'Kẹt',
+        reportedAt: '',
+        mediaUrl: null,
+        status: 'active' as const,
+        congestionLevel: 'Severe' as const,
+        expiresAt: '',
+        responsibleStationId: 'st-1',
+        responsibleStationName: 'Trạm 1',
+        assignedUnitId: null,
+        assignedUnitPlate: null,
+        assignedAt: null,
+        escalatedAt: null,
+      },
+    ],
     onResolveTrafficJam: vi.fn(),
     routes: [],
     vehiclesById: new Map(vehicles.map((x) => [x.id, x])),
@@ -58,25 +87,53 @@ const markers = () => [...lastMap().container.children].filter((el) => el.tagNam
 beforeEach(() => {
   FakeMap.instances.length = 0;
   vi.mocked(useTeamByVehicle).mockReturnValue(new Map());
+  // Store chứa sự cố của trạm mình (xe trạm khác chỉ vẽ khi đi hỗ trợ ca trong store).
+  // (VehicleMarkers đọc trạm từ store để cảnh báo GPS lệch.)
+  mockStore.current = makeDispatchStore({ incidents: baseProps().dispatchIncidents, stations: baseProps().stations });
 });
 
 describe('LiveMapView', () => {
-  it('tạo bản đồ, vẽ trạm + ùn tắc + xe đang tới + sự cố (không vẽ xe đậu)', () => {
+  it('tạo bản đồ: trạm + ùn tắc + xe nhiệm vụ trạm mình / xe hỗ trợ ca mình + xe Sẵn sàng trong bãi + sự cố', () => {
     renderMap();
     expect(FakeMap.instances).toHaveLength(1);
-    // 2 trạm + 1 ùn tắc + 2 xe (en_route, accepted) + 1 sự cố
-    expect(markers()).toHaveLength(6);
+    // 2 trạm + 1 ùn tắc + 4 xe (moving, acc, support, parked trong bãi ở zoom 14) + 1 sự cố; xe 'foreign' không vẽ.
+    expect(markers()).toHaveLength(8);
     expect(lastMap().sources.size).toBeGreaterThan(0);
+  });
+
+  it('phóng xa (< zoom 12) → ẩn xe trong bãi, thay bằng nhãn "Sẵn sàng / tổng" dưới nhà trạm', () => {
+    renderMap();
+    const map = lastMap();
+    map.zoom = 10;
+    act(() => map.fire('zoom'));
+    // 2 trạm + 1 ùn tắc + 3 xe nhiệm vụ + 1 sự cố + 1 nhãn bãi.
+    expect(markers()).toHaveLength(8);
+    expect(map.container.innerHTML).toContain(t('liveMap.map.lotLabel', { available: 1, total: 3 }));
+  });
+
+  it('xe Sẵn sàng lệch khỏi trạm (> 0,2 km) vẫn vẽ khi phóng xa; lệch > 10 km thêm dấu "!"', () => {
+    const props = baseProps();
+    const away = v({ id: 'away', plate: '51A-8', lat: 10.85, lng: 106.81 }); // ~1,5 km
+    const far = v({ id: 'far', plate: '51A-9', lat: 11.0, lng: 106.8 }); // ~18 km
+    const vehicles = [...props.vehicles, away, far];
+    renderMap({ ...props, vehicles, vehiclesById: new Map(vehicles.map((x) => [x.id, x])) });
+    const map = lastMap();
+    map.zoom = 10;
+    act(() => map.fire('zoom'));
+    // 8 như trên + 2 xe lệch.
+    expect(markers()).toHaveLength(10);
+    expect(markers().filter((m) => m.innerHTML.includes('>!</span>'))).toHaveLength(1);
   });
 
   it('bấm marker sự cố → chọn sự cố', async () => {
     vi.useFakeTimers();
     const props = baseProps();
     renderMap(props);
-    const incidentMarker = markers().find((m) => m.innerHTML.includes('animate-ping') && m.innerHTML.includes('>\n        2\n'));
-    fireEvent.click(incidentMarker ?? markers().slice(-1)[0]!);
+    // Marker sự cố được thêm sau trạm / ùn tắc / xe → phần tử cuối.
+    fireEvent.click(markers().slice(-1)[0]!);
+    // onClick chạy sau setTimeout(0) (MapMarker); không runAllTimers vì có interval của useNow.
     await act(async () => {
-      vi.runAllTimers();
+      vi.advanceTimersByTime(10);
     });
     vi.useRealTimers();
     expect(props.onSelectIncident).toHaveBeenCalledWith('i1');
@@ -97,17 +154,14 @@ describe('LiveMapView', () => {
     expect(lastMap().flyTo).toHaveBeenCalled();
   });
 
-  it('bật/tắt vòng phủ sóng (nhớ localStorage), 2D/3D, định vị', async () => {
+  it('không còn nút / lớp vòng bán kính trạm (backend chọn trạm theo quãng đường bộ); 2D/3D, định vị', async () => {
     renderMap();
-    const coverage = screen.getByRole('button', { name: t('liveMap.map.hideCoverage') });
-    expect(coverage).toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(coverage);
-    expect(localStorage.getItem('resq.liveMap.showStationCoverage')).toBe('0');
-    expect(screen.getByRole('button', { name: t('liveMap.map.showCoverage') })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: t('liveMap.map.hideCoverage') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('liveMap.map.showCoverage') })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: t('liveMap.layers.view2d') }));
     expect(lastMap().easeTo).toHaveBeenCalledWith({ pitch: 0, duration: 600 });
-    expect(screen.getByRole('button', { name: t('liveMap.layers.view3d') })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('liveMap.layers.view3d') })).toHaveAttribute('aria-pressed', 'false');
 
     await userEvent.click(screen.getByRole('button', { name: t('liveMap.map.recenter') }));
     expect(lastMap().fitBounds).toHaveBeenCalled();
@@ -156,12 +210,32 @@ describe('MapLayerToggle / MapLegend / helpers', () => {
     for (const [lng, lat] of pts) expect(haversineDistanceKm(10.84, 106.8, lat, lng)).toBeCloseTo(4.5, 2);
   });
 
-  it('chú thích mở / thu gọn', async () => {
+  it('chú thích mở / thu gọn (nhớ lựa chọn)', async () => {
+    mockStore.current = makeDispatchStore({ serviceArea: { enabled: true, name: 'SHTP', centerLat: 10.84, centerLng: 106.8, radiusKm: 4.5 } });
     render(<MapLegend />);
-    const toggle = () => screen.queryByRole('button', { name: t('liveMap.legend.collapse') });
-    if (!toggle()) await userEvent.click(screen.getByText(t('liveMap.legend.open')));
+    expect(screen.getByText(t('liveMap.legend.serviceAreaRadius', { km: 4.5 }))).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: t('liveMap.legend.collapse') }));
+    expect(localStorage.getItem('resq.liveMap.legendCollapsed')).toBe('1');
+    await userEvent.click(screen.getByText(t('liveMap.legend.open')));
+    expect(screen.getByRole('button', { name: t('liveMap.legend.collapse') })).toBeInTheDocument();
+  });
+
+  it('chú thích khu vực theo đúng dạng đang vẽ: đa giác / vòng tròn / tắt thì ẩn', () => {
+    const polygon = JSON.stringify({
+      type: 'Polygon',
+      coordinates: [[[106.79, 10.83], [106.81, 10.83], [106.81, 10.85], [106.79, 10.85], [106.79, 10.83]]],
+    });
+    mockStore.current = makeDispatchStore({
+      serviceArea: { enabled: true, name: 'SHTP', centerLat: 0, centerLng: 0, radiusKm: 0, boundaryGeoJson: polygon } as never,
+    });
+    const { unmount } = render(<MapLegend />);
+    // Mặc định mở (localStorage được xóa sau mỗi test).
+    expect(screen.getByRole('button', { name: t('liveMap.legend.collapse') })).toBeInTheDocument();
     expect(screen.getByText(t('liveMap.legend.serviceArea'))).toBeInTheDocument();
-    await userEvent.click(toggle()!);
-    expect(screen.getByText(t('liveMap.legend.open'))).toBeInTheDocument();
+    unmount();
+    mockStore.current = makeDispatchStore({ serviceArea: { enabled: false, name: '', centerLat: 0, centerLng: 0, radiusKm: 4 } });
+    render(<MapLegend />);
+    expect(screen.queryByText(t('liveMap.legend.serviceArea'))).not.toBeInTheDocument();
+    expect(screen.queryByText(t('liveMap.legend.serviceAreaRadius', { km: 4 }))).not.toBeInTheDocument();
   });
 });

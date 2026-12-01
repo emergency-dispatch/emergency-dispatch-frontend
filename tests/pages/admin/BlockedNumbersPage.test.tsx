@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import BlockedNumbersPage from '@/pages/admin/BlockedNumbersPage';
 import { blockedNumberService } from '@/services/admin/blockedNumberService';
-import { page, renderWithRouter, t } from '../../setup/render';
+import { expectToast, page, renderWithRouter, t } from '../../setup/render';
 import type { BlockedNumberDto } from '@/types/blockedNumber';
 
 vi.mock('@/services/admin/blockedNumberService', () => ({
@@ -70,7 +70,7 @@ describe('BlockedNumbersPage', () => {
     await userEvent.type(within(dialog).getByRole('textbox'), 'Người dân khiếu nại hợp lệ');
     await userEvent.click(within(dialog).getByRole('button', { name: t('admin.users.blocked.unblock.confirm') }));
     expect(svc.unblock).toHaveBeenCalledWith('b1', 'Người dân khiếu nại hợp lệ');
-    expect(await screen.findByRole('status')).toHaveTextContent(t('admin.users.blocked.unblock.done', { phone: '098***456' }));
+    await expectToast(t('admin.users.blocked.unblock.done', { phone: '098***456' }));
   });
 
   it('gia hạn: thời hạn ngắn hơn hạn hiện tại bị khóa, cần chọn thời hạn + lý do', async () => {
@@ -88,9 +88,7 @@ describe('BlockedNumbersPage', () => {
     expect(confirm).toBeEnabled();
     await userEvent.click(confirm);
     expect(svc.extend).toHaveBeenCalledWith('b1', 'Permanent', 'Tái phạm nhiều lần');
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      t('admin.users.blocked.extend.done', { phone: '098***456', expiry: t('admin.users.blocked.permanent') }),
-    );
+    await expectToast(t('admin.users.blocked.extend.done', { phone: '098***456', expiry: t('admin.users.blocked.permanent') }));
   });
 
   it('tìm kiếm (debounce) về trang 1', async () => {

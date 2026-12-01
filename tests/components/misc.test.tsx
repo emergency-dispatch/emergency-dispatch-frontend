@@ -50,7 +50,10 @@ describe('GpsSimulatorPanel', () => {
     render(<GpsSimulatorPanel vehicles={[v({})]} />);
     await userEvent.selectOptions(screen.getByRole('combobox'), 'v1');
     await userEvent.click(screen.getByText(t('liveMap.gpsSim.jumpToEnd')));
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/rescue-units/v1/location', { latitude: 10.85, longitude: 106.81 }));
+    // Body khớp UpdateRescueUnitLocationDto: điểm cuối tuyến, hướng 0 (không còn đoạn kế tiếp), tốc độ mặc định 40 km/h.
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith('/rescue-units/v1/location', { latitude: 10.85, longitude: 106.81, headingDegrees: 0, speedKmh: 40 }),
+    );
     expect(await screen.findByText(t('liveMap.gpsSim.arrived'))).toBeInTheDocument();
   });
 

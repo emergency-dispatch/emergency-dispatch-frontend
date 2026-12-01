@@ -1,20 +1,52 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IncidentQueuePage } from '@/pages/operator/IncidentQueuePage';
 import { IncidentAuditTimeline } from '@/components/operator/incidents/IncidentAuditTimeline';
+import { ToastHost } from '@/components/admin/common/ToastHost';
 import { incidentService } from '@/services/incidentService';
 import { makeDispatchStore, mockStore } from '../../setup/dispatchStore';
 import { makeIncident } from '../../setup/fixtures';
-import { t } from '../../setup/render';
+import { expectToast, t } from '../../setup/render';
 import type { Incident } from '@/types/incident';
 
 vi.mock('@/context/DispatchContext', () => ({ useDispatchStore: () => mockStore.current }));
-vi.mock('@/services/incidentService', () => ({ incidentService: { getAuditTrail: vi.fn() } }));
+vi.mock('@/services/incidentService', () => ({
+  incidentService: { getAuditTrail: vi.fn(), getSupplements: vi.fn(), getLinkedReports: vi.fn() },
+}));
+// Bước "Điều xe" có test riêng — ở đây chỉ kiểm tra trang chuyển sang đúng bước.
+vi.mock('@/components/operator/incidents/QueueDispatchDrawer', () => ({
+  QueueDispatchDrawer: (p: { incidentId: string; pendingCount: number; onClose: () => void; onNextCase: () => void; onOpenLiveMap: (id: string) => void }) => (
+    <div data-testid="dispatch-step">
+      dispatch:{p.incidentId} pending:{p.pendingCount}
+      <button onClick={p.onClose}>dispatch-close</button>
+      <button onClick={p.onNextCase}>next-case</button>
+      <button onClick={() => p.onOpenLiveMap(p.incidentId)}>dispatch-live-map</button>
+    </div>
+  ),
+}));
+vi.mock('@/components/operator/incidents/AutoDispatchedDrawer', () => ({
+  AutoDispatchedDrawer: (p: { incident: Incident }) => <div data-testid="auto-preview">preview:{p.incident.id}</div>,
+}));
 
-const myLock = () => ({ operatorId: 'op1', operatorName: 'Tôi', expiresAt: new Date(Date.now() + 90_000).toISOString() });
+function Probe() {
+  const loc = useLocation();
+  return <div data-testid="loc">{loc.pathname + JSON.stringify(loc.state ?? null)}</div>;
+}
 
+const QUEUE = '/dashboard/command-center/incidents';
+/** Ca chờ duyệt như backend trả: đã có mã loại chi tiết (backend tự suy theo nhóm, §31). */
+const pending = (o: Parameters<typeof makeIncident>[0] = {}) => makeIncident({ incidentTypeCode: 'FireExplosion', ...o });
+const tree = () => (
+  <MemoryRouter initialEntries={[QUEUE]}>
+    <Routes>
+      <Route path={QUEUE} element={<IncidentQueuePage />} />
+      <Route path="*" element={<Probe />} />
+    </Routes>
+    <ToastHost />
+  </MemoryRouter>
+);
 const setup = (incidents: Incident[], extra: Parameters<typeof makeDispatchStore>[0] = {}, state?: unknown) => {
   mockStore.current = makeDispatchStore({
     incidents,
@@ -25,19 +57,28 @@ const setup = (incidents: Incident[], extra: Parameters<typeof makeDispatchStore
     ...extra,
   });
   return render(
-    <MemoryRouter initialEntries={[{ pathname: '/dashboard/command-center/incidents', state }]}>
-      <IncidentQueuePage />
+    <MemoryRouter initialEntries={[{ pathname: QUEUE, state }]}>
+      <Routes>
+        <Route path={QUEUE} element={<IncidentQueuePage />} />
+        <Route path="*" element={<Probe />} />
+      </Routes>
+      <ToastHost />
     </MemoryRouter>,
   );
 };
 
+const drawerEl = () => screen.getByRole('complementary', { name: t('incidents.drawer.kicker') });
 const openDrawer = async (title = 'Cháy kho hàng') => {
   await userEvent.click(screen.getByText(title));
-  return screen.getByText(t('incidents.drawer.kicker')).closest('aside')!;
+  return drawerEl();
 };
+const approveBtn = (drawer: HTMLElement) => within(drawer).getByRole('button', { name: t('incidents.drawer.approve') });
+const jamToggle = (drawer: HTMLElement) => within(drawer).getByRole('button', { name: new RegExp(t('incidents.traffic.confirmShort')) });
 
 beforeEach(() => {
   vi.mocked(incidentService.getAuditTrail).mockResolvedValue({ items: [], totalCount: 0 } as never);
+  vi.mocked(incidentService.getSupplements).mockResolvedValue([] as never);
+  vi.mocked(incidentService.getLinkedReports).mockResolvedValue([] as never);
 });
 
 describe('IncidentQueuePage', () => {
@@ -46,77 +87,118 @@ describe('IncidentQueuePage', () => {
     expect(screen.getByText('Bạn chưa được gán trạm')).toBeInTheDocument();
   });
 
-  it('chỉ hiện sự cố chờ duyệt; mở ca → giữ khóa', async () => {
-    setup([makeIncident({ id: 'a' }), makeIncident({ id: 'b', title: 'Đã duyệt', status: 'approved' })]);
+  it('chỉ hiện sự cố chờ duyệt; mở ca → drawer thẩm định, KHÔNG giữ khóa mềm (bỏ 26/11)', async () => {
+    setup([pending({ id: 'a' }), pending({ id: 'b', title: 'Đã duyệt', status: 'approved' })]);
     expect(screen.queryByText('Đã duyệt')).not.toBeInTheDocument();
     await openDrawer();
-    expect(mockStore.current.lockIncident).toHaveBeenCalledWith('a');
-    expect(mockStore.current.setIncidentDrawerOpen).toHaveBeenCalledWith(true);
-  });
-
-  it('ca do người khác giữ → không lấy khóa, chỉ xem', async () => {
-    setup([makeIncident({ lock: { operatorId: 'op2', operatorName: 'Chị Hoa', expiresAt: new Date(Date.now() + 60_000).toISOString() } })]);
-    const drawer = await openDrawer();
     expect(mockStore.current.lockIncident).not.toHaveBeenCalled();
-    expect(within(drawer).getByRole('button', { name: t('incidents.drawer.approve') })).toBeDisabled();
+    expect(mockStore.current.setIncidentDrawerOpen).toHaveBeenLastCalledWith(true, 'right');
   });
 
-  it('mở từ thông báo (state.openIncidentId) → tự mở ca', async () => {
-    setup([makeIncident({ id: 'x1', title: 'Tin mới' })], {}, { openIncidentId: 'x1' });
-    await waitFor(() => expect(mockStore.current.lockIncident).toHaveBeenCalledWith('x1'));
-    expect(screen.getByText(t('incidents.drawer.kicker'))).toBeInTheDocument();
-  });
-
-  it('duyệt giữ nguyên cấp AI', async () => {
-    setup([makeIncident({ lock: myLock() })]);
+  it('ca còn bị người khác giữ khóa (bản cũ / app khác) → chỉ xem', async () => {
+    setup([pending({ lock: { operatorId: 'op2', operatorName: 'Chị Hoa', expiresAt: new Date(Date.now() + 60_000).toISOString() } })]);
     const drawer = await openDrawer();
-    await userEvent.click(within(drawer).getByRole('button', { name: t('incidents.drawer.approve') }));
-    expect(mockStore.current.approveIncident).toHaveBeenCalledWith('inc-1', 2, undefined, undefined, undefined);
+    expect(approveBtn(drawer)).toBeDisabled();
+    expect(within(drawer).getByText(t('incidents.drawer.decisionHint.lockedByOther', { name: 'Chị Hoa' }))).toBeInTheDocument();
+  });
+
+  it('mở từ thông báo (state.openIncidentId) → tự mở ca; openTab=linked → tab báo cáo trùng', async () => {
+    setup([pending({ id: 'x1', title: 'Tin mới', linkedReportCount: 1 })], {}, { openIncidentId: 'x1', openTab: 'linked' });
+    await waitFor(() => expect(drawerEl()).toBeInTheDocument());
+    expect(within(drawerEl()).getByRole('tab', { name: t('incidents.drawer.tabLinked', { count: 1 }) })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(incidentService.getLinkedReports).toHaveBeenCalledWith('x1'));
+  });
+
+  it('duyệt giữ nguyên cấp AI → sang bước "Điều xe"', async () => {
+    setup([pending()]);
+    const drawer = await openDrawer();
+    await userEvent.click(approveBtn(drawer));
+    expect(mockStore.current.approveIncident).toHaveBeenCalledWith('inc-1', 2, undefined, undefined, undefined, undefined, false);
+    expect(await screen.findByTestId('dispatch-step')).toHaveTextContent('dispatch:inc-1');
   });
 
   it('ghi đè cấp độ bắt buộc lý do ≥ 5 ký tự', async () => {
-    setup([makeIncident({ lock: myLock() })]);
+    setup([pending()]);
     const drawer = await openDrawer();
-    await userEvent.click(within(drawer).getByRole('button', { name: t('enums.severity.level3') }));
-    const approve = within(drawer).getByRole('button', { name: t('incidents.drawer.approve') });
-    expect(approve).toBeDisabled();
+    await userEvent.click(within(drawer).getByRole('radio', { name: new RegExp(t('enums.severity.level3')) }));
+    expect(approveBtn(drawer)).toBeDisabled();
     await userEvent.type(within(drawer).getByPlaceholderText(t('incidents.drawer.overridePlaceholder')), 'Có người mắc kẹt');
-    expect(approve).toBeEnabled();
-    await userEvent.click(approve);
-    expect(mockStore.current.approveIncident).toHaveBeenCalledWith('inc-1', 3, 'Có người mắc kẹt', undefined, undefined);
+    expect(approveBtn(drawer)).toBeEnabled();
+    await userEvent.click(approveBtn(drawer));
+    expect(mockStore.current.approveIncident).toHaveBeenCalledWith('inc-1', 3, 'Có người mắc kẹt', undefined, undefined, undefined, false);
   });
 
-  it('chưa có loại sự cố → bắt buộc chọn Cháy nổ / Tai nạn', async () => {
-    setup([makeIncident({ lock: myLock(), category: 'unknown', needsEventType: true })]);
+  it('đổi loại AI đề xuất cũng cần lý do, gửi kèm loại mới', async () => {
+    setup([pending()]);
     const drawer = await openDrawer();
-    const approve = within(drawer).getByRole('button', { name: t('incidents.drawer.approve') });
-    expect(approve).toBeDisabled();
-    await userEvent.click(within(drawer).getByRole('button', { name: t('enums.category.accident'), pressed: false }));
-    await userEvent.click(approve);
-    expect(mockStore.current.approveIncident).toHaveBeenCalledWith('inc-1', 2, undefined, 'accident', undefined);
+    await userEvent.click(within(drawer).getByRole('button', { name: new RegExp(t('enums.category.accident')), pressed: false }));
+    expect(approveBtn(drawer)).toBeDisabled();
+    await userEvent.type(within(drawer).getByPlaceholderText(t('incidents.drawer.overridePlaceholder')), 'Ảnh là va chạm xe');
+    await userEvent.click(approveBtn(drawer));
+    expect(mockStore.current.approveIncident).toHaveBeenCalledWith('inc-1', 2, 'Ảnh là va chạm xe', 'accident', undefined, 'TrafficAccident', false);
+  });
+
+  it('chưa có loại sự cố → bắt buộc chọn loại (không cần lý do)', async () => {
+    setup([pending({ category: 'unknown', needsEventType: true, incidentTypeCode: null })]);
+    const drawer = await openDrawer();
+    expect(approveBtn(drawer)).toBeDisabled();
+    expect(within(drawer).getByText(t('incidents.drawer.decisionHint.chooseType'))).toBeInTheDocument();
+    await userEvent.click(within(drawer).getByRole('button', { name: new RegExp(t('enums.category.accident')), pressed: false }));
+    await userEvent.click(approveBtn(drawer));
+    expect(mockStore.current.approveIncident).toHaveBeenCalledWith('inc-1', 2, undefined, 'accident', undefined, 'TrafficAccident', false);
   });
 
   it('AI không phân loại được → chưa chọn cấp, chọn Cấp 1 vẫn cần lý do', async () => {
-    setup([makeIncident({ lock: myLock(), aiUnclassified: true, severity: 1 })]);
+    setup([pending({ aiUnclassified: true, severity: 1 })]);
     const drawer = await openDrawer();
-    const approve = within(drawer).getByRole('button', { name: t('incidents.drawer.approve') });
-    expect(approve).toBeDisabled();
-    await userEvent.click(within(drawer).getByRole('button', { name: t('enums.severity.level1') }));
-    expect(approve).toBeDisabled();
+    expect(approveBtn(drawer)).toBeDisabled();
+    await userEvent.click(within(drawer).getByRole('radio', { name: new RegExp(t('enums.severity.level1')) }));
+    expect(approveBtn(drawer)).toBeDisabled();
     await userEvent.type(within(drawer).getByPlaceholderText(t('incidents.drawer.overridePlaceholder')), 'Đã gọi xác minh');
-    expect(approve).toBeEnabled();
+    expect(approveBtn(drawer)).toBeEnabled();
   });
 
-  it('duyệt kèm thẩm định ùn tắc', async () => {
-    setup([makeIncident({ lock: myLock(), trafficJam: { status: 'Suspected', evidence: 'Dồn ứ', reviewed: false, verifiedAt: null, verifiedByUserId: null } })]);
-    const drawer = await openDrawer();
-    await userEvent.click(within(drawer).getByRole('button', { name: t('incidents.traffic.confirm') }));
-    await userEvent.click(within(drawer).getByRole('button', { name: t('incidents.drawer.approve') }));
-    expect(mockStore.current.approveIncident).toHaveBeenCalledWith('inc-1', 2, undefined, undefined, 'Confirmed');
+  describe('ùn tắc (một nút "Có ùn tắc")', () => {
+    const suspected = { status: 'Suspected' as const, evidence: 'Dồn ứ', reviewed: false, verifiedAt: null, verifiedByUserId: null };
+
+    it('AI nghi ngờ, Operator không bấm → duyệt tự gửi Dismissed', async () => {
+      setup([pending({ trafficJam: suspected })]);
+      const drawer = await openDrawer();
+      expect(jamToggle(drawer)).toHaveAttribute('aria-pressed', 'false');
+      await userEvent.click(approveBtn(drawer));
+      expect(mockStore.current.approveIncident).toHaveBeenCalledWith('inc-1', 2, undefined, undefined, 'Dismissed', undefined, false);
+    });
+
+    it('bấm "Có ùn tắc" → gửi Confirmed + tạo điểm ùn tắc (mặc định bật, bỏ tick được)', async () => {
+      setup([pending({ trafficJam: suspected })]);
+      const drawer = await openDrawer();
+      await userEvent.click(jamToggle(drawer));
+      const hotspot = within(drawer).getByRole('checkbox', { name: new RegExp(t('incidents.traffic.createHotspot')) });
+      expect(hotspot).toBeChecked();
+      await userEvent.click(approveBtn(drawer));
+      expect(mockStore.current.approveIncident).toHaveBeenLastCalledWith('inc-1', 2, undefined, undefined, 'Confirmed', undefined, true);
+    });
+
+    it('bỏ tick tạo điểm ùn tắc → chỉ chốt Confirmed', async () => {
+      setup([pending({ trafficJam: suspected })]);
+      const drawer = await openDrawer();
+      await userEvent.click(jamToggle(drawer));
+      await userEvent.click(within(drawer).getByRole('checkbox', { name: new RegExp(t('incidents.traffic.createHotspot')) }));
+      await userEvent.click(approveBtn(drawer));
+      expect(mockStore.current.approveIncident).toHaveBeenCalledWith('inc-1', 2, undefined, undefined, 'Confirmed', undefined, false);
+    });
+
+    it('AI không thấy dấu hiệu → không gửi gì nếu Operator không bấm', async () => {
+      setup([pending({ trafficJam: null })]);
+      const drawer = await openDrawer();
+      expect(jamToggle(drawer)).toBeInTheDocument();
+      await userEvent.click(approveBtn(drawer));
+      expect(mockStore.current.approveIncident).toHaveBeenCalledWith('inc-1', 2, undefined, undefined, undefined, undefined, false);
+    });
   });
 
   it('hủy ca + chặn số', async () => {
-    setup([makeIncident({ lock: myLock() })]);
+    setup([pending()]);
     const drawer = await openDrawer();
     await userEvent.click(within(drawer).getByRole('button', { name: t('incidents.drawer.rejectTitle') }));
     await userEvent.click(within(drawer).getByRole('radio', { name: t('enums.cancellationReason.Duplicate') }));
@@ -127,18 +209,19 @@ describe('IncidentQueuePage', () => {
   });
 
   it('hủy ca kèm ghi chú, không chặn số', async () => {
-    setup([makeIncident({ lock: myLock() })]);
+    setup([pending()]);
     const drawer = await openDrawer();
     await userEvent.click(within(drawer).getByRole('button', { name: t('incidents.drawer.rejectTitle') }));
     await userEvent.type(within(drawer).getByPlaceholderText(t('incidents.drawer.rejectNotePlaceholder')), '  Thử nghiệm  ');
     await userEvent.click(within(drawer).getByRole('button', { name: t('incidents.drawer.confirmReject') }));
     expect(mockStore.current.rejectIncident).toHaveBeenCalledWith('inc-1', 'Thử nghiệm', null, 'FalseReport');
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: t('incidents.drawer.kicker') })).not.toBeInTheDocument());
   });
 
-  it('chuyển trạm: bỏ trạm đang phụ trách, cần lý do', async () => {
-    setup([makeIncident({ lock: myLock(), responsibleStationId: 'st-1' })]);
+  it('chuyển trạm: bỏ trạm đang phụ trách, cần lý do ≥ 5 ký tự', async () => {
+    setup([pending({ responsibleStationId: 'st-1' })]);
     const drawer = await openDrawer();
-    await userEvent.click(within(drawer).getByRole('button', { name: t('incidents.drawer.transfer') }));
+    await userEvent.click(within(drawer).getByRole('button', { name: new RegExp(t('incidents.drawer.transfer')) }));
     const select = within(drawer).getByRole('combobox');
     expect(within(select).queryByRole('option', { name: 'Trạm 1' })).not.toBeInTheDocument();
     await userEvent.selectOptions(select, 'st-2');
@@ -149,32 +232,63 @@ describe('IncidentQueuePage', () => {
     expect(mockStore.current.transferIncident).toHaveBeenCalledWith('inc-1', 'st-2', 'Trạm 2 gần hơn');
   });
 
-  it('hiện số điện thoại', async () => {
-    setup([makeIncident({ lock: myLock(), reporterPhone: '098***456' })]);
+  it('hiện số điện thoại (backend ghi vết)', async () => {
+    setup([pending({ reporterPhone: '098***456' })]);
     const drawer = await openDrawer();
-    await userEvent.click(within(drawer).getByRole('button', { name: t('incidents.drawer.revealPhone') }));
+    await userEvent.click(within(drawer).getByRole('button', { name: new RegExp(t('incidents.drawer.revealPhone')) }));
     expect(mockStore.current.revealReporterPhone).toHaveBeenCalledWith('inc-1');
     expect(await within(drawer).findByText('0981234567')).toBeInTheDocument();
   });
 
-  it('lỗi thao tác → hiện trong drawer; đóng drawer → nhả khóa', async () => {
-    setup([makeIncident({ lock: myLock() })]);
+  it('lỗi thao tác → hiện trong drawer, drawer vẫn mở', async () => {
+    setup([pending()]);
     vi.mocked(mockStore.current.approveIncident).mockResolvedValue({ ok: false, message: 'Đã có người duyệt' });
     const drawer = await openDrawer();
-    await userEvent.click(within(drawer).getByRole('button', { name: t('incidents.drawer.approve') }));
+    await userEvent.click(approveBtn(drawer));
     expect(await within(drawer).findByText('Đã có người duyệt')).toBeInTheDocument();
-    await userEvent.click(within(drawer).getByRole('button', { name: t('common.close') }));
-    expect(mockStore.current.releaseIncident).toHaveBeenCalledWith('inc-1');
+    expect(screen.queryByTestId('dispatch-step')).not.toBeInTheDocument();
   });
 
-  it('cảnh báo AI: lỗi, độ tin cậy thấp, YOLO sơ bộ, bất đồng engine', async () => {
+  it('đóng khi đang nhập dở → hỏi "Rời ca"; "Tiếp tục nhập" ở lại; "Rời ca" đóng', async () => {
+    setup([pending()]);
+    const drawer = await openDrawer();
+    await userEvent.click(within(drawer).getByRole('radio', { name: new RegExp(t('enums.severity.level3')) }));
+    await userEvent.type(within(drawer).getByPlaceholderText(t('incidents.drawer.overridePlaceholder')), 'Đang nhập');
+    await userEvent.click(within(drawer).getByRole('button', { name: new RegExp(t('liveMap.detail.back')) }));
+    const confirm = screen.getByRole('alertdialog', { name: t('liveMap.triage.leaveTitle') });
+    await userEvent.click(within(confirm).getByRole('button', { name: t('liveMap.triage.stay') }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(drawerEl()).toBeInTheDocument();
+    await userEvent.click(within(drawerEl()).getByRole('button', { name: new RegExp(t('liveMap.detail.back')) }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('liveMap.triage.leave') }));
+    expect(screen.queryByRole('complementary', { name: t('incidents.drawer.kicker') })).not.toBeInTheDocument();
+  });
+
+  it('chưa nhập gì → đóng ngay, không hỏi', async () => {
+    setup([pending()]);
+    const drawer = await openDrawer();
+    await userEvent.click(within(drawer).getByRole('button', { name: new RegExp(t('liveMap.detail.back')) }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: t('incidents.drawer.kicker') })).not.toBeInTheDocument();
+  });
+
+  it('ca rời khỏi hàng đợi khi đang mở (VD AI vừa tự điều phối) → đóng drawer + báo', async () => {
+    const { rerender } = setup([pending()]);
+    await openDrawer();
+    mockStore.current = makeDispatchStore({ ...mockStore.current, incidents: [pending({ status: 'approved' })] });
+    rerender(tree());
+    await expectToast(t('liveMap.triage.gone'));
+    expect(screen.queryByRole('complementary', { name: t('incidents.drawer.kicker') })).not.toBeInTheDocument();
+  });
+
+  it('cảnh báo AI: AI lỗi; độ tin cậy thấp (đo thật), YOLO sơ bộ, bất đồng engine', async () => {
     setup([
-      makeIncident({ id: 'f', title: 'AI lỗi', lock: myLock(), aiFailed: true }),
-      makeIncident({ id: 'l', title: 'Tin cậy thấp', lock: myLock(), confidenceScore: 30, aiFlags: { preliminaryYolo: true, engineDisagreement: true } }),
+      pending({ id: 'f', title: 'AI lỗi', aiFailed: true, aiVerdict: null }),
+      pending({ id: 'l', title: 'Tin cậy thấp', confidenceScore: 30, confidenceMeasured: true, aiFlags: { preliminaryYolo: true, engineDisagreement: true } }),
     ]);
     let drawer = await openDrawer('AI lỗi');
-    expect(within(drawer).getByText(t('incidents.drawer.aiFailedTitle'))).toBeInTheDocument();
-    await userEvent.click(within(drawer).getByRole('button', { name: t('common.close') }));
+    expect(within(drawer).getByText(t('incidents.drawer.aiFailedInline'))).toBeInTheDocument();
+    await userEvent.click(within(drawer).getByRole('button', { name: new RegExp(t('liveMap.detail.back')) }));
     drawer = await openDrawer('Tin cậy thấp');
     expect(within(drawer).getByText(t('incidents.drawer.lowConfidenceTitle'))).toBeInTheDocument();
     expect(within(drawer).getByText(t('incidents.drawer.preliminaryYoloTitle'))).toBeInTheDocument();
@@ -182,11 +296,36 @@ describe('IncidentQueuePage', () => {
   });
 
   it('tab lịch sử xử lý', async () => {
-    setup([makeIncident({ lock: myLock() })]);
+    setup([pending()]);
     const drawer = await openDrawer();
     await userEvent.click(within(drawer).getByRole('tab', { name: t('incidents.drawer.tabHistory') }));
     expect(incidentService.getAuditTrail).toHaveBeenCalledWith('inc-1');
     expect(await within(drawer).findByText(t('incidents.audit.empty'))).toBeInTheDocument();
+  });
+
+  describe('bước "Điều xe" sau khi duyệt', () => {
+    it('đóng → ở lại Hàng đợi kèm thông báo có lối sang Live Map', async () => {
+      const { rerender } = setup([pending()]);
+      await userEvent.click(approveBtn(await openDrawer()));
+      await screen.findByTestId('dispatch-step');
+      // Store cập nhật: ca đã duyệt, chưa có tổ ("Để sau").
+      mockStore.current = makeDispatchStore({ ...mockStore.current, incidents: [pending({ status: 'approved' })] });
+      rerender(tree());
+      await userEvent.click(screen.getByText('dispatch-close'));
+      const notice = screen.getByText(t('incidents.dispatchStep.notice.deferred', { title: 'Cháy kho hàng' })).closest('[role="status"]')!;
+      await userEvent.click(within(notice as HTMLElement).getByRole('button', { name: new RegExp(t('incidents.dispatchStep.notice.view')) }));
+      expect(screen.getByTestId('loc')).toHaveTextContent('/dashboard/command-center/live-map{"focusIncidentId":"inc-1"}');
+    });
+
+    it('"Ca tiếp theo" → mở ca chờ kế tiếp (ca leo thang trước)', async () => {
+      setup([pending(), pending({ id: 'n1', title: 'Ca thường' }), pending({ id: 'n2', title: 'Ca leo thang' })], {
+        escalatedIncidentIds: new Set(['n2']),
+      });
+      await userEvent.click(approveBtn(await openDrawer()));
+      expect(await screen.findByTestId('dispatch-step')).toHaveTextContent('pending:3');
+      await userEvent.click(screen.getByText('next-case'));
+      expect(within(drawerEl()).getAllByText('Ca leo thang').length).toBeGreaterThan(0);
+    });
   });
 });
 
@@ -210,6 +349,16 @@ describe('IncidentAuditTimeline', () => {
     expect(screen.queryByText('Tiếp nhận SOS')).not.toBeInTheDocument();
     expect(items[3]).toHaveTextContent(t('incidents.audit.unknownAction'));
     expect(screen.getByText(new RegExp(t('incidents.audit.count', { count: 10 })))).toBeInTheDocument();
+  });
+
+  it('§52 actorRole System → "Hệ thống"', async () => {
+    vi.mocked(incidentService.getAuditTrail).mockResolvedValue({
+      items: [{ id: '1', incidentId: 'i', action: 'StaleFlagged', actorRole: 'System', timestamp: '2026-10-01T01:00:00Z' }],
+      totalCount: 1,
+    } as never);
+    render(<IncidentAuditTimeline incidentId="i" />);
+    const [item] = await screen.findAllByRole('listitem');
+    expect(item).toHaveTextContent(t('incidents.audit.roles.System'));
   });
 
   it('lỗi tải → thông báo; tải lại', async () => {

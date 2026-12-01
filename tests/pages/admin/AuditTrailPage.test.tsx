@@ -60,12 +60,20 @@ describe('AuditTrailPage – tab sự cố', () => {
     expect(svc.list).toHaveBeenCalledWith({ incidentId: GUID, action: 'Verified', fromDate: undefined, toDate: undefined }, { pageIndex: 1, pageSize: 20 });
   });
 
-  it('mã sự cố gõ dở → nhắc và chưa lọc', async () => {
+  it('§38: gõ mã SC (đủ hoặc một phần) → lọc incidentCode; dán GUID → lọc incidentId', async () => {
     renderWithRouter(<AuditTrailPage />);
     await screen.findByText('Xác minh Cấp 3');
-    await userEvent.type(screen.getByPlaceholderText(t('admin.monitoring.audit.incidentIdPlaceholder')), '3fa85f64');
-    expect(await screen.findByText(t('admin.monitoring.audit.incidentIdInvalid'))).toBeInTheDocument();
-    expect(svc.list).toHaveBeenLastCalledWith(expect.objectContaining({ incidentId: undefined }), expect.anything());
+    const input = screen.getByPlaceholderText(t('admin.monitoring.audit.incidentIdPlaceholder'));
+    expect(screen.getByText(t('admin.monitoring.audit.incidentIdHint'))).toBeInTheDocument();
+    await userEvent.type(input, '0042');
+    await waitFor(() =>
+      expect(svc.list).toHaveBeenLastCalledWith(expect.objectContaining({ incidentId: undefined, incidentCode: '0042' }), { pageIndex: 1, pageSize: 20 }),
+    );
+    await userEvent.clear(input);
+    await userEvent.type(input, GUID);
+    await waitFor(() =>
+      expect(svc.list).toHaveBeenLastCalledWith(expect.objectContaining({ incidentId: GUID, incidentCode: undefined }), { pageIndex: 1, pageSize: 20 }),
+    );
   });
 
   it('drawer chi tiết: trước → sau, lọc theo sự cố', async () => {

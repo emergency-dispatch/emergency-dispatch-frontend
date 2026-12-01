@@ -3,11 +3,16 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import OverviewPage from '@/pages/admin/OverviewPage';
 import { LONG_MAINTENANCE_DAYS, overviewAdminService, type AdminOverview } from '@/services/admin/overviewAdminService';
+import { OPEN_INCIDENT_STATUSES, openIncidentAdminService } from '@/services/admin/openIncidentAdminService';
 import { renderWithRouter, t } from '../../setup/render';
 
 vi.mock('@/services/admin/overviewAdminService', async (orig) => ({
   ...(await orig<typeof import('@/services/admin/overviewAdminService')>()),
   overviewAdminService: { getOverview: vi.fn() },
+}));
+vi.mock('@/services/admin/openIncidentAdminService', async (orig) => ({
+  ...(await orig<typeof import('@/services/admin/openIncidentAdminService')>()),
+  openIncidentAdminService: { list: vi.fn(), cancel: vi.fn() },
 }));
 
 const svc = vi.mocked(overviewAdminService);
@@ -18,10 +23,18 @@ const overview = (o: Partial<AdminOverview['actionItems']> = {}): AdminOverview 
   activeStationCount: 6,
   accountCounts: { Operator: 7, RescueStaff: 42 } as AdminOverview['accountCounts'],
   citizenCount: 1234,
+  equipment: { total: 58, maintenance: 2 },
+  incidents: { active: 9, pending: 3, verified: 1, dispatched: 4, escalated: 1 },
+  recentIncidents: [
+    { id: 'i1', title: 'Cháy xưởng E2', severity: 'Level3', status: 'Dispatched', locationAddress: 'Lô E2a', createdAt: new Date().toISOString() },
+  ],
   actionItems: { stationsWithoutAvailableVehicle: [], longMaintenanceVehicles: [], outOfServiceVehicles: [], ...o },
 });
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(openIncidentAdminService.list).mockResolvedValue([]);
+});
 
 describe('OverviewPage', () => {
   it('thẻ số liệu có link lọc sẵn', async () => {
@@ -30,8 +43,39 @@ describe('OverviewPage', () => {
     expect(await screen.findByText('1234')).toBeInTheDocument();
     expect(screen.getByText(t('admin.monitoring.overview.onMission')).closest('a')).toHaveAttribute('href', '/admin/vehicles?status=on_mission');
     expect(screen.getByText('42').closest('a')).toHaveAttribute('href', '/admin/accounts?role=RescueStaff');
-    expect(screen.getByText('6').closest('a')).toHaveAttribute('href', '/admin/stations');
+    expect(screen.getByText(t('admin.monitoring.overview.activeStations')).closest('a')).toHaveAttribute('href', '/admin/stations');
+    expect(screen.getByText('1234').closest('a')).toHaveAttribute('href', '/admin/citizens');
+    // §25: thiết bị mọi trạm + số đang bảo trì.
+    const equipment = screen.getByText(t('admin.monitoring.overview.equipment')).closest('a')!;
+    expect(equipment).toHaveAttribute('href', '/admin/equipment');
+    expect(equipment).toHaveTextContent('58');
+    expect(equipment).toHaveTextContent(t('admin.monitoring.overview.equipmentMaintenance', { count: 2 }));
+    // Sự cố gần đây → xem diễn biến trong Nhật ký.
+    expect(screen.getByText('Cháy xưởng E2').closest('a')).toHaveAttribute('href', '/admin/audit-trail?incident=i1');
     expect(screen.getByText(t('admin.monitoring.overview.nothingToDo'))).toBeInTheDocument();
+  });
+
+  it('sự cố đang mở theo nhóm; bấm ô → danh sách sự cố đúng trạng thái', async () => {
+    svc.getOverview.mockResolvedValue(overview());
+    renderWithRouter(<OverviewPage />);
+    const total = (await screen.findByText(t('admin.monitoring.overview.openTotal'))).closest('button')!;
+    expect(total).toHaveTextContent('9');
+    const escalated = screen.getByText(t('admin.monitoring.overview.incidentEscalated')).closest('button')!;
+    expect(escalated).toHaveTextContent('1');
+    await userEvent.click(escalated);
+    await waitFor(() => expect(openIncidentAdminService.list).toHaveBeenCalledWith(['Escalated']));
+    await userEvent.click(screen.getByText(t('admin.monitoring.overview.incidentPending')).closest('button')!);
+    await waitFor(() => expect(openIncidentAdminService.list).toHaveBeenLastCalledWith(['Pending', 'AiProcessing', 'AiProcessed']));
+    await userEvent.click(total);
+    await waitFor(() => expect(openIncidentAdminService.list).toHaveBeenLastCalledWith(OPEN_INCIDENT_STATUSES));
+  });
+
+  it('không tải được thiết bị → "—" (không chặn cả trang)', async () => {
+    svc.getOverview.mockResolvedValue({ ...overview(), equipment: null, recentIncidents: [] });
+    renderWithRouter(<OverviewPage />);
+    const equipment = (await screen.findByText(t('admin.monitoring.overview.equipment'))).closest('a')!;
+    expect(equipment).toHaveTextContent('—');
+    expect(screen.getByText(t('admin.monitoring.overview.noRecentIncidents'))).toBeInTheDocument();
   });
 
   it('việc cần xử lý', async () => {

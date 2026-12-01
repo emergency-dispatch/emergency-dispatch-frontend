@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { SourceChip } from '@/components/operator/incidents/SourceChip';
 import { StationNotAssigned } from '@/components/operator/StationNotAssigned';
@@ -12,12 +12,17 @@ import { BackToTop } from '@/components/common/BackToTop';
 import { FireTruckIcon } from '@/components/common/FireTruckIcon';
 import { AccountStatusCell } from '@/components/admin/accounts/AccountStatusCell';
 import { DispatchTeamLabel } from '@/components/operator/teams/DispatchTeamLabel';
+import { TeamMemberChips } from '@/components/operator/teams/TeamMemberChips';
 import { ConfirmModal, DrawerFooter, DrawerShell, FormField, LockableButton, Notice, Pagination, VehicleStatusBadge } from '@/components/admin/common/ui';
 import { ReasonModal } from '@/components/admin/common/ReasonModal';
 import { DateRangeFilter, YMD_PATTERN } from '@/components/admin/common/DateRangeFilter';
 import { makeIncident } from '../setup/fixtures';
 import { UserStatus } from '@/types/auth';
 import type { Vehicle } from '@/types/vehicle';
+import type { StationTeam } from '@/types/stationTeam';
+import { makeDispatchStore, mockStore } from '../setup/dispatchStore';
+
+vi.mock('@/context/DispatchContext', () => ({ useDispatchStore: () => mockStore.current }));
 
 const t = (key: string, opts?: Record<string, unknown>) => (i18n.t as unknown as (k: string, o?: object) => string)(key, opts);
 
@@ -152,25 +157,48 @@ describe('AccountStatusCell', () => {
 });
 
 describe('DispatchTeamLabel', () => {
-  const vehicle = { id: 'v', plate: '51A-123', type: 'fire_truck' } as Vehicle;
+  const vehicle = { id: 'v', plate: '51A-123', type: 'fire_truck', unitType: 'LadderTruck' } as Vehicle;
+  const team = (extra: Partial<StationTeam>): StationTeam => ({
+    id: 't',
+    stationId: 's',
+    name: 'Tổ 1',
+    vehicleIds: ['v'],
+    vehiclePlates: ['51A-123'],
+    members: [],
+    functions: ['LadderTruck'],
+    canBeAssigned: true,
+    ...extra,
+  });
 
-  it('tổ đủ người có tổ trưởng', () => {
+  beforeEach(() => {
+    mockStore.current = makeDispatchStore();
+  });
+
+  it('tổ đủ người có tổ trưởng; chức năng theo loại xe gốc (xe thang không ghi thành xe chữa cháy)', () => {
     render(
       <DispatchTeamLabel
-        team={{ id: 't', stationId: 's', name: 'Tổ 1', vehicleIds: ['v'], vehiclePlates: ['51A-1'], members: [{ staffId: 'a', crewRole: 'commander', fullName: 'Bình' }, { staffId: 'b', crewRole: 'driver' }] }}
+        team={team({ members: [{ staffId: 'a', crewRole: 'commander', fullName: 'Bình' }, { staffId: 'b', crewRole: 'driver' }] })}
         vehicle={vehicle}
         detail={<span> · 2 km</span>}
       />,
     );
     expect(screen.getByText('Tổ 1')).toBeInTheDocument();
-    expect(screen.getByText(t('enums.teamFunction.fire_truck'))).toBeInTheDocument();
+    expect(screen.getByText(t('enums.unitType.LadderTruck'))).toBeInTheDocument();
+    expect(screen.queryByText(t('enums.unitType.FireTruck'))).not.toBeInTheDocument();
     expect(screen.getByText(`Bình · ${t('liveMap.teamLabel.members', { count: 2 })}`)).toBeInTheDocument();
     expect(screen.getByText('51A-123')).toBeInTheDocument();
     expect(screen.getByText('· 2 km')).toBeInTheDocument();
   });
 
+  it('tên chốt trên lượt điều xe (name) + hideFunction', () => {
+    render(<DispatchTeamLabel team={team({ members: [] })} vehicle={vehicle} name="Tổ cũ" hideFunction />);
+    expect(screen.getByText('Tổ cũ')).toBeInTheDocument();
+    expect(screen.queryByText('Tổ 1')).not.toBeInTheDocument();
+    expect(screen.queryByText(t('enums.unitType.LadderTruck'))).not.toBeInTheDocument();
+  });
+
   it('tổ thiếu người → cảnh báo', () => {
-    render(<DispatchTeamLabel team={{ id: 't', stationId: 's', name: 'Tổ 2', vehicleIds: ['v'], vehiclePlates: ['51A-1'], members: [{ staffId: 'a', crewRole: 'driver' }] }} vehicle={vehicle} />);
+    render(<DispatchTeamLabel team={team({ name: 'Tổ 2', members: [{ staffId: 'a', crewRole: 'driver' }] })} vehicle={vehicle} />);
     expect(screen.getByText(t('liveMap.teamLabel.understaffed', { size: 1, min: 2 }))).toBeInTheDocument();
     expect(screen.queryByText(/\(\+/)).not.toBeInTheDocument();
   });
@@ -178,12 +206,66 @@ describe('DispatchTeamLabel', () => {
   it('tổ nhiều xe → hiện biển số các xe còn lại của tổ', () => {
     render(
       <DispatchTeamLabel
-        team={{ id: 't', stationId: 's', name: 'Tổ 3', vehicleIds: ['v', 'v2', 'v3'], vehiclePlates: ['51A-123', '51A-2', '51A-3'], members: [] }}
+        team={team({ name: 'Tổ 3', vehicleIds: ['v', 'v2', 'v3'], vehiclePlates: ['51A-123', '51A-2', '51A-3'] })}
         vehicle={vehicle}
       />,
     );
     const others = screen.getByText(t('liveMap.teamLabel.sameTeam', { plates: '51A-2, 51A-3' }));
     expect(others).toHaveAttribute('title', t('liveMap.teamLabel.sameTeamTitle', { plates: '51A-2, 51A-3' }));
+  });
+
+  it('showMembers: bấm "N người" bung danh sách thành viên (tổ trưởng đầu, kèm mã NV)', async () => {
+    const onParentClick = vi.fn();
+    render(
+      <div onClick={onParentClick}>
+        <DispatchTeamLabel
+          team={team({
+            members: [
+              { staffId: 'b', crewRole: 'driver', fullName: 'An', staffCode: 'NV-0002' },
+              { staffId: 'a', crewRole: 'commander', fullName: 'Bình', staffCode: 'NV-0001' },
+            ],
+          })}
+          vehicle={vehicle}
+          showMembers
+        />
+      </div>,
+    );
+    const toggle = screen.getByRole('button', { name: new RegExp(t('liveMap.teamLabel.members', { count: 2 })) });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('NV-0001')).not.toBeInTheDocument();
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    // Bấm vào không lan ra thẻ chọn tổ.
+    expect(onParentClick).not.toHaveBeenCalled();
+    const chips = screen.getAllByText(/^(An|Bình)$/);
+    expect(chips.map((c) => c.textContent)).toEqual(['BìnhNV-0001', 'AnNV-0002']);
+  });
+});
+
+describe('TeamMemberChips', () => {
+  it('tổ trưởng đứng đầu, còn lại theo tên; thiếu tên → "chưa có tên"', () => {
+    const { container } = render(
+      <TeamMemberChips
+        members={[
+          { staffId: 'c', crewRole: 'driver', fullName: 'Cường' },
+          { staffId: 'x', crewRole: 'driver' },
+          { staffId: 'a', crewRole: 'driver', fullName: 'An' },
+          { staffId: 'l', crewRole: 'commander', fullName: 'Long', staffCode: 'NV-9' },
+        ]}
+      />,
+    );
+    const chips = Array.from(container.querySelectorAll(':scope > div > span'));
+    expect(chips[0]).toHaveTextContent('LongNV-9');
+    expect(chips[0]).toHaveAttribute('title', t('liveMap.teamLabel.leader'));
+    expect(chips.slice(1).map((c) => c.textContent)).toEqual([t('liveMap.teamLabel.unnamed'), 'An', 'Cường']);
+    expect(screen.queryByText(t('liveMap.teamLabel.noLeader'))).not.toBeInTheDocument();
+  });
+
+  it('không có tổ trưởng → cảnh báo; rỗng → không cảnh báo', () => {
+    const { rerender } = render(<TeamMemberChips members={[{ staffId: 'a', crewRole: 'driver', fullName: 'An' }]} />);
+    expect(screen.getByText(t('liveMap.teamLabel.noLeader'))).toBeInTheDocument();
+    rerender(<TeamMemberChips members={[]} />);
+    expect(screen.queryByText(t('liveMap.teamLabel.noLeader'))).not.toBeInTheDocument();
   });
 });
 

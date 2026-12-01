@@ -1,6 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { IncidentRow } from '@/components/operator/incidents/IncidentRow';
 import { IncidentQueueList } from '@/components/operator/incidents/IncidentQueueList';
@@ -8,6 +10,13 @@ import { TrafficJamReview } from '@/components/operator/incidents/TrafficJamRevi
 import { IncidentMediaGallery } from '@/components/operator/incidents/IncidentMediaGallery';
 import { ReporterMedicalCard } from '@/components/operator/incidents/ReporterMedicalCard';
 import { makeIncident } from '../../../setup/fixtures';
+import { makeDispatchStore, mockStore } from '../../../setup/dispatchStore';
+
+vi.mock('@/context/DispatchContext', () => ({ useDispatchStore: () => mockStore.current }));
+
+beforeEach(() => {
+  mockStore.current = makeDispatchStore();
+});
 import type { IncidentTrafficJam, ReporterMedicalProfile } from '@/types/incident';
 
 const t = (key: string, opts?: Record<string, unknown>) => (i18n.t as unknown as (k: string, o?: object) => string)(key, opts);
@@ -29,10 +38,11 @@ describe('IncidentRow', () => {
       />,
     );
 
-  it('hiện tiêu đề, khu vực, loại, thời gian chờ, cấp và % AI', () => {
+  it('hiện tiêu đề, mã SC, khu vực, loại, thời gian chờ, cấp và % AI', () => {
     renderRow();
     const row = screen.getByRole('button');
     expect(row).toHaveTextContent('Cháy kho hàng');
+    expect(screen.getByText('SC-261201-0001')).toHaveAttribute('title', t('incidents.code.label'));
     expect(row).toHaveTextContent('Khu Công nghệ cao');
     expect(row).toHaveTextContent(t('enums.category.fire'));
     expect(row).toHaveTextContent('12 phút');
@@ -92,6 +102,21 @@ describe('IncidentRow', () => {
     expect(screen.queryByText(t('incidents.row.trafficConfirmed'))).not.toBeInTheDocument();
   });
 
+  it('§31: loại chi tiết lấy từ danh mục qua store (VD "Khác · Tràn dầu")', () => {
+    mockStore.current = makeDispatchStore({ incidentKindLabel: () => 'Khác · Tràn dầu' });
+    renderRow({ category: 'other', incidentTypeCode: 'OilSpill' });
+    expect(screen.getByRole('button')).toHaveTextContent('Khác · Tràn dầu');
+  });
+
+  it('§31.E: lý do AI chuyển ca → chip vàng; lý do đã có chip riêng (ngoài khu vực) thì không lặp', () => {
+    const { unmount } = renderRow({ confidenceScore: 72 }, { handoverReason: 'belowThreshold', threshold: 90 });
+    expect(screen.getByText(t('incidents.row.handover.belowThreshold', { confidence: 72, threshold: 90 }))).toBeInTheDocument();
+    unmount();
+    renderRow({ isOutOfServiceArea: true }, { handoverReason: 'outOfServiceArea' });
+    expect(screen.getAllByText(t('incidents.row.outOfArea'))).toHaveLength(1);
+  });
+
+  // FE Operator không khóa nữa (26/11) nhưng vẫn hiện khóa đến từ bản cũ / app khác.
   it('khóa mềm của mình / người khác / đã hết hạn', () => {
     const lock = (operatorId: string, sec: number) => ({ operatorId, operatorName: 'Chị Lan', expiresAt: new Date(NOW + sec * 1000).toISOString() });
     const { unmount } = renderRow({ lock: lock('op1', 90) });
@@ -115,36 +140,55 @@ describe('IncidentQueueList', () => {
     selectedId: null,
     currentOperatorId: 'op1',
     onSelect: () => {},
+    tab: 'human' as const,
+    onTabChange: () => {},
+  };
+  function LocationProbe() {
+    const loc = useLocation();
+    return <div data-testid="loc">{loc.pathname + JSON.stringify(loc.state ?? null)}</div>;
+  }
+  const renderList = (props: Partial<ComponentProps<typeof IncidentQueueList>> & { incidents: ComponentProps<typeof IncidentQueueList>['incidents'] }) => {
+    // usePendingTriage đọc ca chờ duyệt từ store → đồng bộ với danh sách truyền vào.
+    mockStore.current = makeDispatchStore({ incidents: props.incidents, autoDispatchSettings: props.autoDispatchSettings ?? null });
+    return render(
+      <MemoryRouter initialEntries={['/dashboard/command-center/incidents']}>
+        <IncidentQueueList {...base} {...props} />
+        <Routes>
+          <Route path="*" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
   };
 
   it('đang tải', () => {
-    render(<IncidentQueueList {...base} incidents={[]} isLoading />);
+    renderList({ incidents: [], isLoading: true });
     expect(screen.getByText(t('incidents.queue.loading'))).toBeInTheDocument();
   });
 
-  it('rỗng + lỗi tải', () => {
-    render(<IncidentQueueList {...base} incidents={[]} loadError="Mất kết nối" />);
+  it('rỗng + lỗi tải; còn ca đang xử lý → mời sang Live Map', async () => {
+    const onOpenLiveMap = vi.fn();
+    renderList({ incidents: [], loadError: 'Mất kết nối', activeIncidentCount: 3, onOpenLiveMap });
     expect(screen.getByText(t('incidents.queue.empty'))).toBeInTheDocument();
     expect(screen.getByText('Mất kết nối')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(t('incidents.queue.emptyFollowUp', { count: 3 })) }));
+    expect(onOpenLiveMap).toHaveBeenCalled();
   });
 
-  it('không có ca leo thang → danh sách phẳng, chọn được', async () => {
+  it('không có ca leo thang → danh sách phẳng, chọn được; tự điều phối tắt → không có tab', async () => {
     const onSelect = vi.fn();
-    render(<IncidentQueueList {...base} onSelect={onSelect} incidents={[makeIncident({ id: 'a', title: 'A' }), makeIncident({ id: 'b', title: 'B' })]} />);
+    renderList({ onSelect, incidents: [makeIncident({ id: 'a', title: 'A' }), makeIncident({ id: 'b', title: 'B' })] });
     expect(screen.getByText(t('incidents.queue.columnIncident'))).toBeInTheDocument();
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
     await userEvent.click(screen.getByText('B'));
     expect(onSelect).toHaveBeenCalledWith('b');
   });
 
   it('tách nhóm leo thang lên đầu', () => {
-    render(
-      <IncidentQueueList
-        {...base}
-        escalatedIds={new Set(['b'])}
-        incidents={[makeIncident({ id: 'a', title: 'A' }), makeIncident({ id: 'b', title: 'B' }), makeIncident({ id: 'c', title: 'C' })]}
-      />,
-    );
+    renderList({
+      escalatedIds: new Set(['b']),
+      incidents: [makeIncident({ id: 'a', title: 'A' }), makeIncident({ id: 'b', title: 'B' }), makeIncident({ id: 'c', title: 'C' })],
+    });
     const escalated = screen.getByRole('region', { name: t('incidents.queue.escalatedSection') });
     const waiting = screen.getByRole('region', { name: t('incidents.queue.waitingSection') });
     expect(within(escalated).getAllByRole('button').map((b) => b.textContent)).toEqual([expect.stringContaining('B')]);
@@ -152,8 +196,77 @@ describe('IncidentQueueList', () => {
   });
 
   it('chỉ có ca leo thang → không có nhóm chờ', () => {
-    render(<IncidentQueueList {...base} escalatedIds={new Set(['a'])} incidents={[makeIncident({ id: 'a' })]} />);
+    renderList({ escalatedIds: new Set(['a']), incidents: [makeIncident({ id: 'a' })] });
     expect(screen.queryByRole('region', { name: t('incidents.queue.waitingSection') })).not.toBeInTheDocument();
+  });
+
+  it('§66: số ca backend chưa trả cộng vào số đếm và có dòng nhắc', () => {
+    renderList({ incidents: [makeIncident({ id: 'a' })], hiddenCount: 4 });
+    expect(screen.getByText(t('incidents.queue.hiddenMore', { count: 4 }))).toBeInTheDocument();
+  });
+
+  describe('AI tự điều phối bật → 3 tab', () => {
+    const settings = { enabled: true, minConfidence: 0.9 };
+    const incidents = [
+      makeIncident({ id: 'ai', title: 'AI đang làm', aiPending: true }),
+      makeIncident({ id: 'low', title: 'Dưới ngưỡng', confidenceScore: 70, confidenceMeasured: true }),
+    ];
+
+    it('tab "Cần bạn xử lý": chỉ ca AI chuyển lại, kèm lý do; số đếm từng tab', async () => {
+      const onTabChange = vi.fn();
+      renderList({ incidents, autoDispatchSettings: settings, onTabChange });
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs.map((tab) => tab.textContent)).toEqual([
+        `${t('incidents.queue.tabs.human')}1`,
+        `${t('incidents.queue.tabs.ai')}1`,
+        `${t('incidents.queue.tabs.dispatched')}0`,
+      ]);
+      expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByText('Dưới ngưỡng')).toBeInTheDocument();
+      expect(screen.queryByText('AI đang làm')).not.toBeInTheDocument();
+      expect(screen.getByText(t('incidents.row.handover.belowThreshold', { confidence: 70, threshold: 90 }))).toBeInTheDocument();
+      await userEvent.click(tabs[1]);
+      expect(onTabChange).toHaveBeenCalledWith('ai');
+    });
+
+    it('tab "AI đang phân tích": thẻ AI, nút "Mở ca" (không chặn AI)', async () => {
+      const onSelect = vi.fn();
+      renderList({ incidents, autoDispatchSettings: settings, tab: 'ai', onSelect });
+      expect(screen.getByText(t('incidents.queue.aiTabHint'))).toBeInTheDocument();
+      expect(screen.getByText('AI đang làm')).toBeInTheDocument();
+      expect(screen.queryByText('Dưới ngưỡng')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: t('layout.aiLane.takeOver') }));
+      expect(onSelect).toHaveBeenCalledWith('ai');
+    });
+
+    it('tab "AI đã điều phối": ca không còn tổ nào lên đầu, bấm → Live Map giao lại; ca còn tổ → xem nhanh', async () => {
+      const onOpenAutoDispatched = vi.fn();
+      renderList({
+        incidents: [],
+        autoDispatchSettings: settings,
+        tab: 'dispatched',
+        onOpenAutoDispatched,
+        autoDispatchedIncidents: [
+          makeIncident({ id: 'ok', title: 'Còn tổ', status: 'approved', assignedVehicleIds: ['v1'] }),
+          makeIncident({ id: 'none', title: 'Hết tổ', status: 'approved', assignedVehicleIds: ['v2'], reportedVehicleIds: ['v2'] }),
+        ],
+      });
+      expect(screen.getByText(t('incidents.queue.reassignHint', { count: 1 }))).toBeInTheDocument();
+      const titles = screen.getAllByText(/Còn tổ|Hết tổ/).map((e) => e.textContent);
+      expect(titles).toEqual(['Hết tổ', 'Còn tổ']);
+      await userEvent.click(screen.getByText('Còn tổ'));
+      expect(onOpenAutoDispatched).toHaveBeenCalledWith('ok');
+      await userEvent.click(screen.getByText('Hết tổ'));
+      expect(screen.getByTestId('loc')).toHaveTextContent('/dashboard/command-center/live-map{"focusIncidentId":"none"}');
+    });
+
+    it('tab người trống mà AI đang làm → lối sang tab AI', async () => {
+      const onTabChange = vi.fn();
+      renderList({ incidents: [incidents[0]], autoDispatchSettings: settings, onTabChange });
+      expect(screen.getByText(t('incidents.queue.empty'))).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: new RegExp(t('incidents.queue.aiWorking', { count: 1 })) }));
+      expect(onTabChange).toHaveBeenCalledWith('ai');
+    });
   });
 });
 
@@ -217,10 +330,12 @@ describe('IncidentMediaGallery', () => {
     expect(screen.getByText(t('incidents.media.none'))).toBeInTheDocument();
   });
 
-  it('1 ảnh → không có nút chuyển', () => {
+  it('1 ảnh → chỉ có nút phóng to, không có nút chuyển / thumbnail', async () => {
     render(<IncidentMediaGallery media={[{ url: 'a.jpg', type: 'image' }]} title="X" />);
     expect(screen.getByRole('img')).toHaveAttribute('src', 'a.jpg');
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([t('incidents.media.zoom')]);
+    await userEvent.click(screen.getByRole('button', { name: t('incidents.media.zoom') }));
+    expect(screen.getAllByRole('img', { name: /X/ }).length).toBeGreaterThan(1);
   });
 
   it('nhiều media → chuyển vòng tròn và chọn thumbnail', async () => {

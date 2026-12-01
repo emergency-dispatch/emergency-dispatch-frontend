@@ -7,14 +7,20 @@ vi.mock('@/services/apiClient', async (importOriginal) => (await import('../setu
 
 const api = apiClient as unknown as { get: Mock; post: Mock; put: Mock; delete: Mock };
 
-const teamDto = (id: string, stationId: string, members: Array<[string, string]> = []) => ({
+// Cùng cấu trúc StationTeamDto của backend (§34: rescueUnitIds / functions / canBeAssigned).
+const teamDto = (id: string, stationId: string, members: Array<[string, string]> = [], extra: Record<string, unknown> = {}) => ({
   id,
   stationId,
   name: `Tổ ${id}`,
+  rescueUnitIds: [],
+  rescueUnitPlates: [],
   rescueUnitId: null,
   rescueUnitPlate: null,
-  members: members.map(([staffId, crewRole]) => ({ staffId, fullName: staffId, phoneNumber: null, crewRole })),
+  members: members.map(([staffId, crewRole]) => ({ staffId, staffCode: `NV-${staffId}`, fullName: staffId, phoneNumber: null, crewRole })),
   isUnderstaffed: false,
+  functions: [],
+  canBeAssigned: false,
+  ...extra,
 });
 
 let svc: typeof Service;
@@ -34,7 +40,16 @@ describe('stationTeamService', () => {
   it('loadTeams bỏ qua trạm lỗi (403) và map vai trò', async () => {
     api.get.mockImplementation((url: string) =>
       url === '/stations/s1/teams'
-        ? Promise.resolve(apiOk([teamDto('t1', 's1', [['u1', 'Commander'], ['u2', 'Medic']])]))
+        ? Promise.resolve(
+            apiOk([
+              teamDto('t1', 's1', [['u1', 'Commander'], ['u2', 'Medic']], {
+                rescueUnitIds: ['v1'],
+                rescueUnitPlates: ['51A-1'],
+                functions: ['FireTruck'],
+                canBeAssigned: true,
+              }),
+            ]),
+          )
         : Promise.reject(new Error('403')),
     );
     const listener = vi.fn();
@@ -46,13 +61,33 @@ describe('stationTeamService', () => {
         id: 't1',
         stationId: 's1',
         name: 'Tổ t1',
-        vehicleIds: [],
-        vehiclePlates: [],
+        vehicleIds: ['v1'],
+        vehiclePlates: ['51A-1'],
         members: [
-          { staffId: 'u1', crewRole: 'commander', fullName: 'u1' },
-          { staffId: 'u2', crewRole: 'medic', fullName: 'u2' },
+          { staffId: 'u1', crewRole: 'commander', fullName: 'u1', staffCode: 'NV-u1' },
+          { staffId: 'u2', crewRole: 'medic', fullName: 'u2', staffCode: 'NV-u2' },
         ],
+        functions: ['FireTruck'],
+        canBeAssigned: true,
       },
+    ]);
+  });
+
+  it('backend cũ: một xe (rescueUnitId), chưa có functions / canBeAssigned → suy có xe + có người', async () => {
+    const legacy = (id: string, unit: string | null, members: Array<[string, string]>) => {
+      const dto: Record<string, unknown> = teamDto(id, 's1', members, { rescueUnitId: unit, rescueUnitPlate: unit && `P-${unit}` });
+      delete dto.rescueUnitIds;
+      delete dto.rescueUnitPlates;
+      delete dto.functions;
+      delete dto.canBeAssigned;
+      return dto;
+    };
+    api.get.mockResolvedValue(apiOk([legacy('t1', 'v1', [['u1', 'Driver']]), legacy('t2', 'v2', []), legacy('t3', null, [['u3', 'Driver']])]));
+    await svc.loadTeams(['s1']);
+    expect(svc.getSnapshot().teams.map((t) => [t.id, t.vehicleIds, t.vehiclePlates, t.functions, t.canBeAssigned])).toEqual([
+      ['t1', ['v1'], ['P-v1'], [], true],
+      ['t2', ['v2'], ['P-v2'], [], false],
+      ['t3', [], [], [], false],
     ]);
   });
 
@@ -62,7 +97,7 @@ describe('stationTeamService', () => {
       return Promise.resolve(
         apiOk(
           config!.params.pageIndex === 1
-            ? { items: [{ id: 'u1', fullName: 'A', status: 'Suspended', stationId: 's1' }], hasNextPage: true }
+            ? { items: [{ id: 'u1', staffCode: 'NV-0001', fullName: 'A', status: 'Suspended', stationId: 's1' }], hasNextPage: true }
             : { items: [{ id: 'u2', fullName: 'B', status: 'Active', phoneNumber: '098' }], hasNextPage: false },
         ),
       );
@@ -71,8 +106,8 @@ describe('stationTeamService', () => {
     await svc.loadStaff();
     expect(api.get).toHaveBeenCalledWith('/users', { params: { role: 'RescueStaff', pageIndex: 2, pageSize: 100 } });
     expect(svc.getSnapshot().staff).toEqual([
-      { id: 'u1', fullName: 'A', phoneNumber: '', isLocked: true, stationId: 's1', teamId: null },
-      { id: 'u2', fullName: 'B', phoneNumber: '098', isLocked: false, stationId: null, teamId: 't1' },
+      { id: 'u1', staffCode: 'NV-0001', fullName: 'A', phoneNumber: '', isLocked: true, stationId: 's1', teamId: null },
+      { id: 'u2', staffCode: null, fullName: 'B', phoneNumber: '098', isLocked: false, stationId: null, teamId: 't1' },
     ]);
   });
 
@@ -93,8 +128,8 @@ describe('stationTeamService', () => {
     await svc.loadUnassignedStaff();
     expect(api.get).toHaveBeenCalledWith('/users/unassigned-staff', { params: { pageIndex: 2, pageSize: 100 } });
     expect(svc.getSnapshot().staff).toEqual([
-      { id: 'u1', fullName: 'A', phoneNumber: '', isLocked: false, stationId: 's1', teamId: null },
-      { id: 'u2', fullName: 'B', phoneNumber: '', isLocked: false, stationId: null, teamId: null },
+      { id: 'u1', staffCode: null, fullName: 'A', phoneNumber: '', isLocked: false, stationId: 's1', teamId: null },
+      { id: 'u2', staffCode: null, fullName: 'B', phoneNumber: '', isLocked: false, stationId: null, teamId: null },
     ]);
   });
 
@@ -146,7 +181,7 @@ describe('stationTeamService', () => {
         apiOk(
           url === '/stations/s1/teams'
             ? [{ ...teamDto('t1', 's1'), rescueUnitIds: ['v1', 'v2'], rescueUnitPlates: ['51A-1', '51A-2'], rescueUnitId: 'v1', rescueUnitPlate: '51A-1' }]
-            : [{ ...teamDto('t2', 's2'), rescueUnitId: 'v9', rescueUnitPlate: '51A-9' }],
+            : [{ ...teamDto('t2', 's2'), rescueUnitIds: undefined, rescueUnitPlates: undefined, rescueUnitId: 'v9', rescueUnitPlate: '51A-9' }],
         ),
       ),
     );

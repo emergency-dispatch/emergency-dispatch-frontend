@@ -7,7 +7,7 @@ import { accountAdminService } from '@/services/admin/accountAdminService';
 import { citizenAdminService } from '@/services/admin/citizenAdminService';
 import { stationAdminService } from '@/services/admin/stationAdminService';
 import { UserRole, UserStatus, type UserResponseDto } from '@/types/auth';
-import { page, renderWithRouter, t } from '../../setup/render';
+import { expectToast, page, renderWithRouter, t } from '../../setup/render';
 
 vi.mock('@/services/admin/accountAdminService', () => ({
   accountAdminService: { listAccounts: vi.fn(), create: vi.fn(), update: vi.fn(), lock: vi.fn(), unlock: vi.fn(), remove: vi.fn() },
@@ -64,7 +64,7 @@ describe('AccountsPage', () => {
     await userEvent.click(within(row).getByRole('button', { name: t('admin.users.table.lock') }));
     await userEvent.type(screen.getByRole('dialog').querySelector('textarea')!, 'Vi phạm quy định');
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t('admin.users.action.lock.confirm') }));
-    expect(await screen.findByRole('status')).toHaveTextContent(t('admin.users.done.lock', { name: 'Lan Operator' }));
+    await expectToast(t('admin.users.done.lock', { name: 'Lan Operator' }));
     expect(acc.listAccounts).toHaveBeenCalledTimes(2);
   });
 
@@ -83,7 +83,7 @@ describe('AccountsPage', () => {
     const row = (await screen.findByText('Lan Operator')).closest('tr')!;
     await userEvent.click(within(row).getByRole('button', { name: t('admin.users.table.edit') }));
     await userEvent.click(screen.getByRole('button', { name: t('admin.users.form.saveChanges') }));
-    expect(await screen.findByRole('status')).toHaveTextContent(t('admin.users.accounts.updated', { name: 'Lan Mới' }));
+    await expectToast(t('admin.users.accounts.updated', { name: 'Lan Mới' }));
   });
 
   it('điều chuyển trạm', async () => {
@@ -96,7 +96,7 @@ describe('AccountsPage', () => {
     await waitFor(() => expect(within(select).getByRole('option', { name: 'Trạm B' })).toBeInTheDocument());
     await userEvent.selectOptions(select, 's2');
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t('admin.users.transfer.confirm') }));
-    expect(await screen.findByRole('status')).toHaveTextContent(t('admin.users.accounts.transferred', { name: 'Hùng Cứu Hộ', station: 'Trạm B' }));
+    await expectToast(t('admin.users.accounts.transferred', { name: 'Hùng Cứu Hộ', station: 'Trạm B' }));
   });
 
   it('lỗi tải danh sách', async () => {
@@ -120,7 +120,7 @@ describe('CitizensPage', () => {
     await userEvent.click(screen.getByRole('button', { name: t('admin.users.citizens.unlock') }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t('admin.users.action.unlock.confirm') }));
     expect(acc.unlock).toHaveBeenCalledWith('c1');
-    expect(await screen.findByRole('status')).toHaveTextContent(t('admin.users.done.unlock', { name: 'Dân A' }));
+    await expectToast(t('admin.users.done.unlock', { name: 'Dân A' }));
   });
 
   it('lọc trạng thái', async () => {

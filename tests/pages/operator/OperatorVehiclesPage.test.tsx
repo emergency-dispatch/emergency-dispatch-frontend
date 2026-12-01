@@ -8,7 +8,8 @@ import { liveMapService } from '@/services/liveMapService';
 import { useTeamByVehicle } from '@/hooks/useStationTeams';
 import { makeDispatchStore, mockStore } from '../../setup/dispatchStore';
 import { makeIncident } from '../../setup/fixtures';
-import { t } from '../../setup/render';
+import { ToastHost } from '@/components/admin/common/ToastHost';
+import { expectToast, t } from '../../setup/render';
 import type { Vehicle } from '@/types/vehicle';
 
 vi.mock('@/context/DispatchContext', () => ({ useDispatchStore: () => mockStore.current }));
@@ -43,6 +44,7 @@ const renderPage = (stationId: string | null = 'st-1') =>
           <Route path="/dashboard/command-center/vehicles" element={<VehiclesPage />} />
           <Route path="*" element={<Probe />} />
         </Routes>
+        <ToastHost />
       </MemoryRouter>
     </AuthContext.Provider>,
   );
@@ -53,7 +55,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockStore.current = makeDispatchStore({ vehicles, incidents: [makeIncident({ id: 'inc-1', title: 'Cháy xưởng', status: 'approved' })] });
   vi.mocked(useTeamByVehicle).mockReturnValue(
-    new Map([['a', { id: 't1', stationId: 'st-1', name: 'Tổ Alpha', vehicleIds: ['a'], vehiclePlates: ['51A-1'], members: [{ staffId: 'x', crewRole: 'commander', fullName: 'Tuấn' }] }]]),
+    new Map([['a', { id: 't1', stationId: 'st-1', name: 'Tổ Alpha', vehicleIds: ['a'], vehiclePlates: ['51A-1'], members: [{ staffId: 'x', crewRole: 'commander', fullName: 'Tuấn' }], functions: ['FireTruck'], canBeAssigned: true }]]),
   );
   vi.mocked(liveMapService.getRescueUnit).mockResolvedValue({ unitType: 'LadderTruck' } as never);
 });
@@ -112,7 +114,7 @@ describe('Operator VehiclesPage', () => {
     const dialog = screen.getByRole('dialog');
     await userEvent.click(within(dialog).getAllByRole('button').slice(-1)[0]!);
     expect(mockStore.current.setVehicleStatus).toHaveBeenCalledWith('a', 'Maintenance');
-    expect(await screen.findByRole('status')).toHaveTextContent(t('vehicles.page.setMaintenanceDone', { plate: '51A-001' }));
+    await expectToast(t('vehicles.page.setMaintenanceDone', { plate: '51A-001' }));
   });
 
   it('đổi trạng thái thất bại', async () => {
@@ -131,7 +133,7 @@ describe('Operator VehiclesPage', () => {
     await userEvent.type(within(drawer).getByPlaceholderText(t('vehicles.form.platePlaceholder')), '51c-777');
     await userEvent.click(within(drawer).getByRole('button', { name: t('vehicles.form.save') }));
     expect(mockStore.current.saveVehicle).toHaveBeenCalledWith({ plateNumber: '51c-777', unitType: 'FireTruck', stationId: 'st-1' }, undefined);
-    expect(await screen.findByRole('status')).toHaveTextContent(t('vehicles.page.created', { plate: '51C-777' }));
+    await expectToast(t('vehicles.page.created', { plate: '51C-777' }));
   });
 
   it('sửa xe: đọc chủng loại gốc; biển số trùng hiện dưới ô', async () => {

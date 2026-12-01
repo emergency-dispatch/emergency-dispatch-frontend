@@ -108,7 +108,7 @@ describe('StaffPage', () => {
   it('từ chối lệnh: lý do khác cần ghi chú ≥ 5 ký tự', async () => {
     disp.getMyAssignments.mockResolvedValue({ success: true, message: '', data: [assignment()] } as never);
     renderPage();
-    await userEvent.click(await screen.findByText('Từ Chối Lệnh '));
+    await userEvent.click(await screen.findByRole('button', { name: 'Từ Chối Lệnh' }));
     const select = screen.getByRole('combobox');
     await userEvent.selectOptions(select, 'Other');
     await userEvent.click(screen.getByText('Xác Nhận Từ Chối Lệnh'));

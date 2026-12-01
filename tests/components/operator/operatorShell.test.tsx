@@ -33,18 +33,52 @@ beforeEach(() => {
 });
 
 describe('OperatorSidebar', () => {
-  it('4 mục điều hướng, badge số sự cố chờ duyệt, mục đang mở', () => {
+  it('5 mục điều hướng; badge đỏ = ca chờ người thẩm định (+ ca backend chưa trả, §66); mục đang mở', () => {
     mockStore.current = makeDispatchStore({
       incidents: [makeIncident({ id: 'a' }), makeIncident({ id: 'b' }), makeIncident({ id: 'c', status: 'approved' })],
+      queueHiddenCount: 5,
     });
     renderAt(<OperatorSidebar />, '/dashboard/command-center/incidents');
     const links = screen.getAllByRole('link');
-    expect(links).toHaveLength(4);
-    expect(links[1]).toHaveAttribute('title', t('layout.nav.incidentQueue'));
-    expect(links[1]).toHaveAttribute('href', '/dashboard/command-center/incidents');
-    expect(links[1]).toHaveTextContent('2');
+    expect(links.map((l) => l.getAttribute('href'))).toEqual([
+      '/dashboard/command-center/live-map',
+      '/dashboard/command-center/incidents',
+      '/dashboard/command-center/completion',
+      '/dashboard/command-center/station-teams',
+      '/dashboard/command-center/vehicles',
+    ]);
+    expect(links[1]).toHaveAttribute('title', `${t('layout.nav.incidentQueue')} (7)`);
+    expect(links[1]).toHaveTextContent('7');
     expect(links[1]).toHaveClass('bg-red-50');
     expect(links[0]).not.toHaveClass('bg-red-50');
+  });
+
+  it('§31.E: ca AI đang phân tích không tính vào badge; ca AI chuyển lại thì tính', () => {
+    mockStore.current = makeDispatchStore({
+      autoDispatchSettings: { enabled: true, minConfidence: 0.9 },
+      incidents: [
+        makeIncident({ id: 'ai', aiPending: true }),
+        makeIncident({ id: 'low', confidenceScore: 60, confidenceMeasured: true }),
+        makeIncident({ id: 'op', source: 'PhoneCall' }),
+      ],
+    });
+    renderAt(<OperatorSidebar />);
+    expect(screen.getAllByRole('link')[1]).toHaveAttribute('title', `${t('layout.nav.incidentQueue')} (2)`);
+  });
+
+  it('§26.2: badge vàng Nghiệm thu = ca đang xử lý còn tổ chưa nghiệm thu', () => {
+    const assignment = (status: string) => ({ id: status, status }) as never;
+    mockStore.current = makeDispatchStore({
+      incidents: [makeIncident({ id: 'x', status: 'approved' }), makeIncident({ id: 'y', status: 'approved' })],
+      assignmentsByIncident: new Map([
+        ['x', [assignment('OnScene')]],
+        ['y', [assignment('Completed')]],
+      ]),
+    });
+    renderAt(<OperatorSidebar />);
+    const completion = screen.getAllByRole('link')[2];
+    expect(completion).toHaveTextContent('1');
+    expect(completion.querySelector('.bg-amber-500')).not.toBeNull();
   });
 
   it('trên 99 → 99+', () => {
