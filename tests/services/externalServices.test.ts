@@ -148,6 +148,30 @@ describe('mapboxService', () => {
     });
   });
 
+  // Form trạm Admin / form Operator tạo sự cố: không tra được thì nhận null (không đoán qua nội dung chuỗi).
+  describe('tryReverseGeocode', () => {
+    it('Mapbox có kết quả → trả địa chỉ', async () => {
+      fetchMock.mockReturnValue(json({ features: [{ place_name: 'Hẻm 192 Đường Man Thiện' }] }));
+      await expect(mapboxService.tryReverseGeocode(106.79332, 10.85175)).resolves.toBe('Hẻm 192 Đường Man Thiện');
+    });
+
+    it('Mapbox rỗng → OSM có kết quả', async () => {
+      fetchMock.mockReturnValueOnce(json({ features: [] })).mockReturnValueOnce(json({ display_name: 'OSM addr' }));
+      await expect(mapboxService.tryReverseGeocode(106.8, 10.84)).resolves.toBe('OSM addr');
+    });
+
+    it('cả hai nguồn lỗi → null, không trả địa chỉ mặc định', async () => {
+      fetchMock.mockRejectedValueOnce(new Error('x')).mockRejectedValueOnce(new Error('y'));
+      await expect(mapboxService.tryReverseGeocode(106.8, 10.84)).resolves.toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('Mapbox lỗi HTTP, OSM không có display_name → null', async () => {
+      fetchMock.mockReturnValueOnce(json({}, false, 500)).mockReturnValueOnce(json({}));
+      await expect(mapboxService.tryReverseGeocode(1, 2)).resolves.toBeNull();
+    });
+  });
+
   describe('forwardGeocode', () => {
     it('chuỗi rỗng → null', async () => {
       await expect(mapboxService.forwardGeocode('   ')).resolves.toBeNull();

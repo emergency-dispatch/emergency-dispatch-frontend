@@ -137,11 +137,11 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
     const seq = ++geocodeSeq.current;
     setGeocoding(true);
     setGeocodeMiss(false);
-    const address = await mapboxService.reverseGeocode(longitude, latitude);
+    const address = await mapboxService.tryReverseGeocode(longitude, latitude);
     if (seq !== geocodeSeq.current) return;
     setGeocoding(false);
-    // Không tìm được thì service trả chuỗi "Tọa độ (...)" — giữ nguyên địa chỉ đang có để Admin tự nhập.
-    if (address.startsWith('Tọa độ (')) setGeocodeMiss(true);
+    // Không tra được → giữ nguyên địa chỉ đang có, nhắc Admin tự nhập (không điền địa chỉ mặc định).
+    if (address === null) setGeocodeMiss(true);
     else setForm((f) => ({ ...f, address: address.slice(0, ADDRESS_MAX) }));
   };
 

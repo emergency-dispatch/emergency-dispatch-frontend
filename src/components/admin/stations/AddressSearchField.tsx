@@ -4,8 +4,8 @@ import { inputClass } from '../common/styles';
 import { useDebouncedValue } from '../common/hooks';
 import {
   mergeSuggestions,
-  searchAddress,
   searchOpenStreetMap,
+  searchPlaces,
   type AddressSuggestion,
 } from '../../../services/admin/geocodeService';
 import { useTranslation } from '../../../i18n';
@@ -14,8 +14,8 @@ const MIN_QUERY_LENGTH = 4;
 
 type SearchFn = (query: string, signal: AbortSignal) => Promise<AddressSuggestion[]>;
 
-// §43: đang gõ chỉ dùng Mapbox (OpenStreetMap cấm gợi ý khi gõ).
-const searchWhileTyping: SearchFn = (query, signal) => searchAddress(query, signal, { fallbackToNominatim: false });
+// §43: đang gõ chỉ dùng Mapbox (OpenStreetMap cấm gợi ý khi gõ). Search Box có cả địa điểm (trường, công ty…).
+const searchWhileTyping: SearchFn = (query, signal) => searchPlaces(query, signal);
 
 interface AddressSearchFieldProps {
   value: string;

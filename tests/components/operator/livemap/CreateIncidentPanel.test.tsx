@@ -16,7 +16,7 @@ import { t } from '../../../setup/render';
 vi.mock('@/context/DispatchContext', () => ({ useDispatchStore: () => mockStore.current }));
 vi.mock('@/services/mapboxService', async (orig) => ({
   ...(await orig<typeof import('@/services/mapboxService')>()),
-  mapboxService: { reverseGeocode: vi.fn() },
+  mapboxService: { tryReverseGeocode: vi.fn() },
 }));
 vi.mock('@/services/mediaService', () => ({ mediaService: { upload: vi.fn() } }));
 vi.mock('@/services/admin/geocodeService', async (importOriginal) => {
@@ -62,7 +62,7 @@ const fillRequired = async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   mockStore.current = makeDispatchStore();
-  vi.mocked(mapboxService.reverseGeocode).mockResolvedValue('Đường D1, Khu CNC');
+  vi.mocked(mapboxService.tryReverseGeocode).mockResolvedValue('Đường D1, Khu CNC');
 });
 
 describe('CreateIncidentPanel', () => {
@@ -100,6 +100,31 @@ describe('CreateIncidentPanel', () => {
     await waitFor(() => expect(p.onCreated).toHaveBeenCalledWith(expect.objectContaining({ incidentId: 'new', title: 'Đường D1, Khu CNC' })));
     // Tạo xong → xóa nháp.
     expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull();
+  });
+
+  it('tra ngược không ra địa chỉ (null) → ô địa chỉ trống + nhắc nhập tay, không điền địa chỉ mặc định', async () => {
+    vi.mocked(mapboxService.tryReverseGeocode).mockResolvedValueOnce('Đường D1, Khu CNC').mockResolvedValueOnce(null);
+    const { rerender } = renderAs(<CreateIncidentPanel {...props({ position: inside })} />);
+    // Đang tra thì ô hiện chữ "Đang lấy địa chỉ…" → lấy ô theo giá trị sau khi tra xong.
+    const addressInput = await screen.findByDisplayValue('Đường D1, Khu CNC');
+    expect(screen.queryByText(t('liveMap.create.addressNotFound'))).not.toBeInTheDocument();
+
+    // Dời ghim tới chỗ tra không ra → xóa địa chỉ của ghim cũ (không còn đúng), hiện câu nhắc.
+    const moved = { lat: inside.lat + 0.001, lng: inside.lng };
+    rerender(<CreateIncidentPanel {...props({ position: moved })} />);
+    expect(await screen.findByText(t('liveMap.create.addressNotFound'))).toBeInTheDocument();
+    expect(addressInput).toHaveValue('');
+    expect(mapboxService.tryReverseGeocode).toHaveBeenLastCalledWith(moved.lng, moved.lat);
+
+    // Bấm tạo khi chưa nhập địa chỉ → báo thiếu địa chỉ, không gửi.
+    await fillRequired();
+    await userEvent.click(screen.getByRole('button', { name: t('liveMap.create.submit') }));
+    expect(screen.getByText(t('liveMap.create.requiredAddress'))).toBeInTheDocument();
+    expect(mockStore.current.createOperatorIncident).not.toHaveBeenCalled();
+
+    // Operator tự gõ → câu nhắc ẩn.
+    await userEvent.type(addressInput, 'Cổng KCNC');
+    expect(screen.queryByText(t('liveMap.create.addressNotFound'))).not.toBeInTheDocument();
   });
 
   it('ghi chú < 5 ký tự → lỗi, không gửi', async () => {

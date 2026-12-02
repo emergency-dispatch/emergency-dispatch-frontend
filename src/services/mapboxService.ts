@@ -243,16 +243,19 @@ let isMapboxGeocodeDisabled =
   sessionStorage.getItem('resq_mapbox_geocode_disabled') === 'true';
 let isMapboxDirectionsDisabled = false;
 const geocodeCache = new Map<string, string>();
+// Địa chỉ mặc định khi `reverseGeocode` không tra được (giữ đúng hành vi cũ cho Citizen / Staff).
+const REVERSE_GEOCODE_DEFAULT_ADDRESS = 'Khu Công nghệ cao TP.HCM';
 const drivingRouteCache = new Map<string, { coords: [number, number][]; ts: number }>();
 const drivingRoutePending = new Map<string, Promise<[number, number][]>>();
 const DRIVING_ROUTE_CACHE_TTL_MS = 60_000;
 
 export const mapboxService = {
   /**
-   * Tra cứu địa chỉ tiếng Việt từ tọa độ GPS (Reverse Geocoding)
-   * Tự động thử Mapbox API nếu token hợp lệ, dự phòng OpenStreetMap Nominatim tiếng Việt cực nhạy
+   * Tra cứu địa chỉ tiếng Việt từ tọa độ GPS (Reverse Geocoding): thử Mapbox (nếu token hợp lệ) rồi OpenStreetMap Nominatim.
+   * Không tra được → `null` (không điền địa chỉ mặc định) để nơi gọi tự xử lý: form trạm Admin, form Operator tạo sự cố.
+   * Chỉ lưu cache khi tra được → chấm lại cùng chỗ sẽ tra lại.
    */
-  async reverseGeocode(lng: number, lat: number): Promise<string> {
+  async tryReverseGeocode(lng: number, lat: number): Promise<string | null> {
     const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
     if (import.meta.env.MODE !== 'test' && geocodeCache.has(cacheKey)) {
       return geocodeCache.get(cacheKey)!;
@@ -297,9 +300,12 @@ export const mapboxService = {
       // Ignore
     }
 
-    const fallback = 'Khu Công nghệ cao TP.HCM';
-    geocodeCache.set(cacheKey, fallback);
-    return fallback;
+    return null;
+  },
+
+  /** Như `tryReverseGeocode` nhưng không tra được thì trả địa chỉ mặc định (Citizen / Staff đang dùng). */
+  async reverseGeocode(lng: number, lat: number): Promise<string> {
+    return (await mapboxService.tryReverseGeocode(lng, lat)) ?? REVERSE_GEOCODE_DEFAULT_ADDRESS;
   },
 
   /**

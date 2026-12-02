@@ -13,7 +13,7 @@ import {
   type ServiceAreaSettings,
 } from '@/services/admin/adminSettingsService';
 import { reportAdminService } from '@/services/admin/reportAdminService';
-import { searchAddress, searchAddressInArea } from '@/services/admin/geocodeService';
+import { searchAddress, searchAddressInArea, searchCitizenAddress, searchPlaces } from '@/services/admin/geocodeService';
 
 vi.mock('@/services/apiClient', async (importOriginal) => (await import('../../setup/mockApiClient')).mockApiClientModule(importOriginal));
 
@@ -261,6 +261,60 @@ describe('geocodeService', () => {
   it('searchAddress Nominatim lỗi khi bấm tìm → ném lỗi', async () => {
     fetchMock.mockReturnValueOnce(json({ features: [] })).mockReturnValueOnce(json([], false, 503));
     await expect(searchAddress('x', new AbortController().signal, { allowNominatim: true })).rejects.toThrow('Nominatim 503');
+  });
+
+  // Form trạm Admin: gợi ý khi gõ = Mapbox Search Box toàn quốc (có địa điểm), không gọi OpenStreetMap (§43).
+  describe('searchPlaces', () => {
+    const features = [
+      { geometry: { coordinates: [106.8098, 10.8411] }, properties: { feature_type: 'poi', name: 'Đại học HUTECH', full_address: 'Khu Công nghệ cao TP.HCM' } },
+      // Đường / hẻm: tên chỉ có ở `name`, `place_formatted` là phường / quận → phải ghép để không mất tên đường.
+      { geometry: { coordinates: [106.7936, 10.8519] }, properties: { feature_type: 'street', name: 'Hẻm 192 Đường Man Thiện', place_formatted: 'Tăng Nhơn Phú A, 71200' } },
+      { geometry: { coordinates: [106.79, 10.85] }, properties: { feature_type: 'address', name: '75 Man Thiện', full_address: '75 Man Thiện, Tăng Nhơn Phú A' } },
+      { geometry: { coordinates: [106.78, 10.84] }, properties: { feature_type: 'locality', name: 'Tăng Nhơn Phú A', place_formatted: 'Tăng Nhơn Phú A' } },
+    ];
+
+    it('gọi Search Box toàn quốc (không bbox), ưu tiên gần KCNC; nhãn giữ tên đường / tên địa điểm', async () => {
+      fetchMock.mockReturnValueOnce(json({ features }));
+      const res = await searchPlaces('man thiện', new AbortController().signal);
+      expect(res).toEqual([
+        { label: 'Đại học HUTECH, Khu Công nghệ cao TP.HCM', lng: 106.8098, lat: 10.8411 },
+        { label: 'Hẻm 192 Đường Man Thiện, Tăng Nhơn Phú A, 71200', lng: 106.7936, lat: 10.8519 },
+        { label: '75 Man Thiện, Tăng Nhơn Phú A', lng: 106.79, lat: 10.85 },
+        { label: 'Tăng Nhơn Phú A', lng: 106.78, lat: 10.84 },
+      ]);
+      const url = String(fetchMock.mock.calls[0][0]);
+      expect(url).toContain('api.mapbox.com/search/searchbox/v1/forward');
+      expect(url).toContain('country=vn');
+      expect(url).toContain('proximity=');
+      expect(url).not.toContain('bbox=');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('Mapbox lỗi → ném lỗi (ô hiện "không tra cứu được"), không gọi Nominatim', async () => {
+      fetchMock.mockReturnValueOnce(json({}, false, 500));
+      await expect(searchPlaces('x', new AbortController().signal)).rejects.toThrow('Mapbox Search Box 500');
+      expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('nominatim'))).toBe(false);
+    });
+
+    it('Mapbox bị tắt trong phiên (401/403 trước đó) → ném lỗi, không gọi mạng', async () => {
+      sessionStorage.setItem('resq_mapbox_geocode_disabled', 'true');
+      try {
+        await expect(searchPlaces('x', new AbortController().signal)).rejects.toThrow('Mapbox search unavailable');
+        expect(fetchMock).not.toHaveBeenCalled();
+      } finally {
+        sessionStorage.removeItem('resq_mapbox_geocode_disabled');
+      }
+    });
+  });
+
+  it('searchCitizenAddress: kết quả đường từ Search Box giữ tên đường', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      url.includes('searchbox')
+        ? json({ features: [{ geometry: { coordinates: [106.7936, 10.8519] }, properties: { feature_type: 'street', name: 'Hẻm 192 Đường Man Thiện', place_formatted: 'Tăng Nhơn Phú A' } }] })
+        : json({ features: [] }),
+    );
+    const res = await searchCitizenAddress('Hẻm 192 Đường Man Thiện', new AbortController().signal, { allowNominatim: false });
+    expect(res.map((r) => r.label)).toContain('Hẻm 192 Đường Man Thiện, Tăng Nhơn Phú A');
   });
 
   describe('searchAddressInArea', () => {

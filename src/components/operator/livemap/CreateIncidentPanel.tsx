@@ -127,6 +127,8 @@ export const CreateIncidentPanel: React.FC<CreateIncidentPanelProps> = ({
   // Nháp đã có địa chỉ cho đúng ghim này → khỏi tra ngược lại lúc mở.
   const skipGeocodeRef = useRef(draft?.position && draft.address ? draft.position : null);
   const [resolvingAddress, setResolvingAddress] = useState(false);
+  // Tra ngược từ ghim không ra địa chỉ → để trống ô địa chỉ, nhắc Operator tự nhập.
+  const [addressNotFound, setAddressNotFound] = useState(false);
   const [notes, setNotes] = useState(draft?.notes ?? '');
   const [reporterName, setReporterName] = useState(draft?.reporterName ?? '');
   const [reporterPhone, setReporterPhone] = useState(draft?.reporterPhone ?? '');
@@ -160,9 +162,15 @@ export const CreateIncidentPanel: React.FC<CreateIncidentPanelProps> = ({
     if (skip && skip.lat === position.lat && skip.lng === position.lng) return;
     let cancelled = false;
     setResolvingAddress(true);
+    setAddressNotFound(false);
     mapboxService
-      .reverseGeocode(position.lng, position.lat)
-      .then((resolved) => !cancelled && !addressTypedRef.current && setAddress(resolved.slice(0, ADDRESS_MAX_LENGTH)))
+      .tryReverseGeocode(position.lng, position.lat)
+      .then((resolved) => {
+        if (cancelled || addressTypedRef.current) return;
+        // Không tra được → xóa địa chỉ của ghim cũ (không còn đúng), để Operator tự nhập.
+        setAddress(resolved ? resolved.slice(0, ADDRESS_MAX_LENGTH) : '');
+        setAddressNotFound(resolved === null);
+      })
       .finally(() => !cancelled && setResolvingAddress(false));
     return () => {
       cancelled = true;
@@ -383,7 +391,9 @@ export const CreateIncidentPanel: React.FC<CreateIncidentPanelProps> = ({
             {outsideKm > 0 ? <MapPinOff className="w-3.5 h-3.5 shrink-0" /> : <MapPin className="w-3.5 h-3.5 shrink-0" />}
             {position ? (
               <span className="font-medium text-xs">
-                {outsideKm > 0 ? `Ngoài khu vực phục vụ (+${outsideKm.toFixed(1)} km)` : 'Đã ghim vị trí trên bản đồ'}
+                {outsideKm > 0
+                  ? t('liveMap.create.positionOutside', { km: outsideKm.toFixed(1) })
+                  : t('liveMap.create.positionPinned')}
               </span>
             ) : (
               <span className="font-semibold">{t('liveMap.create.noPosition')}</span>
@@ -395,10 +405,12 @@ export const CreateIncidentPanel: React.FC<CreateIncidentPanelProps> = ({
               onChange={(value) => {
                 addressTypedRef.current = value.trim().length > 0;
                 setAddress(value);
+                if (addressTypedRef.current) setAddressNotFound(false);
               }}
               onPick={(suggestion) => {
                 // Chọn gợi ý → giữ đúng địa chỉ đã chọn (không để tra ngược từ ghim ghi đè) và dời ghim tới đó.
                 addressTypedRef.current = true;
+                setAddressNotFound(false);
                 setAddress(suggestion.label.slice(0, ADDRESS_MAX_LENGTH));
                 onLocate({ lat: suggestion.lat, lng: suggestion.lng });
               }}
@@ -426,7 +438,9 @@ export const CreateIncidentPanel: React.FC<CreateIncidentPanelProps> = ({
               </div>
             </div>
           ) : (
-            <p className="text-[11px] text-slate-500">{t('liveMap.create.addressHint', { area: area.name })}</p>
+            <p className="text-[11px] text-slate-500">
+              {addressNotFound ? t('liveMap.create.addressNotFound') : t('liveMap.create.addressHint', { area: area.name })}
+            </p>
           )}
 
           {showDuplicates && (

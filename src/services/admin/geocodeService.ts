@@ -172,11 +172,27 @@ async function searchMapboxPlaces(query: string, area: SearchArea | undefined, s
     }[];
   };
   return (data.features ?? []).map(({ geometry, properties: p }) => {
-    const address = p.full_address ?? p.place_formatted ?? '';
-    // Địa điểm: "Tên, địa chỉ"; địa chỉ / đường thì tên đã nằm trong địa chỉ.
-    const label = p.feature_type === 'poi' && p.name ? [p.name, address].filter(Boolean).join(', ') : address || p.name || '';
+    // Địa điểm: "Tên, địa chỉ". Đường / hẻm không có `full_address` (tên đường chỉ nằm ở `name`, `place_formatted` là
+    // phường / quận) → ghép "Tên, phường…" để không mất tên đường. Địa chỉ có số nhà thì `full_address` đã đủ.
+    const label =
+      p.feature_type === 'poi' || !p.full_address
+        ? Array.from(new Set([p.name, p.full_address ?? p.place_formatted].filter(Boolean))).join(', ')
+        : p.full_address;
     return { label, lng: geometry.coordinates[0], lat: geometry.coordinates[1] };
   });
+}
+
+/**
+ * Gợi ý khi gõ ở form trạm Admin: Mapbox Search Box **toàn quốc** (trạm được đặt ngoài khu vực, chỉ bị cảnh báo), ưu tiên gần KCNC.
+ * Có cả địa điểm (trường, công ty…) — Geocoding v5 ở VN chỉ có tên đường. Không gọi OpenStreetMap (§43).
+ */
+export async function searchPlaces(query: string, signal?: AbortSignal): Promise<AddressSuggestion[]> {
+  const isMapboxDisabled =
+    typeof window !== 'undefined' && sessionStorage.getItem('resq_mapbox_geocode_disabled') === 'true';
+  if (!MAPBOX_ACCESS_TOKEN || MAPBOX_ACCESS_TOKEN.includes('dummy') || isMapboxDisabled) {
+    throw new Error('Mapbox search unavailable');
+  }
+  return (await searchMapboxPlaces(query, undefined, signal)).filter((s) => s.label);
 }
 
 const citizenSearchCache = new Map<string, { items: AddressSuggestion[]; ts: number }>();
