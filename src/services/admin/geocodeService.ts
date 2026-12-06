@@ -1,5 +1,6 @@
 import { MAPBOX_ACCESS_TOKEN } from '../mapboxService';
 import { MAP_CENTER } from '../../data/liveMapMeta';
+import { boundaryBounds, pointInBoundary, type PolygonCoords } from '../../components/admin/settings/serviceAreaBoundary';
 
 export interface AddressSuggestion {
   label: string;
@@ -140,15 +141,19 @@ export async function searchAddressExplicit(
 /** Tìm toàn quốc trên OpenStreetMap — chỉ gọi khi người dùng chủ động bấm, mỗi lần bấm một yêu cầu (§43). */
 export const searchOpenStreetMap = searchNominatim;
 
-/** Vùng tìm kiếm: tâm + bán kính (khu vực phục vụ). */
+/** Vùng tìm kiếm (khu vực phục vụ): tâm + bán kính, kèm đa giác ranh giới nếu Admin đã vẽ (§33). */
 export interface SearchArea {
   lat: number;
   lng: number;
   radiusKm: number;
+  /** Có đa giác → lọc theo đa giác, bỏ qua bán kính (bán kính cũ thường rộng hơn ranh giới nhiều — TC_OPC_004). */
+  polygons?: PolygonCoords[];
 }
 
-/** Khung chữ nhật bao quanh vùng tròn: [minLng, minLat, maxLng, maxLat]. */
-function areaBbox({ lat, lng, radiusKm }: SearchArea): [number, number, number, number] {
+/** Khung chữ nhật bao quanh vùng (đa giác nếu có, ngược lại vòng tròn): [minLng, minLat, maxLng, maxLat]. */
+function areaBbox({ lat, lng, radiusKm, polygons }: SearchArea): [number, number, number, number] {
+  const bounds = polygons?.length ? boundaryBounds(polygons) : null;
+  if (bounds) return bounds;
   const dLat = radiusKm / 111;
   const dLng = radiusKm / (111 * Math.cos((lat * Math.PI) / 180));
   return [lng - dLng, lat - dLat, lng + dLng, lat + dLat];
@@ -323,8 +328,9 @@ function normalizeLabel(s: string): string {
   return s.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-// Haversine: kiểm tra điểm có nằm trong hình tròn (bán kính radiusKm) không.
+// Có đa giác → cùng luật với cảnh báo "ngoài khu vực" của form (`distanceOutsideAreaKm`); không có → Haversine theo vòng tròn.
 function insideArea(s: AddressSuggestion, area: SearchArea): boolean {
+  if (area.polygons?.length) return pointInBoundary(s.lat, s.lng, area.polygons);
   const toRad = (d: number) => (d * Math.PI) / 180;
   const dLat = toRad(s.lat - area.lat);
   const dLng = toRad(s.lng - area.lng);

@@ -9,6 +9,7 @@ import { IncidentQueueList } from '@/components/operator/incidents/IncidentQueue
 import { TrafficJamReview } from '@/components/operator/incidents/TrafficJamReview';
 import { IncidentMediaGallery } from '@/components/operator/incidents/IncidentMediaGallery';
 import { ReporterMedicalCard } from '@/components/operator/incidents/ReporterMedicalCard';
+import { HandoverReasonBox } from '@/components/operator/incidents/AutoDispatchInfo';
 import { makeIncident } from '../../../setup/fixtures';
 import { makeDispatchStore, mockStore } from '../../../setup/dispatchStore';
 
@@ -18,6 +19,7 @@ beforeEach(() => {
   mockStore.current = makeDispatchStore();
 });
 import type { IncidentTrafficJam, ReporterMedicalProfile } from '@/types/incident';
+import { formatDateTime } from '@/utils/incidentFormat';
 
 const t = (key: string, opts?: Record<string, unknown>) => (i18n.t as unknown as (k: string, o?: object) => string)(key, opts);
 const NOW = Date.parse('2026-10-01T10:00:00Z');
@@ -130,6 +132,55 @@ describe('IncidentRow', () => {
 
     renderRow({ lock: lock('op2', -5) });
     expect(screen.getByRole('button')).not.toHaveTextContent('Chị Lan');
+  });
+
+  // TC_AUTO_002: backend không lưu ngưỡng lúc AI chấm → Admin hạ ngưỡng sau đó thì không so với ngưỡng hiện tại.
+  it('ngưỡng đã hạ sau khi AI chấm → chip "Dưới ngưỡng lúc AI chấm", không so với ngưỡng hiện tại', () => {
+    renderRow({ confidenceScore: 99 }, { handoverReason: 'belowThreshold', threshold: 90 });
+    const chip = screen.getByText(t('incidents.row.handover.belowThresholdChanged', { confidence: 99 }));
+    expect(chip).toHaveAttribute(
+      'title',
+      t('layout.incomingIncident.reasons.belowThresholdChanged', { confidence: 99, threshold: 90 }),
+    );
+    expect(screen.queryByText(t('incidents.row.handover.belowThreshold', { confidence: 99, threshold: 90 }))).not.toBeInTheDocument();
+  });
+
+  // TC_QUE_009 (BR-09 / §59): ca chờ duyệt bị hệ thống gắn cờ quá hạn → nhãn trên dòng; đã duyệt hoặc chưa gắn cờ → ẩn.
+  it('BR-09: ca chờ duyệt quá hạn → nhãn "Quá hạn – cần rà soát"; đã duyệt / chưa gắn cờ → không hiện', () => {
+    const flaggedAt = minutesAgo(5);
+    const { unmount } = renderRow({ staleFlaggedAt: flaggedAt });
+    expect(screen.getByText(t('liveMap.cases.stale'))).toHaveAttribute(
+      'title',
+      t('liveMap.cases.staleTitle', { time: formatDateTime(flaggedAt) }),
+    );
+    unmount();
+
+    const approved = renderRow({ staleFlaggedAt: flaggedAt, status: 'approved' });
+    expect(screen.queryByText(t('liveMap.cases.stale'))).not.toBeInTheDocument();
+    approved.unmount();
+
+    renderRow();
+    expect(screen.queryByText(t('liveMap.cases.stale'))).not.toBeInTheDocument();
+  });
+});
+
+// TC_AUTO_002: khối "AI chuyển ca cho bạn" (modal tin báo mới, banner thẩm định).
+describe('HandoverReasonBox', () => {
+  it('dưới ngưỡng hiện tại → câu có ngưỡng + thanh; ngưỡng đã hạ sau khi AI chấm → câu "lúc AI chấm", không có thanh', () => {
+    const { unmount } = render(
+      <HandoverReasonBox incident={makeIncident({ confidenceScore: 72 })} reason="belowThreshold" threshold={90} />,
+    );
+    expect(screen.getByText(t('layout.incomingIncident.reasons.belowThreshold', { confidence: 72, threshold: 90 }))).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: t('incidents.autoDispatch.confidenceVsThreshold', { confidence: 72, threshold: 90 }) }),
+    ).toBeInTheDocument();
+    unmount();
+
+    render(<HandoverReasonBox incident={makeIncident({ confidenceScore: 99 })} reason="belowThreshold" threshold={90} />);
+    expect(
+      screen.getByText(t('layout.incomingIncident.reasons.belowThresholdChanged', { confidence: 99, threshold: 90 })),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 });
 

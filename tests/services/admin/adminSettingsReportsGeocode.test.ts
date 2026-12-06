@@ -13,7 +13,13 @@ import {
   type ServiceAreaSettings,
 } from '@/services/admin/adminSettingsService';
 import { reportAdminService } from '@/services/admin/reportAdminService';
-import { searchAddress, searchAddressInArea, searchCitizenAddress, searchPlaces } from '@/services/admin/geocodeService';
+import {
+  searchAddress,
+  searchAddressInArea,
+  searchCitizenAddress,
+  searchOpenStreetMapInArea,
+  searchPlaces,
+} from '@/services/admin/geocodeService';
 
 vi.mock('@/services/apiClient', async (importOriginal) => (await import('../../setup/mockApiClient')).mockApiClientModule(importOriginal));
 
@@ -348,6 +354,38 @@ describe('geocodeService', () => {
       const res = await searchAddressInArea('x', area, new AbortController().signal);
       expect(res).toEqual([]);
       expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('nominatim'))).toBe(false);
+    });
+
+    // TC_OPC_004: Admin đã vẽ đa giác → lọc theo đa giác, không theo bán kính cũ (10 km rộng hơn ranh giới nhiều).
+    it('vùng có đa giác → bỏ gợi ý trong bán kính nhưng ngoài đa giác; khung tìm theo đa giác', async () => {
+      const polygonArea = {
+        lat: 10.84,
+        lng: 106.8,
+        radiusKm: 10,
+        polygons: [[[[106.78, 10.82], [106.82, 10.82], [106.82, 10.86], [106.78, 10.86], [106.78, 10.82]]]] as [number, number][][][],
+      };
+      fetchMock.mockImplementation((url: string) =>
+        url.includes('searchbox')
+          ? json({
+              features: [
+                { geometry: { coordinates: [106.801, 10.841] }, properties: { feature_type: 'poi', name: 'ĐH FPT', full_address: 'Lô E2a' } },
+                // Bình Quới: ~8 km từ tâm (trong vòng 10 km) nhưng ngoài đa giác
+                { geometry: { coordinates: [106.73, 10.83] }, properties: { feature_type: 'poi', name: 'Bình Quới', full_address: 'Bình Thạnh' } },
+              ],
+            })
+          : json([
+              { display_name: 'Trong KCNC', lat: '10.85', lon: '106.81' },
+              { display_name: '630 Điện Biên Phủ', lat: '10.80', lon: '106.72' },
+            ]),
+      );
+
+      const res = await searchAddressInArea('x', polygonArea, new AbortController().signal);
+      expect(res.map((r) => r.label)).toEqual(['ĐH FPT, Lô E2a']);
+      expect(String(fetchMock.mock.calls[0][0])).toContain('&bbox=106.78,10.82,106.82,10.86&');
+
+      const osm = await searchOpenStreetMapInArea('x', polygonArea, new AbortController().signal);
+      expect(osm.map((r) => r.label)).toEqual(['Trong KCNC']);
+      expect(String(fetchMock.mock.calls[1][0])).toContain('&viewbox=106.78,10.86,106.82,10.82&bounded=1');
     });
   });
 });

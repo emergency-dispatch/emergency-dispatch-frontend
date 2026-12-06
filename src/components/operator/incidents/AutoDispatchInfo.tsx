@@ -5,7 +5,7 @@ import { useDispatchStore } from '../../../context/DispatchContext';
 import type { Incident } from '../../../types/incident';
 import { aiVoteTally } from '../../../types/aiVote';
 import { useNow } from '../../../hooks/useNow';
-import { autoDispatchVerdictAt, type HandoverReason } from './autoDispatchVerdict';
+import { autoDispatchVerdictAt, thresholdChangedSinceAi, type HandoverReason } from './autoDispatchVerdict';
 import { useHandoverReasonText } from './useHandoverReasonText';
 import { useTranslation } from '../../../i18n';
 import { useAiHandedBack, type AiHandedBackIncident } from './aiHandedBack';
@@ -173,7 +173,11 @@ export const HandoverReasonBox: React.FC<HandoverReasonBoxProps> = ({
   const { t } = useTranslation();
   const text = useHandoverReasonText()(incident, reason, threshold);
   // Thanh % chỉ có nghĩa khi lý do nằm ở độ tin cậy.
-  const showBar = threshold !== null && (reason === 'belowThreshold' || reason === 'confidenceNotMeasured');
+  // Ngưỡng đã đổi sau khi AI chấm → thanh so với ngưỡng hiện tại sẽ mâu thuẫn với câu lý do.
+  const showBar =
+    threshold !== null &&
+    (reason === 'belowThreshold' || reason === 'confidenceNotMeasured') &&
+    !thresholdChangedSinceAi(incident, reason, threshold);
   return (
     <div className={`p-3.5 rounded-xl bg-amber-50 border border-amber-300 space-y-2 text-amber-900 ${className}`}>
       <p className="flex items-center gap-1.5 text-xs font-bold">

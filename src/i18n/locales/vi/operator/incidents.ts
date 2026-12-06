@@ -81,6 +81,7 @@ export const incidentsVi = {
       confidenceNotMeasured: 'Độ tin cậy chỉ ước lượng',
       aiTypeMismatch: 'AI khác loại ghi nhận',
       belowThreshold: 'Dưới ngưỡng {{confidence}}% < {{threshold}}%',
+      belowThresholdChanged: 'Dưới ngưỡng lúc AI chấm · {{confidence}}%',
       operatorHandling: 'Đã mở trước khi AI xong',
       ensembleNoMajority: '3 AI không đồng thuận',
       ensembleUnavailable: 'Thiếu phiếu AI phụ',

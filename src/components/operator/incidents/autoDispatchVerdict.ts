@@ -45,6 +45,14 @@ export function autoDispatchVerdictAt(
   });
 }
 
+/**
+ * Backend chấm "dưới ngưỡng" nhưng % hiện đã ≥ ngưỡng hiện tại → Admin hạ ngưỡng sau khi AI chấm (TC_AUTO_002). Backend
+ * không lưu ngưỡng lúc chấm, nên không so với ngưỡng hiện tại (sẽ ra câu vô lý "99% < 90%") và không vẽ thanh ngưỡng.
+ * `threshold` tính bằng %.
+ */
+export const thresholdChangedSinceAi = (incident: Incident, reason: HandoverReason, threshold: number | null) =>
+  reason === 'belowThreshold' && threshold !== null && incident.confidenceScore >= threshold;
+
 /** Ca chờ duyệt cần Operator (không còn chờ AI). */
 export const needsOperator = (verdict: AutoDispatchVerdict) =>
   verdict.phase === 'manual' || verdict.phase === 'handover';

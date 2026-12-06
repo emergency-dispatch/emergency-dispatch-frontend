@@ -158,6 +158,25 @@ const SLIM_INCIDENT_FIELDS = [
   'incidentTypeCode',
 ] as const satisfies readonly (keyof IncidentResponseDto)[];
 
+/**
+ * TC_AUTO_003: câu lý do AI bỏ qua tự điều phối. `note` của sự kiện realtime do tác vụ nền backend dịch (không theo ngôn
+ * ngữ người dùng, thường ra tiếng Anh) → dịch theo mã; mã lạ thì giữ câu backend.
+ */
+function skipReasonText(reasonCode: string | null | undefined, note: string | null, duplicateLabel: string): string {
+  switch (reasonCode) {
+    case 'suspected-duplicate':
+      return duplicateLabel
+        ? i18n.t('layout.operatorAlerts.skipReasons.suspectedDuplicate', { duplicate: duplicateLabel })
+        : i18n.t('layout.operatorAlerts.skipReasons.suspectedDuplicateUnknown');
+    case 'no-teams':
+      return i18n.t('layout.operatorAlerts.skipReasons.noTeams');
+    case 'assign-failed':
+      return i18n.t('layout.operatorAlerts.skipReasons.assignFailed');
+    default:
+      return note ?? '';
+  }
+}
+
 function isSlimIncidentDto(prev: IncidentResponseDto | undefined, dto: IncidentResponseDto): boolean {
   if (!dto.verifiedAt) return false;
   // Bản rút gọn của backend cũ (trước 81a6210) không có eventType.
@@ -305,6 +324,8 @@ export interface OperatorAlert {
   units?: string[];
   /** `crew_rejected`: mọi xe trong thẻ đều do hệ thống tự rút (không phản hồi). */
   allNoResponse?: boolean;
+  /** `auto_dispatch_skipped`: sự cố bị nghi trùng → nút "Xem ca nghi trùng". */
+  duplicateIncidentId?: string;
 }
 
 /** §34: tổ được giao + chức năng (mã loại xe) tổ đảm nhận; `teamName` chỉ để ghép vào câu báo lỗi. */
@@ -1134,13 +1155,13 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         });
       }),
       // §31.E: AI tự điều phối xong (Dispatched) hoặc bỏ qua (Skipped). Lệnh giao xe vẫn đi qua sự kiện cũ, nhưng tải
-      // lại bảng để có ngay sự cố đã xác minh + lượt phân công; GET sự cố để lấy tiêu đề cho thông báo.
+      // lại bảng để có ngay sự cố đã xác minh + lượt phân công; GET sự cố để lấy mã SC-… cho thông báo.
       incidentHubService.on<AutoDispatchEventDto>(HubEvents.ReceiveAutoDispatched, (evt) => {
         // §35: NotEligible đến với hầu hết sự cố, chỉ là nhãn lý do → không toast, không tải lại bảng (backend phát kèm
         // ReceiveIncidentUpdate bản đầy đủ có autoDispatchState / autoDispatchReasonCode).
         if (evt.state === 'NotEligible') return;
         refreshBoard();
-        const notify = (title: string) => {
+        const notify = (title: string, duplicateLabel: string) => {
           const dispatched = evt.state === 'Dispatched';
           pushOperatorAlert(
             {
@@ -1154,23 +1175,37 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                     i18n.t('layout.operatorAlerts.autoDispatchedMessage', {
                       incident: title,
                       plates: evt.plates ?? '',
-                      confidence: Math.round((evt.confidence ?? 0) * 100),
+                      // Làm tròn xuống như mọi chỗ khác (backend so số thô với ngưỡng): 99,88% không thành 100%.
+                      confidence: Math.floor((evt.confidence ?? 0) * 100),
                     }),
                     // §42: chế độ 3 AI bỏ phiếu.
                     evt.votes?.length ? i18n.t('incidents.aiVotes.summary', aiVoteTally(evt.votes)) : '',
                   ]
                     .filter(Boolean)
                     .join(' ')
-                : i18n.t('layout.operatorAlerts.autoDispatchSkippedMessage', { incident: title, note: evt.note ?? '' }),
+                : i18n.t('layout.operatorAlerts.autoDispatchSkippedMessage', {
+                    incident: title,
+                    note: skipReasonText(evt.reasonCode, evt.note, duplicateLabel),
+                  }),
+              ...(!dispatched && evt.suspectedDuplicateOfIncidentId
+                ? { duplicateIncidentId: evt.suspectedDuplicateOfIncidentId }
+                : {}),
             },
             // Cả hai tự đóng: ca bị bỏ qua đã bật modal "AI chuyển cho bạn" (IncomingIncidentToasts) kèm lý do.
             INFO_ALERT_MS
           );
         };
-        incidentService
-          .getById(evt.incidentId)
-          .then((res) => notify(res.success ? res.data.title : ''))
-          .catch(() => notify(''));
+        // Thẻ ghi mã SC-… (§38) như các cảnh báo khác; backend cũ chưa có mã thì dùng tiêu đề. Ca nghi trùng có thể thuộc
+        // trạm khác (403) → không có mã thì câu lý do nói chung chung.
+        const label = (id: string | null) =>
+          id
+            ? incidentService
+                .getById(id)
+                .then((res) => (res.success ? res.data.code || res.data.title : ''))
+                .catch(() => '')
+            : Promise.resolve('');
+        const duplicateId = evt.state === 'Skipped' ? evt.suspectedDuplicateOfIncidentId : null;
+        void Promise.all([label(evt.incidentId), label(duplicateId)]).then(([title, duplicate]) => notify(title, duplicate));
       }),
       incidentHubService.on<DispatchAssignmentResponseDto>(HubEvents.ReceiveSupportDispatched, (a) => {
         setAssignments((prev) => upsert(prev, [a]));

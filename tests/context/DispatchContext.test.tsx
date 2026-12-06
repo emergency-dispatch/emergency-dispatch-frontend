@@ -17,6 +17,7 @@ import type { TrafficJamReport } from '@/types/incident';
 import type { IncidentResponseDto } from '@/types/incident';
 import type { DispatchAssignmentResponseDto } from '@/types/dispatch';
 import type { RescueUnitResponseDto } from '@/types/rescueUnit';
+import i18n from '@/i18n';
 
 vi.mock('@/services/incidentService', () => ({
   incidentService: {
@@ -716,5 +717,42 @@ describe('DispatchProvider – realtime', () => {
     act(() => hubHandlers.get('ForceLogout')!({ reason: 'Tài khoản bị khóa' }));
     expect(incidentHubService.stop).toHaveBeenCalled();
     expect(logout).toHaveBeenCalledWith('/login');
+  });
+
+  // TC_AUTO_003 + TC_QUE_005: thẻ "AI đã / không tự điều phối" — note realtime do tác vụ nền backend dịch (thường tiếng Anh)
+  // nên FE dịch theo mã lý do; thẻ ghi mã SC-…, % làm tròn xuống; ca nghi trùng kèm id để mở.
+  it('AI bỏ qua → thẻ dịch theo mã lý do (nghi trùng kèm mã SC ca kia; hết tổ), mã lạ giữ note; AI đã điều → mã SC, % làm tròn xuống', async () => {
+    inc.getById.mockImplementation(async (id: string) =>
+      ok(dto({ id, code: id === 'dup' ? 'SC-261202-0055' : 'SC-261202-0056', title: 'Cháy kho' })) as never,
+    );
+    const { result } = await renderStore();
+    const alert = () => result.current.operatorAlerts[0];
+    const t = (k: string, o?: object) => (i18n.t as unknown as (key: string, opts?: object) => string)(k, o);
+    const emit = (evt: object) =>
+      act(() => hubHandlers.get('ReceiveAutoDispatched')!({ incidentId: 'n1', responsibleStationId: 's1', confidence: 0.9988, at: '', ...evt }));
+
+    emit({ state: 'Skipped', reasonCode: 'suspected-duplicate', note: 'AI did not auto-dispatch: suspected duplicate', suspectedDuplicateOfIncidentId: 'dup' });
+    await waitFor(() => expect(alert()?.kind).toBe('auto_dispatch_skipped'));
+    expect(alert()).toMatchObject({ incidentId: 'n1', duplicateIncidentId: 'dup' });
+    expect(alert().message).toBe(
+      t('layout.operatorAlerts.autoDispatchSkippedMessage', {
+        incident: 'SC-261202-0056',
+        note: t('layout.operatorAlerts.skipReasons.suspectedDuplicate', { duplicate: 'SC-261202-0055' }),
+      }),
+    );
+    expect(alert().message).not.toContain('AI did not');
+
+    emit({ state: 'Skipped', reasonCode: 'no-teams', note: 'AI did not auto-dispatch: no suitable unit', suspectedDuplicateOfIncidentId: null });
+    await waitFor(() => expect(alert().message).toContain(t('layout.operatorAlerts.skipReasons.noTeams')));
+    expect(alert().duplicateIncidentId).toBeUndefined();
+
+    emit({ state: 'Skipped', reasonCode: 'something-new', note: 'Câu của backend', suspectedDuplicateOfIncidentId: null });
+    await waitFor(() => expect(alert().message).toContain('Câu của backend'));
+
+    emit({ state: 'Dispatched', reasonCode: null, note: null, plates: '51D-123.45', suspectedDuplicateOfIncidentId: null });
+    await waitFor(() => expect(alert().kind).toBe('auto_dispatched'));
+    expect(alert().message).toBe(
+      t('layout.operatorAlerts.autoDispatchedMessage', { incident: 'SC-261202-0056', plates: '51D-123.45', confidence: 99 }),
+    );
   });
 });

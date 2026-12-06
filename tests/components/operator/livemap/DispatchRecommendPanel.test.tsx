@@ -177,8 +177,13 @@ describe('DispatchRecommendPanel', () => {
     expect(await screen.findByText('Tổ Alpha')).toBeInTheDocument();
     const assign = within(card('Tổ Bravo')).getByRole('button', { name: t('liveMap.recommend.assign') });
     expect(assign).toBeDisabled();
-    expect(screen.getByText(t('liveMap.recommend.minChars', { min: 5 }))).toBeInTheDocument();
-    await userEvent.type(screen.getByPlaceholderText(t('liveMap.recommend.extraPlaceholder')), 'Cháy lan sang kho bên');
+    expect(screen.getByText(t('liveMap.recommend.minChars', { min: 5, length: 0 }))).toBeInTheDocument();
+    // Biên 4 ký tự (TC_DSP_006): vẫn khóa, hiện bộ đếm "(4/5)".
+    const reason = screen.getByPlaceholderText(t('liveMap.recommend.extraPlaceholder'));
+    await userEvent.type(reason, 'Cháy');
+    expect(screen.getByText(t('liveMap.recommend.minChars', { min: 5, length: 4 }))).toBeInTheDocument();
+    expect(assign).toBeDisabled();
+    await userEvent.type(reason, ' lan sang kho bên');
     expect(assign).toBeEnabled();
     await userEvent.click(assign);
     expect(p.onAssign).toHaveBeenCalledWith([{ teamId: 't2', teamName: 'Tổ Bravo', unitType: 'FireTruck' }], 'nearest', {

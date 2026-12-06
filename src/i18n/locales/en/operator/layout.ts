@@ -108,6 +108,8 @@ export const layoutEn: Messages<typeof layoutVi> = {
       confidenceNotMeasured: 'AI could not measure its confidence (the figure shown is only an estimate).',
       aiTypeMismatch: 'The type AI recognized differs from the recorded incident type.',
       belowThreshold: 'Confidence {{confidence}}% is below the auto-dispatch threshold of {{threshold}}%.',
+      belowThresholdChanged:
+        'Confidence {{confidence}}% was below the auto-dispatch threshold when AI assessed the case; the Admin has changed the threshold since (now {{threshold}}%).',
       operatorHandling: '{{name}} opened the case before AI finished, so AI did not dispatch it.',
       operatorHandlingNoName: 'A dispatcher was holding the case when AI finished, so AI did not dispatch it.',
       ensembleNoMajority:
@@ -149,6 +151,13 @@ export const layoutEn: Messages<typeof layoutVi> = {
     autoDispatchedMessage: '{{incident}}: dispatched {{plates}} ({{confidence}}% confidence).',
     autoDispatchSkippedTitle: 'AI skipped auto-dispatch — Operator action needed',
     autoDispatchSkippedMessage: '{{incident}}: {{note}}',
+    skipReasons: {
+      suspectedDuplicate: 'suspected duplicate of {{duplicate}}, which already has teams nearby — check before dispatching.',
+      suspectedDuplicateUnknown: 'suspected duplicate of a nearby incident that already has teams — check before dispatching.',
+      noTeams: 'no suitable ready team within the search radius — the Operator needs to dispatch.',
+      assignFailed: 'dispatching failed (the team was just assigned elsewhere) — the Operator needs to dispatch again.',
+    },
+    viewDuplicate: 'View suspected duplicate',
     transferredTitle: 'Incident transferred',
     transferredMessage: '{{incident}} → {{station}}{{by}}: {{reason}}',
     transferredBy: ' (by {{name}})',

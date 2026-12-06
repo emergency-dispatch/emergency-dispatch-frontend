@@ -121,6 +121,21 @@ describe('OperatorAlerts', () => {
     await userEvent.click(screen.getAllByRole('button', { name: t('layout.operatorAlerts.dismiss') })[1]);
     expect(mockStore.current.dismissOperatorAlert).toHaveBeenCalledWith('a3');
   });
+  // TC_AUTO_003: AI bỏ qua vì nghi trùng → mở ca kia (đã có tổ → Live Map) để so trước khi điều.
+  it('AI bỏ qua vì nghi trùng → nút "Xem ca nghi trùng" mở ca kia trên Live Map', async () => {
+    mockStore.current = makeDispatchStore({
+      incidents: [makeIncident({ id: 'n1' }), makeIncident({ id: 'dup', status: 'approved' })],
+      operatorAlerts: [
+        { id: 'a4', kind: 'auto_dispatch_skipped', incidentId: 'n1', duplicateIncidentId: 'dup', title: 'AI không tự điều phối', message: '', at: '' },
+        { id: 'a5', kind: 'auto_dispatch_skipped', incidentId: 'n2', title: 'AI không tự điều phối', message: '', at: '' },
+      ],
+    });
+    renderAt(<OperatorAlerts />);
+    expect(screen.getAllByRole('button', { name: t('layout.operatorAlerts.viewDuplicate') })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: t('layout.operatorAlerts.viewDuplicate') }));
+    expect(mockStore.current.dismissOperatorAlert).toHaveBeenCalledWith('a4');
+    expect(screen.getByTestId('loc')).toHaveTextContent('/dashboard/command-center/live-map{"focusIncidentId":"dup"}');
+  });
 });
 
 describe('EscalationAlert', () => {

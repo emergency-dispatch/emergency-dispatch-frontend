@@ -17,9 +17,10 @@ import { isAiFallbackTag, type Incident } from '../../../types/incident';
 import { useTranslation } from '../../../i18n';
 import { useDispatchStore } from '../../../context/DispatchContext';
 import { AutoDispatchBadge } from './AutoDispatchInfo';
-import type { HandoverReason } from './autoDispatchVerdict';
+import { thresholdChangedSinceAi, type HandoverReason } from './autoDispatchVerdict';
 import { IncidentCode } from './IncidentCode';
 import { NewLinkedDot } from './NewLinkedDot';
+import { StaleChip } from './StaleChip';
 
 // Lý do đã có chip / badge riêng trên dòng (Ngoài khu vực, Chưa phân loại, AI bỏ qua) → không lặp lại.
 const REASONS_WITH_OWN_CHIP: ReadonlySet<HandoverReason> = new Set(['outOfServiceArea', 'unclassified', 'skipped']);
@@ -59,6 +60,9 @@ export const IncidentRow: React.FC<IncidentRowProps> = ({
   const lockRemainingMs = incident.lock ? new Date(incident.lock.expiresAt).getTime() - now : 0;
   const activeLock = incident.lock && lockRemainingMs > 0 ? incident.lock : null;
   const lockedByOther = !!activeLock && activeLock.operatorId !== currentOperatorId;
+
+  // TC_AUTO_002: Admin đã đổi ngưỡng sau khi AI chấm → không so với ngưỡng hiện tại.
+  const thresholdChanged = !!handoverReason && thresholdChangedSinceAi(incident, handoverReason, threshold);
 
   // Tag hệ thống đã được thể hiện bằng badge "Chưa phân loại" → không lặp lại dưới tiêu đề.
   const visibleTags = incident.hazardTags.filter((tag) => !isAiFallbackTag(tag));
@@ -109,6 +113,8 @@ export const IncidentRow: React.FC<IncidentRowProps> = ({
               {t('incidents.row.outOfArea')}
             </span>
           )}
+          {/* BR-09: chờ duyệt quá hạn → nhãn "Quá hạn – cần rà soát" như drawer và danh sách Live Map. */}
+          <StaleChip incident={incident} />
           {incident.linkedReportCount > 0 && (
             <span
               title={t('incidents.row.linkedReportsTitle')}
@@ -126,7 +132,11 @@ export const IncidentRow: React.FC<IncidentRowProps> = ({
                 (handoverReason === 'other' && incident.autoDispatchNotEligibleNote) ||
                 t(
                   `layout.incomingIncident.reasons.${
-                    handoverReason === 'operatorHandling' && !activeLock ? 'operatorHandlingNoName' : handoverReason
+                    handoverReason === 'operatorHandling' && !activeLock
+                      ? 'operatorHandlingNoName'
+                      : thresholdChanged
+                        ? 'belowThresholdChanged'
+                        : handoverReason
                   }`,
                   {
                     confidence: incident.confidenceScore,
@@ -138,7 +148,7 @@ export const IncidentRow: React.FC<IncidentRowProps> = ({
               className="inline-flex items-center gap-1 px-1.5 py-px rounded border border-amber-300 bg-amber-50 text-[10px] font-bold text-amber-800 shrink-0"
             >
               <BotOff className="w-3 h-3" />
-              {t(`incidents.row.handover.${handoverReason}`, {
+              {t(`incidents.row.handover.${thresholdChanged ? 'belowThresholdChanged' : handoverReason}`, {
                 confidence: incident.confidenceScore,
                 threshold: threshold ?? 0,
               })}

@@ -106,6 +106,8 @@ export const layoutVi = {
       confidenceNotMeasured: 'AI không đo được độ tin cậy, con số của AI chỉ là ước lượng.',
       aiTypeMismatch: 'Loại sự cố AI nhận diện khác loại đang ghi nhận.',
       belowThreshold: 'Độ tin cậy {{confidence}}% thấp hơn ngưỡng tự điều phối {{threshold}}%.',
+      belowThresholdChanged:
+        'Độ tin cậy {{confidence}}% thấp hơn ngưỡng tự điều phối lúc AI chấm; Admin đã đổi ngưỡng sau đó (hiện là {{threshold}}%).',
       operatorHandling: '{{name}} đã mở ca trước khi AI phân tích xong, nên AI không tự điều phối.',
       operatorHandlingNoName: 'Ca đang được Điều phối viên giữ lúc AI phân tích xong, nên AI không tự điều phối.',
       ensembleNoMajority:
@@ -148,6 +150,14 @@ export const layoutVi = {
     autoDispatchedMessage: '{{incident}}: đã điều {{plates}} (độ tin cậy {{confidence}}%).',
     autoDispatchSkippedTitle: 'AI không tự điều phối — cần Operator xử lý',
     autoDispatchSkippedMessage: '{{incident}}: {{note}}',
+    // Câu `note` trong sự kiện realtime do tác vụ nền của backend dịch (không theo ngôn ngữ người dùng) → FE dịch theo mã.
+    skipReasons: {
+      suspectedDuplicate: 'nghi trùng với sự cố {{duplicate}} đã được điều tổ gần đó — kiểm tra trước khi điều.',
+      suspectedDuplicateUnknown: 'nghi trùng với một sự cố đã được điều tổ gần đó — kiểm tra trước khi điều.',
+      noTeams: 'không còn tổ phù hợp sẵn sàng trong bán kính tìm — cần Operator điều tổ.',
+      assignFailed: 'phát lệnh thất bại (tổ vừa được giao nơi khác) — cần Operator điều lại.',
+    },
+    viewDuplicate: 'Xem ca nghi trùng',
     transferredTitle: 'Sự cố đã chuyển trạm',
     transferredMessage: '{{incident}} → {{station}}{{by}}: {{reason}}',
     transferredBy: ' (bởi {{name}})',

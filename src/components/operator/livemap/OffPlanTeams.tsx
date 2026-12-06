@@ -160,7 +160,7 @@ export const OffPlanTeams: React.FC<OffPlanTeamsProps> = ({
                     />
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] text-amber-700">
-                        {reasonValid ? '' : t('liveMap.recommend.minChars', { min: OVERRIDE_REASON_MIN_LENGTH })}
+                        {reasonValid ? '' : t('liveMap.recommend.minChars', { min: OVERRIDE_REASON_MIN_LENGTH, length: reason.trim().length })}
                       </span>
                       <button
                         onClick={() => setDraft(null)}

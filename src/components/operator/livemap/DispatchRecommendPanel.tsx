@@ -732,7 +732,12 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                     />
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] text-amber-700">
-                        {extraReasonValid ? '' : t('liveMap.recommend.minChars', { min: OVERRIDE_REASON_MIN_LENGTH })}
+                        {extraReasonValid
+                          ? ''
+                          : t('liveMap.recommend.minChars', {
+                              min: OVERRIDE_REASON_MIN_LENGTH,
+                              length: extraReason.trim().length,
+                            })}
                       </span>
                       <button
                         onClick={() => {

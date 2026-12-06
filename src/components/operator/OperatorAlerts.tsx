@@ -186,6 +186,18 @@ export const OperatorAlerts: React.FC = () => {
     }
   };
 
+  // Ca nghi trùng thường đã có tổ (đã duyệt) → Live Map; còn chờ duyệt thì mở ở Hàng đợi.
+  const openDuplicate = (alert: OperatorAlert) => {
+    const id = alert.duplicateIncidentId;
+    if (!id) return;
+    dismissOperatorAlert(alert.id);
+    if (incidents.find((i) => i.id === id)?.status === 'pending') {
+      navigate(INCIDENT_QUEUE_PATH, { state: { openIncidentId: id } });
+    } else {
+      navigate('/dashboard/command-center/live-map', { state: { focusIncidentId: id } });
+    }
+  };
+
   return (
     // Trên cả modal tin báo mới (z-[9999]): chuyển trạm / SOS ngoài khu vực luôn tới cùng lúc với modal đó.
     <div className="pointer-events-none fixed bottom-4 right-4 z-[10000] w-[min(24rem,calc(100vw-2rem))] space-y-2">
@@ -216,6 +228,15 @@ export const OperatorAlerts: React.FC = () => {
                     }`}
                   >
                     {t(`layout.operatorAlerts.${meta.action}`)}
+                  </button>
+                )}
+                {/* TC_AUTO_003: AI bỏ qua vì nghi trùng → mở ca kia để so trước khi điều. */}
+                {alert.duplicateIncidentId && (
+                  <button
+                    onClick={() => openDuplicate(alert)}
+                    className="mt-2 ml-2 px-2.5 py-1 rounded-md border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    {t('layout.operatorAlerts.viewDuplicate')}
                   </button>
                 )}
               </div>
