@@ -39,6 +39,9 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     title: 'Case tracking',
     subtitle: "Approved station cases: crews on the way, cases that need your follow-up",
     groups: { attention: 'Needs action', active: 'In progress', completed: 'Just completed' },
+    collapseGroup: 'Collapse group',
+    expandGroup: 'Expand group',
+    newAttention: 'New cases need action',
     viewCompletion: 'View in Completion',
     ai: { unknownKind: 'SOS · waiting for AI' },
     reason: {

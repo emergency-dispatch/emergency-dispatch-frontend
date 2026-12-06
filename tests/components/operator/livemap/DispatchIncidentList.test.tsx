@@ -32,24 +32,29 @@ function LocationProbe() {
   return <div data-testid="loc">{useLocation().pathname}</div>;
 }
 
-const renderList = (p: ComponentProps<typeof DispatchIncidentList>) =>
-  render(
-    <AuthContext.Provider value={{ user: { id: 'op1', stationId: 'st-1' } } as unknown as AuthContextType}>
+const tree = (p: ComponentProps<typeof DispatchIncidentList>, userId = 'op1') => (
+    <AuthContext.Provider value={{ user: { id: userId, stationId: 'st-1' } } as unknown as AuthContextType}>
       <MemoryRouter initialEntries={['/dashboard/command-center/live-map']}>
         <DispatchIncidentList {...p} />
         <Routes>
           <Route path="*" element={<LocationProbe />} />
         </Routes>
       </MemoryRouter>
-    </AuthContext.Provider>,
-  );
+    </AuthContext.Provider>
+);
+const renderList = (p: ComponentProps<typeof DispatchIncidentList>, userId = 'op1') => render(tree(p, userId));
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 /** Thẻ ca = khối chứa tiêu đề (gồm cả dòng lý do + nút hành động). */
 const card = (title: string) => screen.getByText(title).closest('.border-l-\\[3px\\]') as HTMLElement;
 const section = (group: 'attention' | 'active' | 'completed') => screen.getByRole('region', { name: t(`liveMap.cases.groups.${group}`) });
+/** Nút thu gọn / mở = tiêu đề nhóm (nút duy nhất có aria-expanded trong nhóm). */
+const header = (group: 'attention' | 'active' | 'completed') =>
+  within(section(group)).getAllByRole('button').find((b) => b.hasAttribute('aria-expanded')) as HTMLElement;
+const newAttentionDot = () => screen.queryByRole('status', { name: t('liveMap.cases.newAttention') });
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.mocked(useTeamByVehicle).mockReturnValue(new Map());
   mockStore.current = makeDispatchStore({
     vehicles: [v({ id: 'v1', plate: '51A-1', etaMinutes: 6 }), v({ id: 'v2', plate: '51A-2', status: 'on_scene', etaMinutes: null })],
@@ -198,6 +203,67 @@ describe('DispatchIncidentList – Theo dõi ca', () => {
     expect(p.onClearError).toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('Mất kết nối máy chủ');
     expect(screen.queryByText(t('liveMap.incidentList.empty'))).not.toBeInTheDocument();
+  });
+
+  it('bấm tiêu đề nhóm → thu gọn (ẩn thẻ, giữ số ca), bấm lại mở; nhớ trong phiên theo tài khoản', async () => {
+    const first = renderList(props());
+    await userEvent.click(header('active'));
+    expect(header('active')).toHaveAttribute('aria-expanded', 'false');
+    expect(header('active')).toHaveTextContent(`${t('liveMap.cases.groups.active')}1`);
+    expect(screen.queryByText('Cháy xưởng')).not.toBeInTheDocument();
+    // Nhóm khác không bị ảnh hưởng.
+    expect(screen.getByText('Va chạm nhẹ')).toBeInTheDocument();
+    first.unmount();
+
+    // Tải lại (cùng tài khoản) → vẫn thu gọn; tài khoản khác trên cùng tab → mở đủ.
+    const again = renderList(props());
+    expect(header('active')).toHaveAttribute('aria-expanded', 'false');
+    again.unmount();
+    const other = renderList(props(), 'op2');
+    expect(header('active')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Cháy xưởng')).toBeInTheDocument();
+    other.unmount();
+
+    renderList(props());
+    await userEvent.click(header('active'));
+    expect(header('active')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Cháy xưởng')).toBeInTheDocument();
+  });
+
+  it('"Cần xử lý" đang thu gọn mà có ca mới rơi vào → chấm "Có ca mới cần xử lý"; mở nhóm thì hết', async () => {
+    const p = props();
+    const { rerender } = renderList(p);
+    await userEvent.click(header('attention'));
+    // Ca đã có lúc thu gọn → không báo.
+    expect(newAttentionDot()).not.toBeInTheDocument();
+
+    mockStore.current = {
+      ...mockStore.current,
+      incidents: [...mockStore.current.incidents, makeIncident({ id: 'n1', title: 'Ca mới chưa có tổ', status: 'approved', severity: 2 })],
+    };
+    rerender(tree(p));
+    expect(newAttentionDot()).toBeInTheDocument();
+    expect(screen.queryByText('Ca mới chưa có tổ')).not.toBeInTheDocument();
+
+    await userEvent.click(header('attention'));
+    expect(newAttentionDot()).not.toBeInTheDocument();
+    expect(screen.getByText('Ca mới chưa có tổ')).toBeInTheDocument();
+  });
+
+  it('chọn ca nằm trong nhóm đang thu gọn → nhóm tự mở; vẫn thu gọn lại được', async () => {
+    const { rerender } = renderList(props());
+    await userEvent.click(header('active'));
+    expect(screen.queryByText('Cháy xưởng')).not.toBeInTheDocument();
+
+    // VD chọn marker trên bản đồ / bấm banner leo thang.
+    const selected = { ...props(), selectedIncidentId: 'i1' };
+    rerender(tree(selected));
+    expect(header('active')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Cháy xưởng')).toBeInTheDocument();
+
+    await userEvent.click(header('active'));
+    rerender(tree(selected));
+    expect(header('active')).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('đang tải / danh sách trống', () => {

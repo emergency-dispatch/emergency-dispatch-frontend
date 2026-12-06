@@ -37,6 +37,9 @@ export const liveMapVi = {
     title: 'Theo dõi ca',
     subtitle: 'Ca đã duyệt của trạm: đội đang đi, ca cần bạn điều tiếp',
     groups: { attention: 'Cần xử lý', active: 'Đang diễn ra', completed: 'Vừa hoàn tất' },
+    collapseGroup: 'Thu gọn nhóm',
+    expandGroup: 'Mở nhóm',
+    newAttention: 'Có ca mới cần xử lý',
     viewCompletion: 'Xem ở Nghiệm thu',
     ai: { unknownKind: 'SOS · chờ AI nhận diện' },
     reason: {

@@ -3,6 +3,9 @@ import type { PlanProgressItem } from '../../../utils/dispatchPlan';
 
 export type CaseGroup = 'attention' | 'active' | 'completed';
 
+/** Thứ tự nhóm trong panel "Theo dõi ca". */
+export const CASE_GROUP_ORDER: CaseGroup[] = ['attention', 'active', 'completed'];
+
 /** Lý do một ca cần Operator xử lý ngay (thứ tự = mức ưu tiên hiển thị). */
 export type AttentionReason =
   | { kind: 'rejected'; plate: string; timeout: boolean }
@@ -55,4 +58,43 @@ export function getCaseGroup(incident: Incident, ctx: CaseContext): CaseGroup {
 
 export function countAttentionCases(incidents: Incident[], ctx: CaseContext): number {
   return incidents.filter((i) => getAttentionReason(i, ctx) !== null).length;
+}
+
+// Khóa riêng từng tài khoản: người khác đăng nhập trên cùng tab không ghi đè lựa chọn của mình.
+const collapsedKey = (userId: string) => `resq.liveMap.collapsedCaseGroups.${userId}`;
+
+/**
+ * Nhóm Operator đã thu gọn + mã các ca "Cần xử lý" đã có lúc thu gọn nhóm đó (để báo ca mới rơi vào khi đang thu gọn).
+ * Lưu sessionStorage theo user: giữ qua tải lại trang, mất khi đóng tab — như bản nháp tạo sự cố.
+ */
+export interface CollapsedCaseGroups {
+  groups: Set<CaseGroup>;
+  seenAttentionIds: Set<string>;
+}
+
+export function loadCollapsedCaseGroups(userId: string | null | undefined): CollapsedCaseGroups {
+  const empty = { groups: new Set<CaseGroup>(), seenAttentionIds: new Set<string>() };
+  if (!userId) return empty;
+  try {
+    const raw = sessionStorage.getItem(collapsedKey(userId));
+    const saved = raw ? (JSON.parse(raw) as { groups?: unknown; seenAttentionIds?: unknown }) : null;
+    if (!saved) return empty;
+    const groups = Array.isArray(saved.groups) ? saved.groups.filter((g): g is CaseGroup => (CASE_GROUP_ORDER as unknown[]).includes(g)) : [];
+    const seen = Array.isArray(saved.seenAttentionIds) ? saved.seenAttentionIds.filter((x): x is string => typeof x === 'string') : [];
+    return { groups: new Set(groups), seenAttentionIds: new Set(seen) };
+  } catch {
+    return empty;
+  }
+}
+
+export function saveCollapsedCaseGroups(userId: string | null | undefined, state: CollapsedCaseGroups): void {
+  if (!userId) return;
+  try {
+    sessionStorage.setItem(
+      collapsedKey(userId),
+      JSON.stringify({ groups: [...state.groups], seenAttentionIds: [...state.seenAttentionIds] })
+    );
+  } catch {
+    // bỏ qua lỗi bộ nhớ (chế độ ẩn danh / đầy)
+  }
 }

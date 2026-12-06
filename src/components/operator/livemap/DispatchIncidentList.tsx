@@ -1,13 +1,22 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, ListChecks, Loader2, Radio, Route, Siren, Truck, UserX, Users, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ListChecks, Loader2, Radio, Route, Siren, Truck, UserX, Users, X } from 'lucide-react';
 import { IncidentThumbnail } from '../incidents/IncidentThumbnail';
 import { SeverityBadge } from '../incidents/SeverityBadge';
 import { SourceChip } from '../incidents/SourceChip';
 import { StaleChip } from '../incidents/StaleChip';
 import { TrafficJamChip } from '../incidents/TrafficJamChip';
 import { FieldRequestSection } from './FieldRequestSection';
-import { getAttentionReason, getCaseGroup, isLiveMapCase, type AttentionReason, type CaseGroup } from './caseGroups';
+import {
+  CASE_GROUP_ORDER,
+  getAttentionReason,
+  getCaseGroup,
+  isLiveMapCase,
+  loadCollapsedCaseGroups,
+  saveCollapsedCaseGroups,
+  type AttentionReason,
+  type CaseGroup,
+} from './caseGroups';
 import { INCIDENT_CATEGORY_META } from '../../../data/incidentMock';
 import { COMPLETION_PATH } from '../../../data/dashboardMock';
 import { VEHICLE_STATUS_META } from '../../../data/liveMapMeta';
@@ -23,8 +32,8 @@ import { AutoDispatchBadge } from '../incidents/AutoDispatchInfo';
 import { IncidentCode } from '../incidents/IncidentCode';
 import { NewLinkedDot } from '../incidents/NewLinkedDot';
 import { useNow } from '../../../hooks/useNow';
+import { useAuth } from '../../../hooks/useAuth';
 
-const GROUP_ORDER: CaseGroup[] = ['attention', 'active', 'completed'];
 /** Ca vừa hoàn tất chỉ hiện chừng này rồi tự ẩn (xem lại ở Nghiệm thu) — Operator mở trang cả ca trực, không để dồn. */
 const COMPLETED_VISIBLE_MS = 10 * 60_000;
 
@@ -290,6 +299,10 @@ export const DispatchIncidentList: React.FC<DispatchIncidentListProps> = ({
   } = useDispatchStore();
   const now = useNow();
   const { t } = useTranslation();
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  // Thu gọn nhóm = lọc nhanh theo việc cần làm; chỉ ẩn thẻ trong danh sách, marker trên bản đồ giữ nguyên.
+  const [collapsed, setCollapsed] = useState(() => loadCollapsedCaseGroups(userId));
 
   const vehiclesById = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
   const progressOf = usePlanProgress();
@@ -338,7 +351,44 @@ export const DispatchIncidentList: React.FC<DispatchIncidentListProps> = ({
   }
   const countOf = (group: CaseGroup) => groups[group].length;
 
-  const total = GROUP_ORDER.reduce((sum, g) => sum + countOf(g), 0);
+  const total = CASE_GROUP_ORDER.reduce((sum, g) => sum + countOf(g), 0);
+
+  useEffect(() => saveCollapsedCaseGroups(userId, collapsed), [userId, collapsed]);
+
+  const isCollapsed = (group: CaseGroup) => collapsed.groups.has(group);
+  // "Cần xử lý" đang thu gọn mà có ca chưa có lúc thu gọn → chấm đỏ trên tiêu đề, không để sót việc.
+  const hasNewAttention =
+    isCollapsed('attention') && groups.attention.some(({ incident }) => !collapsed.seenAttentionIds.has(incident.id));
+
+  const toggleGroup = (group: CaseGroup) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev.groups);
+      if (next.has(group)) {
+        next.delete(group);
+        return { ...prev, groups: next };
+      }
+      next.add(group);
+      return {
+        groups: next,
+        seenAttentionIds:
+          group === 'attention' ? new Set(groups.attention.map(({ incident }) => incident.id)) : prev.seenAttentionIds,
+      };
+    });
+
+  // Ca được chọn (bản đồ, banner leo thang, thông báo) nằm trong nhóm đang thu gọn → mở nhóm đó để thấy thẻ ca.
+  const selectedGroup = CASE_GROUP_ORDER.find((g) => groups[g].some(({ incident }) => incident.id === selectedIncidentId));
+  // Điều chỉnh state ngay lúc render (không dùng effect): chỉ xét khi ca chọn / nhóm của nó đổi, để Operator vẫn thu gọn
+  // được nhóm đang chứa ca chọn.
+  const selectedKey = `${selectedIncidentId ?? ''}|${selectedGroup ?? ''}`;
+  const [expandedForKey, setExpandedForKey] = useState('');
+  if (expandedForKey !== selectedKey) {
+    setExpandedForKey(selectedKey);
+    if (selectedGroup && collapsed.groups.has(selectedGroup)) {
+      const next = new Set(collapsed.groups);
+      next.delete(selectedGroup);
+      setCollapsed({ ...collapsed, groups: next });
+    }
+  }
 
   const handleOpen = (incident: Incident) => onSelectIncident(incident.id);
 
@@ -406,43 +456,65 @@ export const DispatchIncidentList: React.FC<DispatchIncidentListProps> = ({
         ) : total === 0 && incidentsError ? null : total === 0 ? (
           <div className="text-center text-xs text-slate-400 py-10">{t('liveMap.incidentList.empty')}</div>
         ) : (
-          GROUP_ORDER.filter((g) => countOf(g) > 0).map((group) => (
+          CASE_GROUP_ORDER.filter((g) => countOf(g) > 0).map((group) => (
             <section key={group} aria-label={t(`liveMap.cases.groups.${group}`)}>
               <h3
-                className={`sticky top-0 z-10 flex items-center gap-1.5 px-4 py-2 border-b text-[13px] font-semibold ${
+                className={`sticky top-0 z-10 flex items-center border-b text-[13px] font-semibold ${
                   group === 'attention'
                     ? 'bg-red-50 border-red-100 text-red-700'
                     : 'bg-slate-50 border-slate-200 text-slate-600'
                 }`}
               >
-                {t(`liveMap.cases.groups.${group}`)}
-                <span className="font-normal opacity-70">{countOf(group)}</span>
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group)}
+                  aria-expanded={!isCollapsed(group)}
+                  aria-controls={`case-group-${group}`}
+                  title={t(isCollapsed(group) ? 'liveMap.cases.expandGroup' : 'liveMap.cases.collapseGroup')}
+                  className="flex-1 min-w-0 flex items-center gap-1.5 px-4 py-2 text-left focus-visible:outline-none focus-visible:bg-black/5"
+                >
+                  <ChevronDown
+                    className={`w-4 h-4 shrink-0 opacity-70 transition-transform ${isCollapsed(group) ? '-rotate-90' : ''}`}
+                  />
+                  {t(`liveMap.cases.groups.${group}`)}
+                  <span className="font-normal opacity-70">{countOf(group)}</span>
+                  {group === 'attention' && hasNewAttention && (
+                    <span
+                      role="status"
+                      aria-label={t('liveMap.cases.newAttention')}
+                      title={t('liveMap.cases.newAttention')}
+                      className="w-2 h-2 rounded-full bg-red-600 animate-pulse shrink-0"
+                    />
+                  )}
+                </button>
                 {group === 'completed' && (
                   <button
                     type="button"
                     onClick={() => navigate(COMPLETION_PATH)}
-                    className="ml-auto text-[11px] font-semibold text-red-600 hover:underline"
+                    className="shrink-0 mr-4 text-[11px] font-semibold text-red-600 hover:underline"
                   >
                     {t('liveMap.cases.viewCompletion')}
                   </button>
                 )}
               </h3>
-              {groups[group].map(({ incident, reason }) => (
-                <CaseCard
-                  key={incident.id}
-                  incident={incident}
-                  reason={reason}
-                  vehiclesById={vehiclesById}
-                  isSelected={incident.id === selectedIncidentId}
-                  isEscalated={escalatedIncidentIds.has(incident.id)}
-                  isNew={highlightIncidentIds.has(incident.id)}
-                  escalationTier={escalationTiers.get(incident.id) ?? 1}
-                  now={now}
-                  readyTypes={readyTypes}
-                  onOpen={() => handleOpen(incident)}
-                  onAction={() => handleAction(incident, reason)}
-                />
-              ))}
+              <div id={`case-group-${group}`}>
+                {!isCollapsed(group) && groups[group].map(({ incident, reason }) => (
+                  <CaseCard
+                    key={incident.id}
+                    incident={incident}
+                    reason={reason}
+                    vehiclesById={vehiclesById}
+                    isSelected={incident.id === selectedIncidentId}
+                    isEscalated={escalatedIncidentIds.has(incident.id)}
+                    isNew={highlightIncidentIds.has(incident.id)}
+                    escalationTier={escalationTiers.get(incident.id) ?? 1}
+                    now={now}
+                    readyTypes={readyTypes}
+                    onOpen={() => handleOpen(incident)}
+                    onAction={() => handleAction(incident, reason)}
+                  />
+                ))}
+              </div>
             </section>
           ))
         )}
