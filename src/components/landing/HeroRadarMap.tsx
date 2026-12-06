@@ -72,8 +72,8 @@ interface HeroRadarMapProps {
 const UNIT_TYPE_MAP: Record<string, DispatchVehicleType> = {
   Ambulance: 'ambulance',
   FireTruck: 'fire_truck',
-  LadderTruck: 'fire_truck',
-  RescueBoat: 'rescue',
+  LadderTruck: 'ladder_truck',
+  RescueBoat: 'other',
   HeavyRescueVehicle: 'rescue',
   PolicePatrol: 'rescue',
 };
@@ -1255,7 +1255,8 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
 
       if (!lat || !lng) return;
 
-      const vType = UNIT_TYPE_MAP[unit.unitType] || 'rescue';
+      // Loại xe lạ (danh mục Admin thêm mới) → icon "Phương tiện khác", giống Live Map Operator.
+      const vType = UNIT_TYPE_MAP[unit.unitType] || 'other';
       const vStatus = UNIT_STATUS_MAP[unit.status] || 'available';
       const isAssigned = assignedUnitIds.has(unit.id);
       const heading = isAssigned && typeof live?.heading === 'number' ? live.heading : 0;

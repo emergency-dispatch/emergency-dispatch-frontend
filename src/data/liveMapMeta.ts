@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import { Ambulance, ShieldCheck, Truck } from 'lucide-react';
+import { Ambulance, ShieldCheck, Truck, Van } from 'lucide-react';
 import { FireTruckIcon, type FireTruckIconProps } from '../components/common/FireTruckIcon';
 import type { DispatchVehicleType, VehicleStatus, VehicleType } from '../types/vehicle';
 import type { IncidentCategory, SeverityLevel } from '../types/incident';
@@ -21,12 +21,16 @@ type VehicleTypeIconComponent = ComponentType<FireTruckIconProps>;
 export const VEHICLE_TYPE_META: Record<VehicleType, { label: string; icon: VehicleTypeIconComponent }> = {
   ambulance: { label: 'Xe cứu thương', icon: Ambulance },
   fire_truck: { label: 'Xe cứu hỏa', icon: FireTruckIcon },
+  // lucide không có hình xe thang → dùng chung hình xe cứu hỏa ở danh sách; bản đồ có icon 3D riêng.
+  ladder_truck: { label: 'Xe thang', icon: FireTruckIcon },
   police: { label: 'Xe cảnh sát', icon: ShieldCheck },
   rescue: { label: 'Xe cứu hộ', icon: Truck },
+  other: { label: 'Phương tiện khác', icon: Van },
 };
 
-// Loại xe Operator điều phối (VEHICLE_TYPE_META vẫn giữ 'police' cho trang Admin).
-export const DISPATCH_VEHICLE_TYPES: DispatchVehicleType[] = ['fire_truck', 'ambulance', 'rescue'];
+// Loại xe hiện ở chú thích Live Map (VEHICLE_TYPE_META vẫn giữ 'police' cho trang Admin). Bỏ 'other' (Phương tiện
+// khác): loại hiếm, marker vẫn vẽ đúng icon nhưng không chiếm chỗ chú thích.
+export const DISPATCH_VEHICLE_TYPES: DispatchVehicleType[] = ['fire_truck', 'ladder_truck', 'ambulance', 'rescue'];
 
 // §20/§24: màu điểm ùn tắc theo trạng thái — chưa có đội (cam), đang có đội giải tỏa (xanh dương),
 // tê liệt quá ngưỡng chưa có đội (viền đỏ nhấp nháy).

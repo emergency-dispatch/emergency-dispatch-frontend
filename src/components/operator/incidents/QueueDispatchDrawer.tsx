@@ -261,7 +261,7 @@ export const QueueDispatchDrawer: React.FC<QueueDispatchDrawerProps> = ({
                       lng: option.lng,
                       stationId: option.stationId,
                       rank: index + 1,
-                      type: vehiclesById.get(option.vehicleId)?.type ?? 'rescue',
+                      type: vehiclesById.get(option.vehicleId)?.type ?? 'other',
                     };
                   })}
                   assigned={activeVehicleIds.flatMap((id) => {

@@ -14,7 +14,11 @@ export type VehicleStatus =
   | 'unavailable';
 
 // 'police' chỉ còn để Admin/Staff dùng; bối cảnh KCN/Khu CNC của Operator không điều xe cảnh sát.
-export type VehicleType = 'ambulance' | 'fire_truck' | 'police' | 'rescue';
+/**
+ * Nhóm icon của xe (không phải loại xe backend — xem `unitType`). `rescue` = xe cứu hộ hạng nặng; `other` = xuồng cứu nạn và
+ * loại xe Admin tự thêm (2026-12-06; trước đó gộp chung vào `rescue`, xe thang gộp vào `fire_truck`).
+ */
+export type VehicleType = 'ambulance' | 'fire_truck' | 'ladder_truck' | 'police' | 'rescue' | 'other';
 
 export type DispatchVehicleType = Exclude<VehicleType, 'police'>;
 

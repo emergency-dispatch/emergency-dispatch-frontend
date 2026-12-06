@@ -45,9 +45,15 @@ export function resolveIncidentCategory(
 export function resolveDispatchVehicleType(type?: string): DispatchVehicleType {
   if (!type) return 'rescue';
   const t = type.toLowerCase();
-  if (t.includes('fire') || t.includes('cháy') || t.includes('ladder')) return 'fire_truck';
+  // Xe thang xét trước xe cứu hỏa (nhãn "Xe thang chữa cháy" có cả chữ "cháy").
+  if (t.includes('ladder') || t.includes('thang')) return 'ladder_truck';
+  if (t.includes('fire') || t.includes('cháy')) return 'fire_truck';
   if (t.includes('ambulance') || t.includes('thương') || t.includes('cấp cứu') || t.includes('y tế')) return 'ambulance';
-  return 'rescue';
+  // Thuyền xét trước "rescue" (mã RescueBoat có chữ "rescue").
+  if (t.includes('boat') || t.includes('thuyền') || t.includes('xuồng')) return 'other';
+  if (t.includes('rescue') || t.includes('cứu hộ')) return 'rescue';
+  // Thuyền / loại lạ → icon "Phương tiện khác", giống Live Map Operator.
+  return 'other';
 }
 
 /** Chuyển đổi trạng thái nhiệm vụ sang VehicleStatus hiển thị chấm trạng thái xe 3D */
@@ -324,7 +330,8 @@ export function mapAssignmentDtoToMission(
     completedAt: dto.completedAt || undefined,
     vehicleId: dto.rescueUnitId,
     vehiclePlate: plate,
-    vehicleType: 'fire_truck',
+    // Icon xe theo loại xe thật của lượt (trước gán cứng xe cứu hỏa); thiếu thông tin xe thì giữ như cũ.
+    vehicleType: dto.rescueUnit?.unitType ? resolveDispatchVehicleType(dto.rescueUnit.unitType) : 'fire_truck',
     vehicleLat: vehLat,
     vehicleLng: vehLng,
     status: missionStatus,

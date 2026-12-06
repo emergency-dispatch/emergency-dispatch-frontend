@@ -13,6 +13,7 @@ import { makeIncident } from '../../../setup/fixtures';
 import { t } from '../../../setup/render';
 import { haversineDistanceKm } from '@/utils/serviceArea';
 import type { Station, Vehicle } from '@/types/vehicle';
+import type { StationTeam } from '@/types/stationTeam';
 
 vi.mock('@/hooks/useStationTeams', async (orig) => ({
   ...(await orig<typeof import('@/hooks/useStationTeams')>()),
@@ -23,6 +24,11 @@ vi.mock('@/context/DispatchContext', () => ({ useDispatchStore: () => mockStore.
 const station = (o: Partial<Station>): Station => ({ id: 'st-1', name: 'Trạm 1', address: '', lat: 10.84, lng: 106.8, coverageRadiusKm: 5, vehicleIds: [], ...o });
 const v = (o: Partial<Vehicle>): Vehicle =>
   ({ id: 'v', plate: 'X', type: 'fire_truck', unitType: 'FireTruck', status: 'available', unitStatus: 'Available', stationId: 'st-1', stationName: 'Trạm 1', incidentId: null, assignmentId: null, lat: 10.85, lng: 106.81, heading: 0, etaMinutes: null, hasLiveGps: false, lastUpdated: '', ...o }) as Vehicle;
+
+const team = (id: string, vehicleIds: string[], o: Partial<StationTeam> = {}): StationTeam => ({ id, stationId: 'st-1', name: id, vehicleIds, vehiclePlates: [], members: [], functions: ['FireTruck'], canBeAssigned: true, ...o });
+// Tổ theo xe: chỉ xe của tổ sẵn sàng mới đậu trong bãi trạm → mỗi xe Sẵn sàng của trạm mình có một tổ giao được.
+const teamMap = (teams: StationTeam[]) => new Map(teams.flatMap((tm) => tm.vehicleIds.map((id) => [id, tm] as const)));
+const READY_TEAMS = [team('t-parked', ['parked']), team('t-away', ['away']), team('t-far', ['far'])];
 
 const baseProps = () => {
   const vehicles = [
@@ -86,7 +92,7 @@ const markers = () => [...lastMap().container.children].filter((el) => el.tagNam
 
 beforeEach(() => {
   FakeMap.instances.length = 0;
-  vi.mocked(useTeamByVehicle).mockReturnValue(new Map());
+  vi.mocked(useTeamByVehicle).mockReturnValue(teamMap(READY_TEAMS));
   // Store chứa sự cố của trạm mình (xe trạm khác chỉ vẽ khi đi hỗ trợ ca trong store).
   // (VehicleMarkers đọc trạm từ store để cảnh báo GPS lệch.)
   mockStore.current = makeDispatchStore({ incidents: baseProps().dispatchIncidents, stations: baseProps().stations });
@@ -123,6 +129,33 @@ describe('LiveMapView', () => {
     // 8 như trên + 2 xe lệch.
     expect(markers()).toHaveLength(10);
     expect(markers().filter((m) => m.innerHTML.includes('>!</span>'))).toHaveLength(1);
+  });
+
+  it('bãi trạm chỉ vẽ xe của tổ sẵn sàng: bỏ xe chưa có tổ (tổ vừa bị xóa), tổ không giao được, tổ đang bận xe khác', () => {
+    const props = baseProps();
+    const atStation = { lat: 10.84, lng: 106.8 };
+    const vehicles = [
+      ...props.vehicles,
+      v({ id: 'noteam', plate: '51A-4', ...atStation }),
+      v({ id: 'blocked', plate: '51A-5', ...atStation }),
+      v({ id: 'busy2', plate: '51A-6', ...atStation }),
+    ];
+    vi.mocked(useTeamByVehicle).mockReturnValue(
+      teamMap([
+        ...READY_TEAMS,
+        team('t-blocked', ['blocked'], { canBeAssigned: false }),
+        // Tổ có xe 'moving' đang đi làm nhiệm vụ → xe còn lại của tổ vẫn Sẵn sàng ở backend nhưng tổ đang bận.
+        team('t-busy', ['moving', 'busy2']),
+      ])
+    );
+    renderMap({ ...props, vehicles, vehiclesById: new Map(vehicles.map((x) => [x.id, x])) });
+    // Như ca đầu (8): chỉ 'parked' đậu trong bãi, ba xe mới không vẽ.
+    expect(markers()).toHaveLength(8);
+    const map = lastMap();
+    map.zoom = 10;
+    act(() => map.fire('zoom'));
+    // Nhãn bãi: 1 xe của tổ sẵn sàng / 6 xe trạm mình.
+    expect(map.container.innerHTML).toContain(t('liveMap.map.lotLabel', { available: 1, total: 6 }));
   });
 
   it('bấm marker sự cố → chọn sự cố', async () => {

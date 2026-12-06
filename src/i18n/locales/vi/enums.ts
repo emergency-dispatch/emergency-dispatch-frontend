@@ -29,6 +29,8 @@ export const enumsVi = {
     fire_truck: 'Xe cứu hỏa',
     police: 'Xe cảnh sát',
     rescue: 'Xe cứu hộ',
+    ladder_truck: 'Xe thang',
+    other: 'Phương tiện khác',
   },
   unitType: {
     FireTruck: 'Xe chữa cháy',
@@ -51,6 +53,8 @@ export const enumsVi = {
     fire_truck: 'Chữa cháy',
     ambulance: 'Cấp cứu tai nạn',
     rescue: 'Cứu hộ (cháy & tai nạn)',
+    ladder_truck: 'Chữa cháy',
+    other: 'Hỗ trợ khác',
   },
   algorithm: {
     nearest: { label: 'Gần nhất', description: 'Nearest-Available — xếp theo khoảng cách' },

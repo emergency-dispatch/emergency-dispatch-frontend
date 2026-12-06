@@ -49,7 +49,7 @@ export const RecommendedTeamLabel: React.FC<RecommendedTeamLabelProps> = ({
   const understaffed = team.staffCount < MIN_TEAM_SIZE;
   // Màu / icon chức năng theo nhóm xe; xe không có trong store (trạm khác) hoặc loại mới → nhóm cứu hộ chung.
   const functionMeta = (option: DispatchCandidate) =>
-    TEAM_FUNCTION_META[vehicles.find((v) => v.id === option.vehicleId)?.type ?? 'rescue'];
+    TEAM_FUNCTION_META[vehicles.find((v) => v.id === option.vehicleId)?.type ?? 'other'];
 
   return (
     <div className="min-w-0 space-y-0.5">

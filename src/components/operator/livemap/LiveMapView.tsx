@@ -4,7 +4,8 @@ import { Building2, Clock, Compass, Crown, ExternalLink, LocateFixed, MapPin, Tr
 import { MAP_CENTER, VEHICLE_STATUS_META, VEHICLE_TYPE_META } from '../../../data/liveMapMeta';
 import { INCIDENT_CATEGORY_META, SEVERITY_LEVEL_META } from '../../../data/incidentMock';
 import { MAPBOX_ACCESS_TOKEN } from '../../../services/mapboxService';
-import { useAssignmentTeam } from '../../../hooks/useStationTeams';
+import { useAssignmentTeam, useTeamByVehicle } from '../../../hooks/useStationTeams';
+import { getBusyTeamIds } from '../../../utils/teamAvailability';
 import { findVehicleAssignment } from '../completion/completionGroups';
 import { useAuth } from '../../../hooks/useAuth';
 import type { Station, Vehicle } from '../../../types/vehicle';
@@ -287,8 +288,8 @@ const LOT_TOP_PX = 40;
 // Phóng xa hơn mức này thì bãi xe thu thành nhãn "5/6 xe" để không che bản đồ.
 const LOT_MIN_ZOOM = 12;
 const LOT_LABEL_OFFSET: [number, number] = [0, 32];
-// Thứ tự trong bãi: chữa cháy (thang) → cứu hộ → cấp cứu.
-const LOT_TYPE_ORDER: Vehicle['type'][] = ['fire_truck', 'rescue', 'ambulance'];
+// Thứ tự trong bãi: chữa cháy → xe thang → cứu hộ → cấp cứu → khác.
+const LOT_TYPE_ORDER: Vehicle['type'][] = ['fire_truck', 'ladder_truck', 'rescue', 'ambulance', 'other'];
 // Xe ở hiện trường xếp hàng: mỗi hàng tối đa SCENE_PER_ROW xe, cách nhau 28px, các hàng cách nhau 44px.
 const SCENE_PER_ROW = 3;
 const SCENE_SPACING_PX = 28;
@@ -601,11 +602,19 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
       ),
     [mapVehicles, myStationId, ownIncidentIds]
   );
-  // Xe Sẵn sàng của trạm mình: đậu trong bãi dưới nhà trạm để thấy trạm còn xe gì.
-  const readyVehicles = useMemo(
-    () => mapVehicles.filter((v) => v.status === 'available' && !!myStationId && v.stationId === myStationId),
-    [mapVehicles, myStationId]
-  );
+  // Xe của tổ sẵn sàng (cùng tiêu chí thẻ "Tổ sẵn sàng" — `useReadyTeams`): đậu trong bãi dưới nhà trạm để thấy trạm còn
+  // điều được gì. Xe chưa có tổ (VD tổ vừa bị xóa), tổ không giao được (`canBeAssigned` = false) hoặc tổ đang bận xe khác
+  // thì không vẽ — xe vẫn có ở trang Đội xe.
+  const teamByVehicle = useTeamByVehicle();
+  const readyVehicles = useMemo(() => {
+    if (!myStationId) return [];
+    const busyTeamIds = getBusyTeamIds(vehicles, teamByVehicle);
+    return mapVehicles.filter((v) => {
+      if (v.status !== 'available' || v.stationId !== myStationId) return false;
+      const team = teamByVehicle.get(v.id);
+      return !!team?.canBeAssigned && !busyTeamIds.has(team.id);
+    });
+  }, [mapVehicles, vehicles, teamByVehicle, myStationId]);
   // Phóng xa: ẩn các xe trong bãi (xe Sẵn sàng ngoài trạm vẫn vẽ), thay bằng nhãn dưới nhà trạm.
   const [lotCollapsed, setLotCollapsed] = useState(false);
   useEffect(() => {
@@ -754,7 +763,10 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
                   <p className="text-[11px] text-slate-500">{station.address}</p>
                   <p className="text-[11px] text-slate-600 pt-1">
                     {t('liveMap.map.availableVehicles', {
-                      available: stationVehicles.filter((v) => v.status === 'available').length,
+                      // Trạm mình: khớp số xe trong bãi (chỉ xe của tổ sẵn sàng). Trạm khác: Operator không xem được tổ.
+                      available: isMine
+                        ? readyVehicles.length
+                        : stationVehicles.filter((v) => v.status === 'available').length,
                       total: stationVehicles.length,
                     })}
                   </p>

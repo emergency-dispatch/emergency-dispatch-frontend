@@ -7,6 +7,8 @@ import stationOtherSvg from '../../../assets/map-icons-3d/station-other.svg?raw'
 import vehicleFire3dSvg from '../../../assets/map-icons-3d/vehicle-fire.svg?raw';
 import vehicleAmbulance3dSvg from '../../../assets/map-icons-3d/vehicle-ambulance.svg?raw';
 import vehicleRescue3dSvg from '../../../assets/map-icons-3d/vehicle-rescue.svg?raw';
+import vehicleLadder3dSvg from '../../../assets/map-icons-3d/vehicle-ladder.svg?raw';
+import vehicleOther3dSvg from '../../../assets/map-icons-3d/vehicle-other.svg?raw';
 import trafficJamSvg from '../../../assets/map-icons/traffic-jam.svg?raw';
 import pickPinSvg from '../../../assets/map-icons/pick-pin.svg?raw';
 import vehicleFireSvg from '../../../assets/map-icons/vehicle-fire.svg?raw';
@@ -194,6 +196,9 @@ const VEHICLE_ART: Record<DispatchVehicleType, string> = {
   fire_truck: vehicleFireSvg,
   ambulance: vehicleAmbulanceSvg,
   rescue: vehicleRescueSvg,
+  // Bản nhìn ngang cũ (không dùng) không có hình riêng cho 2 nhóm mới.
+  ladder_truck: vehicleFireSvg,
+  other: vehicleRescueSvg,
 };
 
 // Hình xe 120×64, mặt đất ở y≈58.5 → phần tử marker cao đúng tới mặt đất để neo 'bottom' chạm đường.
@@ -253,6 +258,9 @@ const VEHICLE_3D_ART: Record<DispatchVehicleType, string> = {
   fire_truck: vehicleFire3dSvg,
   ambulance: vehicleAmbulance3dSvg,
   rescue: vehicleRescue3dSvg,
+  // 2026-12-06: xe thang + phương tiện khác có icon riêng.
+  ladder_truck: vehicleLadder3dSvg,
+  other: vehicleOther3dSvg,
 };
 
 /** Cạnh khung xe 3D (px); đang chọn to hơn. Thân xe chiếm ~0.37 bề ngang, ~0.84 chiều dọc khung. */

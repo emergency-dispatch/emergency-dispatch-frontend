@@ -30,6 +30,8 @@ export const enumsEn: Messages<typeof enumsVi> = {
     fire_truck: 'Fire truck',
     police: 'Police car',
     rescue: 'Rescue vehicle',
+    ladder_truck: 'Ladder truck',
+    other: 'Other vehicle',
   },
   unitType: {
     FireTruck: 'Fire truck',
@@ -52,6 +54,8 @@ export const enumsEn: Messages<typeof enumsVi> = {
     fire_truck: 'Firefighting',
     ambulance: 'Accident medical care',
     rescue: 'Rescue (fire & accident)',
+    ladder_truck: 'Firefighting',
+    other: 'Other support',
   },
   algorithm: {
     nearest: { label: 'Nearest', description: 'Nearest-Available — ranked by distance' },

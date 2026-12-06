@@ -32,7 +32,7 @@ export const TeamCard: React.FC<TeamCardProps> = ({ team, staffById, vehiclesByI
   const vehicles = team.vehicleIds.map((id, i) => ({ id, vehicle: vehiclesById.get(id), plate: team.vehiclePlates[i] }));
   // §34: chức năng = mã loại xe tổ phụ trách (backend); màu theo nhóm xe của chiếc mang loại đó.
   const functions = team.functions.map((code) => {
-    const type = vehicles.find(({ vehicle }) => vehicle?.unitType === code)?.vehicle?.type ?? 'rescue';
+    const type = vehicles.find(({ vehicle }) => vehicle?.unitType === code)?.vehicle?.type ?? 'other';
     return { code, meta: TEAM_FUNCTION_META[type] };
   });
   // Không giao được: thiếu xe hoặc chưa có nhân viên cứu hộ đang hoạt động (tài khoản bị khóa cũng tính là không).

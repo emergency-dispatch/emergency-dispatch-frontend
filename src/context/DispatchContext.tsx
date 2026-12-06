@@ -113,17 +113,17 @@ const UNIT_STATUS_TO_VEHICLE_STATUS: Record<string, VehicleStatus> = {
 const UNIT_TYPE_TO_VEHICLE_TYPE: Record<string, DispatchVehicleType | null> = {
   Ambulance: 'ambulance',
   FireTruck: 'fire_truck',
-  LadderTruck: 'fire_truck',
+  LadderTruck: 'ladder_truck',
   HeavyRescueVehicle: 'rescue',
-  RescueBoat: 'rescue',
+  RescueBoat: 'other',
   PolicePatrol: null,
 };
 /**
  * §31: loại xe là danh mục do Admin quản lý — loại mới (VD "WaterTanker") vẫn phải hiện và điều được trên Live Map
- * → xếp vào nhóm cứu hộ chung (icon / bộ lọc), tên hiển thị lấy từ danh mục theo mã.
+ * → xếp vào nhóm "Phương tiện khác" (icon xám chung), tên hiển thị lấy từ danh mục theo mã.
  */
 const vehicleTypeOfUnit = (unitType: string): DispatchVehicleType | null =>
-  unitType in UNIT_TYPE_TO_VEHICLE_TYPE ? UNIT_TYPE_TO_VEHICLE_TYPE[unitType] : 'rescue';
+  unitType in UNIT_TYPE_TO_VEHICLE_TYPE ? UNIT_TYPE_TO_VEHICLE_TYPE[unitType] : 'other';
 const BACKEND_ALGORITHM = { nearest: 'NearestAvailable', load_aware: 'LoadAware' } as const;
 
 /**
