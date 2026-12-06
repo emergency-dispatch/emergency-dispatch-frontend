@@ -191,15 +191,20 @@ export const CreateIncidentPanel: React.FC<CreateIncidentPanelProps> = ({
   };
 
   const keepEditing = () => setConfirmDiscard(false);
+  // Đã bỏ nháp / tạo xong → không lưu nháp nữa. Trang đóng form bằng 2 bước: xóa ghim ngay, còn bỏ `?create=1` khỏi URL
+  // thì React Router chạy trong transition (chậm một nhịp) → form còn mở thêm một lượt render với ghim rỗng, effect lưu
+  // nháp bên dưới sẽ ghi lại nháp vừa xóa (topbar vẫn hiện "Tiếp tục bản nháp").
+  const finishedRef = useRef(false);
   // Chỉ Hủy / X / Esc mới bỏ nháp; rời trang bằng đường khác thì nháp còn đó.
   const discard = () => {
+    finishedRef.current = true;
     clearCreateIncidentDraft();
     onClose();
   };
 
   // Lưu nháp sau mỗi thay đổi; xóa hết dữ liệu thì xóa luôn nháp.
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || finishedRef.current) return;
     if (!dirty) {
       clearCreateIncidentDraft();
       return;
@@ -317,6 +322,7 @@ export const CreateIncidentPanel: React.FC<CreateIncidentPanelProps> = ({
       setErrorJump((n) => n + 1);
       return;
     }
+    finishedRef.current = true;
     clearCreateIncidentDraft();
     onCreated(
       {

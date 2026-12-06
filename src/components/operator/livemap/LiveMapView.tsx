@@ -62,7 +62,13 @@ interface MapCameraControllerProps {
   /** Xe của các tổ đang làm ca được chọn — căn khung cả sự cố lẫn tổ đang tới. */
   incidentVehicles: Vehicle[];
   recenterTrigger: number;
+  /** Trạm của Operator: vào Live Map thì đặt camera về đây; nút định vị không còn xe để căn cũng về đây. */
+  homeStation?: { lat: number; lng: number } | null;
+  /** Màn hình đang cần nhìn chỗ khác lúc mở trang (ghim nháp tạo sự cố, điểm ùn tắc được mở sẵn) → không về trạm. */
+  skipHome?: boolean;
 }
+
+const HOME_ZOOM = 14;
 
 // Panel trái giãn ra (200 ms) khi mở ca → chờ xong mới căn khung để tâm khớp phần bản đồ còn lại.
 const PANEL_SETTLE_MS = 250;
@@ -78,6 +84,8 @@ const MapCameraController: React.FC<MapCameraControllerProps> = ({
   selectedIncident,
   incidentVehicles,
   recenterTrigger,
+  homeStation = null,
+  skipHome = false,
 }) => {
   const incidentVehiclesRef = useRef(incidentVehicles);
   incidentVehiclesRef.current = incidentVehicles;
@@ -98,6 +106,18 @@ const MapCameraController: React.FC<MapCameraControllerProps> = ({
       map.off('pitchstart', onUserMove);
     };
   }, [map]);
+
+  // Vào Live Map: bản đồ mở ở MAP_CENTER cố định → khi biết trạm của Operator thì đặt camera về trạm (không bay), một lần mỗi
+  // lần mở trang. Bỏ qua nếu lúc đó đang xem ca / xe, đang cần nhìn chỗ khác, hoặc Operator đã tự kéo bản đồ.
+  const homedRef = useRef(false);
+  useEffect(() => {
+    if (homedRef.current || !homeStation) return;
+    homedRef.current = true;
+    if (skipHome || selectedIncident || selectedVehicle || lastUserMoveRef.current > 0) return;
+    map.jumpTo({ center: [homeStation.lng, homeStation.lat], zoom: HOME_ZOOM });
+    // Chỉ chạy khi trạm vừa có tọa độ (lần đầu); các điều kiện còn lại đọc tại thời điểm đó.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homeStation?.lat, homeStation?.lng]);
 
   /** Căn khung ca: sự cố + xe các tổ đang làm; chưa có tổ thì bay tới sự cố. */
   const fitCase = (incident: Incident) => {
@@ -151,6 +171,9 @@ const MapCameraController: React.FC<MapCameraControllerProps> = ({
       map.flyTo({ center: [selectedVehicle.lng, selectedVehicle.lat], zoom: Math.max(map.getZoom(), 15), duration: 800 });
     } else if (vehicles.length > 0) {
       map.fitBounds(boundsOf(vehicles), { padding: 60, maxZoom: 16, duration: 800 });
+    } else if (homeStation) {
+      // Không còn xe nào để căn (VD trạm chưa có tổ sẵn sàng) → về trạm thay vì đứng yên.
+      map.flyTo({ center: [homeStation.lng, homeStation.lat], zoom: HOME_ZOOM, duration: 800 });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recenterTrigger]);
@@ -736,6 +759,8 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
             selectedIncident={selectedIncident}
             incidentVehicles={selectedIncidentVehicles}
             recenterTrigger={recenterCount}
+            homeStation={myStation}
+            skipHome={!!pickLocation?.position || !!focusTrafficJam}
           />
 
           {/* Không vẽ vòng bán kính trạm: backend giao trạm theo quãng đường bộ (OSRM), bán kính không còn tác dụng. */}

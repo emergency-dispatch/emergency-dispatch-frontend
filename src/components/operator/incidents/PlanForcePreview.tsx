@@ -59,7 +59,8 @@ export const PlanForcePreview: React.FC<PlanForcePreviewProps> = ({ incident, se
   // Một hàng chip (xanh = trạm đủ tổ, vàng = thiếu); chi tiết tổ sẵn / thiếu bao nhiêu ở tooltip từng chip. Thiếu → một câu
   // nhắc chuyển trạm ở cuối thay vì lặp lại trên từng dòng.
   const rows = limit.planUnits.map((unit) => {
-    const teams = usable.filter((r) => r.vehicle.type === unit.unitTypeCode).map((r) => r.team.name);
+    // So mã danh mục (`unitType`, VD FireTruck) — không dùng `vehicle.type` (loại icon, VD fire_truck) vì không bao giờ khớp.
+    const teams = usable.filter((r) => r.vehicle.unitType === unit.unitTypeCode).map((r) => r.team.name);
     return { unit, teams, short: Math.max(0, unit.quantity - teams.length) };
   });
   const anyShort = rows.some((row) => row.short > 0);

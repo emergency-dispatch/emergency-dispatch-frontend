@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Crown, Package, Pencil, RotateCcw, Search, Truck, Users, Wrench } from 'lucide-react';
+import { AlertTriangle, Crown, Package, Pencil, Search, Truck, Users, Wrench } from 'lucide-react';
 import { ConfirmModal, LockableButton, Notice, VehicleStatusBadge, type NoticeState } from '../../components/admin/common/ui';
 import { showToast } from '../../components/admin/common/toastStore';
 import { inputClass, thClass } from '../../components/admin/common/styles';
@@ -28,29 +28,21 @@ const statusLabel = (v: Vehicle) =>
     ? { label: i18n.t('enums.vehicleStatus.outOfService'), color: '#64748B' }
     : { label: i18n.t(`enums.vehicleStatus.${v.status}`), color: VEHICLE_STATUS_META[v.status].color };
 
-/** Trạng thái nhiệm vụ của backend (RescueUnitService.IsOnMission) — Returning không còn được đặt, chỉ còn ở dữ liệu cũ. */
-const MISSION_UNIT_STATUSES = ['Dispatched', 'OnScene', 'Returning'];
+type VehicleAction = { next: 'Available' | 'Maintenance' | null; lockedReason: string | null };
 
 /**
- * §35: xe "kẹt" — backend ghi trạng thái nhiệm vụ nhưng không còn lượt điều phối nào đang chạy (lệch dữ liệu).
- * Xe đang giải tỏa điểm ùn tắc cũng ở Dispatched mà không có lượt → không phải kẹt.
+ * Hành động Operator được làm với một xe (Sẵn sàng ⇄ Bảo trì) hoặc lý do bị khóa. Không có nút "gỡ kẹt" thủ công
+ * (bỏ 07/12): xe ở trạng thái nhiệm vụ luôn bị khóa, backend tự trả xe về khi lượt kết thúc / bị rút.
  */
-const isStuck = (v: Vehicle, onHotspot: boolean) =>
-  !v.assignmentId && !onHotspot && MISSION_UNIT_STATUSES.includes(v.unitStatus);
-
-type VehicleAction = { next: 'Available' | 'Maintenance' | null; lockedReason: string | null; unstick: boolean };
-
-/** Hành động Operator được làm với một xe (Sẵn sàng ⇄ Bảo trì, gỡ kẹt) hoặc lý do bị khóa. */
 function vehicleAction(v: Vehicle, onHotspot: boolean): VehicleAction {
-  if (isStuck(v, onHotspot)) return { next: 'Available', lockedReason: null, unstick: true };
-  const locked = (reason: string): VehicleAction => ({ next: null, lockedReason: reason, unstick: false });
+  const locked = (reason: string): VehicleAction => ({ next: null, lockedReason: reason });
   // §40.5: backend chặn đổi trạng thái xe đang giải tỏa điểm ùn tắc.
   if (onHotspot) return locked(i18n.t('vehicles.locked.onHotspot'));
   if (isOnMission(v)) return locked(i18n.t('vehicles.locked.onMission'));
   if (v.status === 'recovering') return locked(i18n.t('vehicles.locked.recovering'));
   if (v.unitStatus === 'OutOfService') return locked(i18n.t('vehicles.locked.outOfService'));
-  if (v.unitStatus === 'Maintenance') return { next: 'Available', lockedReason: null, unstick: false };
-  if (v.status === 'available') return { next: 'Maintenance', lockedReason: null, unstick: false };
+  if (v.unitStatus === 'Maintenance') return { next: 'Available', lockedReason: null };
+  if (v.status === 'available') return { next: 'Maintenance', lockedReason: null };
   return locked(i18n.t('vehicles.locked.other'));
 }
 
@@ -145,7 +137,7 @@ export const VehiclesPage: React.FC = () => {
 
   const handleConfirm = async () => {
     if (!target) return;
-    const { next, unstick } = actionOf(target);
+    const { next } = actionOf(target);
     if (!next) return;
     setSubmitting(true);
     const result = await setVehicleStatus(target.id, next);
@@ -153,11 +145,9 @@ export const VehiclesPage: React.FC = () => {
     if (result.ok) {
       setNotice(null);
       showToast(
-        unstick
-          ? t('vehicles.page.unstickDone', { plate: target.plate })
-          : next === 'Maintenance'
-            ? t('vehicles.page.setMaintenanceDone', { plate: target.plate })
-            : t('vehicles.page.setAvailableDone', { plate: target.plate })
+        next === 'Maintenance'
+          ? t('vehicles.page.setMaintenanceDone', { plate: target.plate })
+          : t('vehicles.page.setAvailableDone', { plate: target.plate })
       );
     } else {
       setNotice({ kind: 'error', message: result.message ?? t('vehicles.page.statusFailed') });
@@ -424,26 +414,16 @@ export const VehiclesPage: React.FC = () => {
                             onClick={() => setTarget(v)}
                             lockedReason={action.lockedReason}
                             title={
-                              action.unstick
-                                ? t('vehicles.page.unstickHint')
-                                : action.next === 'Maintenance'
-                                  ? t('vehicles.page.setMaintenance')
-                                  : t('vehicles.page.setAvailable')
+                              action.next === 'Maintenance' ? t('vehicles.page.setMaintenance') : t('vehicles.page.setAvailable')
                             }
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                              action.unstick
-                                ? 'border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100'
-                                : action.next === 'Available'
-                                  ? 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
-                                  : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                              action.next === 'Available'
+                                ? 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                             }`}
                           >
-                            {action.unstick ? <RotateCcw className="w-3.5 h-3.5" /> : <Wrench className="w-3.5 h-3.5" />}
-                            {action.unstick
-                              ? t('vehicles.page.unstick')
-                              : action.next === 'Available'
-                                ? t('vehicles.page.setAvailable')
-                                : t('vehicles.page.setMaintenance')}
+                            <Wrench className="w-3.5 h-3.5" />
+                            {action.next === 'Available' ? t('vehicles.page.setAvailable') : t('vehicles.page.setMaintenance')}
                           </LockableButton>
                         </div>
                       </td>
@@ -489,26 +469,18 @@ export const VehiclesPage: React.FC = () => {
       {target && (
         <ConfirmModal
           title={
-            actionOf(target).unstick
-              ? t('vehicles.page.confirmUnstick', { plate: target.plate })
-              : actionOf(target).next === 'Maintenance'
-                ? t('vehicles.page.confirmMaintenance', { plate: target.plate })
-                : t('vehicles.page.confirmAvailable', { plate: target.plate })
+            actionOf(target).next === 'Maintenance'
+              ? t('vehicles.page.confirmMaintenance', { plate: target.plate })
+              : t('vehicles.page.confirmAvailable', { plate: target.plate })
           }
           confirmLabel={
-            actionOf(target).unstick
-              ? t('vehicles.page.unstick')
-              : actionOf(target).next === 'Maintenance'
-                ? t('vehicles.page.setMaintenance')
-                : t('vehicles.page.setAvailable')
+            actionOf(target).next === 'Maintenance' ? t('vehicles.page.setMaintenance') : t('vehicles.page.setAvailable')
           }
           submitting={submitting}
           onCancel={() => setTarget(null)}
           onConfirm={handleConfirm}
         >
-          {actionOf(target).unstick ? (
-            <p>{t('vehicles.page.unstickBody', { status: statusLabel(target).label })}</p>
-          ) : actionOf(target).next === 'Maintenance' ? (
+          {actionOf(target).next === 'Maintenance' ? (
             <p>
               {t('vehicles.page.maintenanceBody')}
               {teamByVehicle.get(target.id) &&

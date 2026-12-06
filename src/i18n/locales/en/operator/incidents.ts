@@ -379,9 +379,7 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
   },
   linked: {
     heading: '{{count}} report(s) merged into this incident',
-    help:
-      'The system merges SOS reports sent from nearby at about the same time. No action is required: when this incident is completed, the merged reports close with it. ' +
-      'Use "Split" if a report is a different incident, or "Confirm duplicate" to close it now.',
+    help: 'Review each report: same incident → Confirm duplicate, different incident → Split.',
     reload: 'Reload',
     loading: 'Loading merged reports…',
     loadFailed: 'Could not load the merged reports.',

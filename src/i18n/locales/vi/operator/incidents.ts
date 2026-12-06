@@ -380,9 +380,8 @@ export const incidentsVi = {
   },
   linked: {
     heading: '{{count}} báo cáo đang được gộp vào sự cố này',
-    help:
-      'Hệ thống tự gộp các SOS ở gần nhau, gửi cùng lúc. Không bắt buộc thao tác: sự cố này hoàn thành thì các báo cáo tự đóng theo. ' +
-      'Bấm "Tách ra" nếu là vụ khác, hoặc "Xác nhận trùng" để đóng báo cáo ngay.',
+    // Ngắn gọn; giải thích từng nút nằm ở tooltip (unlinkTitle / confirmTitle).
+    help: 'Xem từng báo cáo: cùng vụ thì Xác nhận trùng, vụ khác thì Tách ra.',
     reload: 'Tải lại',
     loading: 'Đang tải báo cáo đã gộp…',
     loadFailed: 'Không tải được danh sách báo cáo đã gộp.',

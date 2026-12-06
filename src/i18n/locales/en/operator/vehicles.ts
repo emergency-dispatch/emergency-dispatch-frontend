@@ -32,11 +32,6 @@ export const vehiclesEn: Messages<typeof vehiclesVi> = {
   page: {
     setMaintenanceDone: 'Vehicle {{plate}} set to maintenance.',
     setAvailableDone: 'Vehicle {{plate}} is now available.',
-    unstick: 'Reset to available',
-    unstickHint: 'The vehicle shows a mission status but has no running assignment',
-    confirmUnstick: 'Reset vehicle {{plate}} to available?',
-    unstickBody: 'The vehicle shows “{{status}}” but has no running assignment (stuck status). It will become available and be suggested for dispatch again. If it really is still on a mission, the system will refuse.',
-    unstickDone: 'Unstuck — vehicle {{plate}} is now available.',
     statusFailed: 'Could not change the vehicle status.',
     noStation: 'You have not been assigned a station — contact an Admin to be assigned one.',
     statTotal: 'Total vehicles',

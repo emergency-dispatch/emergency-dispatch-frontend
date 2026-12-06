@@ -44,11 +44,11 @@ export const INCIDENT_CATEGORY_META: Record<IncidentCategory, { label: string; c
 // Ba nhóm Operator chọn được khi duyệt / tạo / đổi loại (bắt buộc chọn khi backend chưa có loại sự cố).
 export const CONFIRMABLE_CATEGORIES: Array<Exclude<IncidentCategory, 'unknown'>> = ['fire', 'accident', 'other'];
 
-// Lý do hủy Operator chọn (CancellationReason của backend). Citizen tự hủy / tự hết hạn do backend đặt.
+// Lý do hủy Operator / Admin chọn (CancellationReason của backend). Citizen tự hủy / tự hết hạn do backend đặt.
+// Bỏ 'TestReport' khỏi lựa chọn (07/12); nhãn vẫn giữ trong CANCELLATION_REASON_LABEL / enums để hiện ca cũ.
 export const CANCELLATION_REASON_OPTIONS: Array<{ value: OperatorCancellationCode; label: string }> = [
   { value: 'FalseReport', label: 'Báo khống / báo sai' },
   { value: 'Duplicate', label: 'Trùng sự cố khác' },
-  { value: 'TestReport', label: 'Báo cáo thử nghiệm' },
   { value: 'Other', label: 'Lý do khác' },
 ];
 

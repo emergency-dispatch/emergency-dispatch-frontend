@@ -30,11 +30,6 @@ export const vehiclesVi = {
   page: {
     setMaintenanceDone: 'Đã đặt xe {{plate}} sang Bảo trì.',
     setAvailableDone: 'Xe {{plate}} đã Sẵn sàng.',
-    unstick: 'Đặt lại sẵn sàng',
-    unstickHint: 'Xe ghi trạng thái nhiệm vụ nhưng không còn lượt điều phối nào đang chạy',
-    confirmUnstick: 'Đặt lại xe {{plate}} về Sẵn sàng?',
-    unstickBody: 'Xe đang ghi “{{status}}” nhưng không còn lượt điều phối nào đang chạy (trạng thái bị kẹt). Xe sẽ về Sẵn sàng và được gợi ý điều phối trở lại. Nếu xe thực sự còn nhiệm vụ, hệ thống sẽ từ chối.',
-    unstickDone: 'Đã gỡ kẹt — xe {{plate}} đã Sẵn sàng.',
     statusFailed: 'Không đổi được trạng thái xe.',
     noStation: 'Bạn chưa được phân công trạm — liên hệ Admin để được gán trạm.',
     statTotal: 'Tổng xe',
