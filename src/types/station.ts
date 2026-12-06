@@ -66,5 +66,17 @@ export interface StationUpsertDto {
 export const STATION_CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{1,19}$/;
 export const STATION_CODE_MAX = 20;
 
+/**
+ * Mã backend sẽ đặt khi bỏ trống ô Mã trạm (`StationService.NextCodeAsync`): ST-001, ST-002… lấy số nhỏ nhất chưa có
+ * trạm (chưa xóa) nào dùng. Chỉ để gợi ý trên form — tạo trạm cùng lúc thì backend có thể đặt mã khác.
+ */
+export function nextStationCode(stations: { code?: string | null }[]): string {
+  const used = new Set(stations.map((s) => s.code?.trim().toUpperCase()).filter(Boolean));
+  for (let n = 1; ; n++) {
+    const code = `ST-${String(n).padStart(3, '0')}`;
+    if (!used.has(code)) return code;
+  }
+}
+
 /** Giới hạn của CreateStationDto / UpdateStationDto (FR-AD-01). */
 export const COVERAGE_RADIUS_KM = { min: 5, max: 50, default: 10 };

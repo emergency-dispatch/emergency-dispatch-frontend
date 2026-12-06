@@ -17,6 +17,7 @@ import {
   COVERAGE_RADIUS_KM,
   STATION_CODE_MAX,
   STATION_CODE_PATTERN,
+  nextStationCode,
   type StationResponseDto,
   type StationUpsertDto,
 } from '../../../types/station';
@@ -159,6 +160,9 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
       : otherStations.some((s) => s.code?.toUpperCase() === code)
         ? t('admin.stations.form.codeDuplicate', { code })
         : null;
+  // Trạm mới: placeholder là mã hệ thống sẽ đặt nếu bỏ trống (chưa tải xong danh sách trạm thì chưa đoán, tránh hiện sai ST-001).
+  const predictedCode = !initialStation && references.data ? nextStationCode(otherStations) : null;
+  const codeHint = t(initialStation ? 'admin.stations.form.codeHintEdit' : 'admin.stations.form.codeHintCreate');
   const trimmedName = form.name.trim();
   const nameError =
     trimmedName && otherStations.some((s) => s.name.trim().toLowerCase() === trimmedName.toLowerCase())
@@ -315,16 +319,13 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
       )}
 
       <div className="grid grid-cols-[9rem_1fr] gap-3 items-start">
-        <FormField
-          label={t('admin.stations.form.code')}
-          error={codeError}
-          hint={initialStation ? t('admin.stations.form.codeHintEdit') : t('admin.stations.form.codeHintCreate')}
-        >
+        {/* Gợi ý mã trạm dài (mục đích + cách tự đặt) → hiện ở dòng riêng rộng hết form, lỗi vẫn ngay dưới ô. */}
+        <FormField label={t('admin.stations.form.code')} error={codeError}>
           <input
             value={form.code}
             onChange={(e) => set('code', e.target.value.toUpperCase().replace(/\s/g, ''))}
             maxLength={STATION_CODE_MAX}
-            placeholder={initialStation?.code || t('admin.stations.form.codePlaceholder')}
+            placeholder={initialStation?.code || predictedCode || ''}
             aria-invalid={!!codeError}
             className={`${validatedInputClass(!!codeError)} font-mono-data uppercase`}
           />
@@ -339,6 +340,7 @@ export const StationFormDrawer: React.FC<StationFormDrawerProps> = ({ initialSta
             className={validatedInputClass(!!nameError)}
           />
         </FormField>
+        {!codeError && <p className="col-span-2 -mt-1.5 text-[11px] text-slate-500">{codeHint}</p>}
       </div>
 
       <FormField

@@ -11,7 +11,7 @@ import {
 } from '@/types/incident';
 import { parseNotifyRoles } from '@/types/escalation';
 import { AUDIT_ACTIONS, SYSTEM_AUDIT_ACTIONS, SYSTEM_AUDIT_ENTITY_TYPES } from '@/types/auditTrail';
-import { COVERAGE_RADIUS_KM } from '@/types/station';
+import { COVERAGE_RADIUS_KM, nextStationCode } from '@/types/station';
 import { CREW_ROLES, CREW_ROLE_LABEL } from '@/types/stationTeam';
 import { ADMIN_SETTABLE_UNIT_STATUSES, ON_MISSION_UNIT_STATUSES, RESCUE_UNIT_STATUSES } from '@/types/rescueUnit';
 
@@ -246,5 +246,14 @@ describe('hằng số enum', () => {
     for (const r of CREW_ROLES) expect(CREW_ROLE_LABEL[r]).toBeTruthy();
     expect(COVERAGE_RADIUS_KM.min).toBeLessThanOrEqual(COVERAGE_RADIUS_KM.default);
     expect(COVERAGE_RADIUS_KM.default).toBeLessThanOrEqual(COVERAGE_RADIUS_KM.max);
+  });
+});
+
+describe('nextStationCode', () => {
+  it('giống backend: số ST-nnn nhỏ nhất chưa dùng (không phân biệt hoa thường); mã tự đặt không ảnh hưởng', () => {
+    expect(nextStationCode([])).toBe('ST-001');
+    expect(nextStationCode([{ code: 'ST-001' }, { code: 'st-002' }, { code: 'ST-004' }])).toBe('ST-003');
+    // Mã tự đặt / sai định dạng ST-nnn / trống không chiếm số.
+    expect(nextStationCode([{ code: 'PCCC-Q9' }, { code: 'ST-01' }, { code: null }, { code: 'ST-001' }])).toBe('ST-002');
   });
 });
