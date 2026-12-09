@@ -422,6 +422,33 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
     };
   }, [locationAddress]);
 
+  const handleReset = () => {
+    stopCamera();
+    audioRecorder.clearRecording();
+    setSubmittingState('idle');
+    setCreatedIncident(null);
+    setIsCancelling(false);
+    setShowCancelConfirm(false);
+    setReportedEventType('');
+    setShowSupplementModal(false);
+    onClose();
+  };
+
+  // Màn "đã gửi báo cáo cho trung tâm": tự đóng sau 10s (tạm dừng khi đang hủy / bổ sung thông tin)
+  // và đóng ngay khi có thông báo khác bật lên (VD: đội cứu hộ đã nhận lệnh) để không chồng modal.
+  useEffect(() => {
+    if (!isOpen || submittingState !== 'dispatched') return;
+    const onOtherAlert = () => handleReset();
+    window.addEventListener('resq_citizen_alert_shown', onOtherAlert);
+    const busy = showCancelConfirm || showSupplementModal || isCancelling;
+    const timer = busy ? null : setTimeout(handleReset, 10_000);
+    return () => {
+      window.removeEventListener('resq_citizen_alert_shown', onOtherAlert);
+      if (timer) clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, submittingState, showCancelConfirm, showSupplementModal, isCancelling]);
+
   if (!isOpen) return null;
 
   const handlePickSuggestion = (s: AddressSuggestion) => {
@@ -659,18 +686,6 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
     }
   };
 
-  const handleReset = () => {
-    stopCamera();
-    audioRecorder.clearRecording();
-    setSubmittingState('idle');
-    setCreatedIncident(null);
-    setIsCancelling(false);
-    setShowCancelConfirm(false);
-    setReportedEventType('');
-    setShowSupplementModal(false);
-    onClose();
-  };
-
   const handleCancelSubmittedIncident = async () => {
     if (!createdIncident?.id) return;
     try {
@@ -690,21 +705,6 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
       setIsCancelling(false);
     }
   };
-
-  // Màn "đã gửi báo cáo cho trung tâm": tự đóng sau 10s (tạm dừng khi đang hủy / bổ sung thông tin)
-  // và đóng ngay khi có thông báo khác bật lên (VD: đội cứu hộ đã nhận lệnh) để không chồng modal.
-  useEffect(() => {
-    if (submittingState !== 'dispatched') return;
-    const onOtherAlert = () => handleReset();
-    window.addEventListener('resq_citizen_alert_shown', onOtherAlert);
-    const busy = showCancelConfirm || showSupplementModal || isCancelling;
-    const timer = busy ? null : setTimeout(handleReset, 10_000);
-    return () => {
-      window.removeEventListener('resq_citizen_alert_shown', onOtherAlert);
-      if (timer) clearTimeout(timer);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submittingState, showCancelConfirm, showSupplementModal, isCancelling]);
 
   if (!isAuthenticated) {
     return createPortal(

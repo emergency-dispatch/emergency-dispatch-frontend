@@ -62,6 +62,24 @@ beforeEach(() => {
 });
 
 describe('SosModal', () => {
+  it('mở modal từ đóng sang mở (false → true) không lỗi thứ tự hooks', () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <AuthContext.Provider value={{ user: defaultCitizen, isAuthenticated: true, updateProfile: vi.fn() } as unknown as AuthContextType}>
+          <SosModal isOpen={false} onClose={vi.fn()} onOpenReports={vi.fn()} />
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    );
+    rerender(
+      <MemoryRouter>
+        <AuthContext.Provider value={{ user: defaultCitizen, isAuthenticated: true, updateProfile: vi.fn() } as unknown as AuthContextType}>
+          <SosModal isOpen={true} onClose={vi.fn()} onOpenReports={vi.fn()} />
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(t('citizen.sos.headerTitle'))).toBeInTheDocument();
+  });
+
   it('không lấy được vị trí → yêu cầu chọn vị trí', async () => {
     renderModal();
     expect(screen.getByText(t('citizen.sos.headerTitle'))).toBeInTheDocument();
