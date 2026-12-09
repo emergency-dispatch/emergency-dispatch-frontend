@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { AuthLayout } from '../../components/auth/AuthLayout';
 import { GoogleButton } from '../../components/auth/GoogleButton';
@@ -30,6 +30,36 @@ export const LoginPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [showVerifyModal, setShowVerifyModal] = useState(false);
+
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+  const submitButtonRef = useRef<HTMLButtonElement>(null);
+
+  const handleFormTabKeyDown = (e: React.KeyboardEvent<HTMLFormElement>) => {
+    if (e.key !== 'Tab') return;
+
+    const focusOrder = [
+      emailInputRef.current,
+      passwordInputRef.current,
+      submitButtonRef.current,
+    ].filter((el): el is HTMLInputElement | HTMLButtonElement => Boolean(el && !el.disabled));
+
+    if (focusOrder.length === 0) return;
+
+    const activeEl = document.activeElement as HTMLElement | null;
+    const currentIndex = focusOrder.indexOf(activeEl as HTMLInputElement | HTMLButtonElement);
+
+    e.preventDefault();
+    if (currentIndex === -1) {
+      focusOrder[0].focus();
+      return;
+    }
+
+    const nextIndex = e.shiftKey
+      ? (currentIndex - 1 + focusOrder.length) % focusOrder.length
+      : (currentIndex + 1) % focusOrder.length;
+    focusOrder[nextIndex].focus();
+  };
 
   // Read message or redirect if passed from navigation
   const successRedirectMsg = (location.state as { message?: string })?.message;
@@ -145,6 +175,7 @@ export const LoginPage: React.FC = () => {
     <AuthLayout
       title="Đăng Nhập Tài Khoản"
       subtitle="Truy cập thiết bị đầu cuối điều phối khẩn cấp hoặc cổng tác chiến"
+      skipHeaderTab
     >
       {successRedirectMsg && (
         <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
@@ -162,6 +193,7 @@ export const LoginPage: React.FC = () => {
           {errorMsg.toLowerCase().includes('xác thực') && (
             <button
               type="button"
+              tabIndex={-1}
               onClick={() => setShowVerifyModal(true)}
               className="text-xs font-bold text-red-600 hover:underline shrink-0 cursor-pointer"
             >
@@ -179,6 +211,7 @@ export const LoginPage: React.FC = () => {
           onError={(err) => setErrorMsg(err)}
           onClickFallback={handleGoogleLogin}
           isLoading={isLoading}
+          tabIndex={-1}
         />
 
         {/* Divider */}
@@ -192,7 +225,7 @@ export const LoginPage: React.FC = () => {
       </div>
 
       {/* Main Login Form */}
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} onKeyDown={handleFormTabKeyDown} className="space-y-4">
         {/* Email or CAD ID */}
         <div className="space-y-1.5">
           <label className="block text-xs font-mono uppercase tracking-wider text-slate-700 font-bold">
@@ -203,8 +236,10 @@ export const LoginPage: React.FC = () => {
               <Mail className="w-4 h-4" />
             </div>
             <input
+              ref={emailInputRef}
               type="text"
               required
+              autoFocus
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="ten@resq.gov.vn hoặc email người dân"
@@ -221,6 +256,7 @@ export const LoginPage: React.FC = () => {
             </label>
             <Link
               to="/forgot-password"
+              tabIndex={-1}
               className="text-xs text-red-600 hover:text-red-700 font-medium transition-colors"
             >
               Quên mật khẩu?
@@ -231,6 +267,7 @@ export const LoginPage: React.FC = () => {
               <Lock className="w-4 h-4" />
             </div>
             <input
+              ref={passwordInputRef}
               type={showPassword ? 'text' : 'password'}
               required
               value={password}
@@ -240,6 +277,7 @@ export const LoginPage: React.FC = () => {
             />
             <button
               type="button"
+              tabIndex={-1}
               onClick={() => setShowPassword(!showPassword)}
               className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
             >
@@ -253,6 +291,7 @@ export const LoginPage: React.FC = () => {
           <label className="flex items-center gap-2.5 cursor-pointer select-none text-xs text-slate-600">
             <input
               type="checkbox"
+              tabIndex={-1}
               checked={rememberMe}
               onChange={(e) => setRememberMe(e.target.checked)}
               className="w-4 h-4 rounded border-slate-300 text-red-600 focus:ring-red-500 cursor-pointer"
@@ -263,6 +302,7 @@ export const LoginPage: React.FC = () => {
 
         {/* Submit Button */}
         <button
+          ref={submitButtonRef}
           type="submit"
           disabled={isLoading}
           className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm tracking-wide shadow-sm active:scale-[0.99] transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
@@ -281,7 +321,7 @@ export const LoginPage: React.FC = () => {
       {/* Switch to Sign Up */}
       <div className="mt-6 pt-5 border-t border-slate-200 text-center text-xs text-slate-600">
         Chưa có tài khoản Người dân?{' '}
-        <Link to="/register" className="text-red-600 hover:text-red-700 font-bold transition-colors">
+        <Link to="/register" tabIndex={-1} className="text-red-600 hover:text-red-700 font-bold transition-colors">
           Đăng ký ngay
         </Link>
       </div>

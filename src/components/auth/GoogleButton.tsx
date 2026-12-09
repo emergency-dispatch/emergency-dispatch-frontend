@@ -8,6 +8,7 @@ interface GoogleButtonProps {
   onClickFallback?: () => void;
   onClick?: () => void;
   isLoading?: boolean;
+  tabIndex?: number;
 }
 
 export const GoogleButton: React.FC<GoogleButtonProps> = ({
@@ -17,6 +18,7 @@ export const GoogleButton: React.FC<GoogleButtonProps> = ({
   onClickFallback,
   onClick,
   isLoading = false,
+  tabIndex,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [gisRendered, setGisRendered] = useState(false);
@@ -61,6 +63,14 @@ export const GoogleButton: React.FC<GoogleButtonProps> = ({
             width: 380,
           });
 
+          if (tabIndex !== undefined) {
+            containerRef.current
+              .querySelectorAll('iframe, button, [role="button"]')
+              .forEach((el) => {
+                (el as HTMLElement).tabIndex = tabIndex;
+              });
+          }
+
           setGisRendered(true);
           clearInterval(intervalId);
         } catch {
@@ -82,7 +92,7 @@ export const GoogleButton: React.FC<GoogleButtonProps> = ({
     }
 
     return () => clearInterval(intervalId);
-  }, [onSuccess, onError, gisRendered]);
+  }, [onSuccess, onError, gisRendered, tabIndex]);
 
   const handleButtonClick = () => {
     if (isLoading) return;
@@ -104,6 +114,7 @@ export const GoogleButton: React.FC<GoogleButtonProps> = ({
         type="button"
         onClick={handleButtonClick}
         disabled={isLoading}
+        tabIndex={tabIndex}
         className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm border border-slate-300 hover:border-slate-400 shadow-xs hover:shadow-sm transition-all duration-200 flex items-center justify-center gap-3 relative overflow-hidden active:scale-[0.99] disabled:opacity-50 cursor-pointer"
       >
         {isLoading ? (

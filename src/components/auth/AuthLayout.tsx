@@ -6,9 +6,15 @@ interface AuthLayoutProps {
   children: React.ReactNode;
   title: string;
   subtitle: string;
+  skipHeaderTab?: boolean;
 }
 
-export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) => {
+export const AuthLayout: React.FC<AuthLayoutProps> = ({
+  children,
+  title,
+  subtitle,
+  skipHeaderTab = false,
+}) => {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-between relative overflow-hidden selection:bg-red-600 selection:text-white">
       
@@ -16,13 +22,14 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitl
       <header className="p-6 max-w-7xl w-full mx-auto flex items-center justify-between relative z-10">
         <Link 
           to="/" 
+          tabIndex={skipHeaderTab ? -1 : undefined}
           className="flex items-center gap-2 text-xs text-slate-600 hover:text-red-600 transition-colors bg-white px-3.5 py-2 rounded-xl border border-slate-200 shadow-xs"
         >
           <ArrowLeft className="w-4 h-4 shrink-0 text-red-600" />
           <span>Về trang chủ</span>
         </Link>
 
-        <Link to="/" className="flex items-center">
+        <Link to="/" tabIndex={skipHeaderTab ? -1 : undefined} className="flex items-center">
           <img src="/brand-logo.png" alt="ResQ-AI" className="h-9 w-auto object-contain" />
         </Link>
       </header>
