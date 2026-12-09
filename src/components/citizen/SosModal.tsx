@@ -691,6 +691,21 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
     }
   };
 
+  // Màn "đã gửi báo cáo cho trung tâm": tự đóng sau 10s (tạm dừng khi đang hủy / bổ sung thông tin)
+  // và đóng ngay khi có thông báo khác bật lên (VD: đội cứu hộ đã nhận lệnh) để không chồng modal.
+  useEffect(() => {
+    if (submittingState !== 'dispatched') return;
+    const onOtherAlert = () => handleReset();
+    window.addEventListener('resq_citizen_alert_shown', onOtherAlert);
+    const busy = showCancelConfirm || showSupplementModal || isCancelling;
+    const timer = busy ? null : setTimeout(handleReset, 10_000);
+    return () => {
+      window.removeEventListener('resq_citizen_alert_shown', onOtherAlert);
+      if (timer) clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submittingState, showCancelConfirm, showSupplementModal, isCancelling]);
+
   if (!isAuthenticated) {
     return createPortal(
       <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-fadeIn">

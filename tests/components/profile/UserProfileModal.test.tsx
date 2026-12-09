@@ -48,6 +48,10 @@ describe('UserProfileModal', () => {
   it('điền sẵn hồ sơ và lưu tab chung', async () => {
     const { updateProfile } = setup();
     expect(screen.getByDisplayValue('Nguyễn An')).toBeInTheDocument();
+    // SĐT đã lưu mặc định bị ẩn, bấm biểu tượng mắt mới hiện
+    expect(screen.queryByDisplayValue('0912345678')).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue('•••••••678')).toHaveAttribute('readonly');
+    await userEvent.click(screen.getByRole('button', { name: 'Hiện' }));
     expect(screen.getByDisplayValue('0912345678')).toBeInTheDocument();
     expect(screen.getByDisplayValue('1990-05-01')).toBeInTheDocument();
     saveGeneral();
@@ -55,6 +59,16 @@ describe('UserProfileModal', () => {
     expect(updateProfile).toHaveBeenCalledWith(
       expect.objectContaining({ fullName: 'Nguyễn An', phoneNumber: '0912345678', gender: Gender.Female }),
     );
+  });
+
+  it('nhập mới SĐT và CCCD khi ô đang trống không bị khóa sau 1 ký tự', async () => {
+    setup({ ...baseUser, phoneNumber: '', citizenIdNumber: '' });
+    const phoneInput = screen.getByPlaceholderText('0123456789');
+    const cccdInput = screen.getByPlaceholderText(t('profile.general.citizenIdPlaceholder'));
+    await userEvent.type(phoneInput, '0987654321');
+    await userEvent.type(cccdInput, '079200012345');
+    expect(phoneInput).toHaveValue('0987654321');
+    expect(cccdInput).toHaveValue('079200012345');
   });
 
   it.each([

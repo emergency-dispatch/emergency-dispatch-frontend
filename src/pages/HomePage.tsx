@@ -87,6 +87,8 @@ export const HomePage: React.FC = () => {
       if (handledAlertKeysRef.current.has(payload.id)) return;
       handledAlertKeysRef.current.add(payload.id);
       playCitizenRescueChime();
+      // Đóng modal "đã gửi báo cáo" (SosModal) nếu còn mở để không bị chồng modal
+      window.dispatchEvent(new CustomEvent('resq_citizen_alert_shown'));
       setRescueAlert(payload);
     };
 

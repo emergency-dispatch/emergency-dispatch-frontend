@@ -56,9 +56,23 @@ const calculateAge = (dobString: string): number | null => {
   return age;
 };
 
+// Thông tin nhạy cảm (SĐT / CCCD) mặc định bị ẩn mỗi lần mở lại / đăng nhập lại / mở trên thiết bị khác.
+// Chỉ hiện sẵn các trường người dùng vừa tự nhập trong phiên hiện tại (module state mất khi tải lại trang).
+const justEnteredFields = new Set<string>();
+
+const maskSensitive = (value: string, keepEnd = 3): string => {
+  const v = value.trim();
+  if (v.length <= keepEnd) return '•'.repeat(v.length);
+  return '•'.repeat(v.length - keepEnd) + v.slice(-keepEnd);
+};
+
 export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) => {
   const { t, i18n } = useTranslation();
   const { user, updateProfile } = useAuth();
+  const [revealPhone, setRevealPhone] = useState(false);
+  const [revealCitizenId, setRevealCitizenId] = useState(false);
+  const phoneEditedRef = useRef(false);
+  const citizenIdEditedRef = useRef(false);
   const [activeTab, setActiveTab] = useState<TabType>('general');
 
   // General state
@@ -89,28 +103,37 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
+  // Đăng xuất (không còn user) -> quên các trường đã hiện để lần đăng nhập sau luôn bị ẩn
+  useEffect(() => {
+    if (!user) justEnteredFields.clear();
+  }, [user]);
+
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
       setErrorMsg('');
       setSuccessMsg('');
+      phoneEditedRef.current = false;
+      citizenIdEditedRef.current = false;
+      const fullUser = user as UserResponseDto | null;
+      setRevealPhone(!user?.phoneNumber || justEnteredFields.has(`${user.id}:phone`));
+      setRevealCitizenId(!fullUser?.citizenIdNumber || justEnteredFields.has(`${user?.id}:citizenId`));
       if (user) {
         setFullName(user.fullName || '');
         setPhoneNumber(user.phoneNumber || '');
         setAvatarUrl(user.avatarUrl || '');
 
-        const fullUser = user as UserResponseDto;
-        setAddress(fullUser.address || '');
-        setCitizenIdNumber(fullUser.citizenIdNumber || '');
-        setGender(fullUser.gender || Gender.Male);
-        setDateOfBirth(fullUser.dateOfBirth ? fullUser.dateOfBirth.split('T')[0] : '');
-        setPreferredLanguage(fullUser.preferredLanguage || 'Tiếng Việt');
+        setAddress(fullUser?.address || '');
+        setCitizenIdNumber(fullUser?.citizenIdNumber || '');
+        setGender(fullUser?.gender || Gender.Male);
+        setDateOfBirth(fullUser?.dateOfBirth ? fullUser.dateOfBirth.split('T')[0] : '');
+        setPreferredLanguage(fullUser?.preferredLanguage || 'Tiếng Việt');
         setHouseholdMembersCount(
-          fullUser.householdMembersCount !== undefined && fullUser.householdMembersCount !== null
+          fullUser?.householdMembersCount !== undefined && fullUser?.householdMembersCount !== null
             ? String(fullUser.householdMembersCount)
             : ''
         );
-        setDependentsNote(fullUser.dependentsNote || '');
+        setDependentsNote(fullUser?.dependentsNote || '');
       }
     } else {
       document.body.style.overflow = '';
@@ -229,6 +252,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
         householdMembersCount: householdMembersCount ? parseInt(householdMembersCount, 10) : undefined,
       });
 
+      if (user) {
+        if (phoneEditedRef.current && cleanPhone) justEnteredFields.add(`${user.id}:phone`);
+        if (citizenIdEditedRef.current && cleanIdCard) justEnteredFields.add(`${user.id}:citizenId`);
+      }
       setSuccessMsg(t('profile.messages.updateSuccess'));
       setTimeout(() => setSuccessMsg(''), 3500);
     } catch (err) {
@@ -421,7 +448,11 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                     {phoneNumber && (
                       <button
                         type="button"
-                        onClick={() => setPhoneNumber('')}
+                        onClick={() => {
+                          phoneEditedRef.current = true;
+                          setRevealPhone(true);
+                          setPhoneNumber('');
+                        }}
                         className="text-[11px] text-red-600 hover:text-red-700 hover:underline flex items-center gap-1 font-medium cursor-pointer"
                         title={t('profile.general.clearPhoneTitle')}
                       >
@@ -434,20 +465,40 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                     <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
                     <input
                       type="tel"
-                      value={phoneNumber}
-                      onChange={(e) => setPhoneNumber(e.target.value)}
+                      value={phoneNumber && !revealPhone ? maskSensitive(phoneNumber, 3) : phoneNumber}
+                      readOnly={Boolean(phoneNumber) && !revealPhone}
+                      onChange={(e) => {
+                        phoneEditedRef.current = true;
+                        setRevealPhone(true);
+                        setPhoneNumber(e.target.value);
+                      }}
                       placeholder="0123456789"
-                      className="w-full pl-9 pr-9 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 text-sm focus:outline-none focus:border-red-500 font-mono-data"
+                      className="w-full pl-9 pr-16 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 text-sm focus:outline-none focus:border-red-500 font-mono-data"
                     />
                     {phoneNumber && (
-                      <button
-                        type="button"
-                        onClick={() => setPhoneNumber('')}
-                        className="absolute right-2.5 top-2.5 p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-                        title={t('profile.general.clearPhoneInputTitle')}
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setRevealPhone((v) => !v)}
+                          className="absolute right-9 top-2.5 p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                          title={revealPhone ? t('profile.general.hideValue', 'Ẩn') : t('profile.general.showValue', 'Hiện')}
+                          aria-label={revealPhone ? t('profile.general.hideValue', 'Ẩn') : t('profile.general.showValue', 'Hiện')}
+                        >
+                          {revealPhone ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            phoneEditedRef.current = true;
+                            setRevealPhone(true);
+                            setPhoneNumber('');
+                          }}
+                          className="absolute right-2.5 top-2.5 p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                          title={t('profile.general.clearPhoneInputTitle')}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </>
                     )}
                   </div>
 
@@ -457,13 +508,31 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                   <label className="block text-xs font-mono-data uppercase tracking-wider text-slate-700 font-bold">
                     {t('profile.general.citizenId')}
                   </label>
-                  <input
-                    type="text"
-                    value={citizenIdNumber}
-                    onChange={(e) => setCitizenIdNumber(e.target.value)}
-                    placeholder={t('profile.general.citizenIdPlaceholder')}
-                    className="w-full px-3 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 text-sm focus:outline-none focus:border-red-500 font-mono-data"
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={citizenIdNumber && !revealCitizenId ? maskSensitive(citizenIdNumber, 3) : citizenIdNumber}
+                      readOnly={Boolean(citizenIdNumber) && !revealCitizenId}
+                      onChange={(e) => {
+                        citizenIdEditedRef.current = true;
+                        setRevealCitizenId(true);
+                        setCitizenIdNumber(e.target.value);
+                      }}
+                      placeholder={t('profile.general.citizenIdPlaceholder')}
+                      className="w-full pl-3 pr-9 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 text-sm focus:outline-none focus:border-red-500 font-mono-data"
+                    />
+                    {citizenIdNumber && (
+                      <button
+                        type="button"
+                        onClick={() => setRevealCitizenId((v) => !v)}
+                        className="absolute right-2.5 top-2.5 p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                        title={revealCitizenId ? t('profile.general.hideValue', 'Ẩn') : t('profile.general.showValue', 'Hiện')}
+                        aria-label={revealCitizenId ? t('profile.general.hideValue', 'Ẩn') : t('profile.general.showValue', 'Hiện')}
+                      >
+                        {revealCitizenId ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
