@@ -22,6 +22,7 @@ import {
   Route,
 } from 'lucide-react';
 import type { StaffMission, TurnByTurnStep } from '../../types/staff';
+import type { DispatchAssignmentResponseDto } from '../../types/dispatch';
 import type { ActiveTrafficTask } from './StaffTrafficTaskCard';
 import type { ServiceAreaDto } from '../../services/liveMapService';
 import type { SeverityLevel } from '../../types/incident';
@@ -52,6 +53,7 @@ import {
 
 interface StaffNavigationMapProps {
   mission: StaffMission;
+  coordinatingAssignments?: DispatchAssignmentResponseDto[];
   currentStepIndex: number;
   onSelectStep?: (index: number) => void;
   activeTrafficTask?: ActiveTrafficTask | null;
@@ -75,6 +77,7 @@ const calculateHeading = (from: [number, number], to: [number, number]): number 
 
 export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
   mission,
+  coordinatingAssignments = [],
   currentStepIndex,
   onSelectStep,
   activeTrafficTask,
@@ -92,6 +95,7 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
 
   // Markers refs for update without full recreate
   const vehicleMarkerRef = useRef<mapboxgl.Marker | null>(null);
+  const coordinatingMarkersRef = useRef<Map<string, mapboxgl.Marker>>(new Map());
   const incidentMarkerRef = useRef<mapboxgl.Marker | null>(null);
   const trafficMarkerRef = useRef<mapboxgl.Marker | null>(null);
   const stepMarkersRef = useRef<mapboxgl.Marker[]>([]);
@@ -400,6 +404,109 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
     ]
   );
 
+  // Đồng bộ markers các xe phối hợp / chi viện cùng xử lý sự cố
+  const syncCoordinatingMarkers = useCallback(
+    (targetMap: mapboxgl.Map) => {
+      if (!targetMap) return;
+
+      const statusLabelMap: Record<string, string> = {
+        Dispatched: 'Chờ nhận lệnh',
+        Accepted: 'Đã nhận lệnh',
+        EnRoute: 'Đang di chuyển',
+        OnScene: 'Tại hiện trường',
+        Completed: 'Đã hoàn tất',
+      };
+
+      const validItems = coordinatingAssignments.filter(
+        (item) =>
+          item.rescueUnit &&
+          typeof item.rescueUnit.currentLat === 'number' &&
+          typeof item.rescueUnit.currentLng === 'number' &&
+          item.rescueUnit.currentLat !== 0 &&
+          item.rescueUnit.currentLng !== 0
+      );
+
+      const activeIds = new Set(validItems.map((i) => i.id));
+      for (const [id, marker] of coordinatingMarkersRef.current.entries()) {
+        if (!activeIds.has(id)) {
+          marker.remove();
+          coordinatingMarkersRef.current.delete(id);
+        }
+      }
+
+      validItems.forEach((item) => {
+        const unit = item.rescueUnit!;
+        const lng = unit.currentLng;
+        const lat = unit.currentLat;
+        const existing = coordinatingMarkersRef.current.get(item.id);
+        const isAttached = existing && existing.getElement()?.parentNode;
+
+        const statusText = statusLabelMap[item.status] || item.status;
+
+        if (existing && isAttached) {
+          existing.setLngLat([lng, lat]);
+          const statusEl = existing.getElement().querySelector('.coord-status-text');
+          if (statusEl) {
+            statusEl.textContent = `• ${statusText}`;
+          }
+          return;
+        }
+
+        if (existing) {
+          existing.remove();
+          coordinatingMarkersRef.current.delete(item.id);
+        }
+
+        const vType = resolveDispatchVehicleType(unit.unitType);
+        const mappedMissionStatus =
+          item.status === 'OnScene'
+            ? 'on_scene'
+            : item.status === 'Completed'
+              ? 'completed'
+              : item.status === 'EnRoute'
+                ? 'en_route'
+                : 'accepted';
+        const vStatus = resolveDispatchVehicleStatus(mappedMissionStatus);
+        const teamOrStation = [item.stationTeamName, unit.stationName].filter(Boolean).join(' • ');
+
+        const el = document.createElement('div');
+        el.className = 'cursor-pointer select-none';
+        el.style.zIndex = '9';
+        el.innerHTML = `
+          <div style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: auto;">
+            <div>
+              ${vehicle3dMarkerHtml(vType, vStatus, false)}
+            </div>
+            <div style="margin-top: 4px; white-space: nowrap; background: #0F172A; color: #FFFFFF; border: 1.5px solid #38BDF8; padding: 2px 7px; border-radius: 6px; font-family: monospace; font-size: 10px; font-weight: 800; box-shadow: 0 4px 10px rgba(0,0,0,0.45); display: flex; align-items: center; gap: 5px;">
+              <span style="width: 6px; height: 6px; border-radius: 9999px; background: #38BDF8; box-shadow: 0 0 6px #38BDF8;"></span>
+              <span>${unit.plateNumber}</span>
+              <span class="coord-status-text" style="color: #7DD3FC; font-weight: 700;">• ${statusText}</span>
+            </div>
+          </div>
+        `;
+
+        const popup = new mapboxgl.Popup({ offset: 25, closeButton: false }).setHTML(`
+          <div class="p-1.5 font-mono text-xs space-y-1">
+            <div class="font-bold text-sky-600 text-sm flex items-center gap-1.5">
+              <span>${unit.plateNumber}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] bg-sky-100 text-sky-800 font-bold">XE CHI VIỆN</span>
+            </div>
+            <div class="text-slate-700 font-sans font-medium">${unit.unitTypeName || unit.unitType} • ${statusText}</div>
+            ${teamOrStation ? `<div class="text-slate-500 text-[11px] font-sans">${teamOrStation}</div>` : ''}
+          </div>
+        `);
+
+        const marker = new mapboxgl.Marker({ element: el })
+          .setLngLat([lng, lat])
+          .setPopup(popup)
+          .addTo(targetMap);
+
+        coordinatingMarkersRef.current.set(item.id, marker);
+      });
+    },
+    [coordinatingAssignments]
+  );
+
   // Đồng bộ hoặc tạo mới Incident Target Marker (Quầng sáng như Operator)
   const syncIncidentMarker = useCallback(
     (targetMap: mapboxgl.Map) => {
@@ -604,6 +711,7 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
     map.on('style.load', () => {
       ensureAllLayers();
       syncVehicleMarker(map);
+      syncCoordinatingMarkers(map);
       syncIncidentMarker(map);
       syncTrafficMarker(map);
     });
@@ -632,6 +740,8 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
         vehicleMarkerRef.current.remove();
         vehicleMarkerRef.current = null;
       }
+      coordinatingMarkersRef.current.forEach((m) => m.remove());
+      coordinatingMarkersRef.current.clear();
       if (incidentMarkerRef.current) {
         incidentMarkerRef.current.remove();
         incidentMarkerRef.current = null;
@@ -664,6 +774,7 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
       setupServiceAreaLayer(map, serviceAreaRef.current);
     }
     syncVehicleMarker(map);
+    syncCoordinatingMarkers(map);
     syncIncidentMarker(map);
     syncTrafficMarker(map);
   };
@@ -786,6 +897,13 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
       syncVehicleMarker(mapRef.current);
     }
   }, [mapLoaded, syncVehicleMarker]);
+
+  // 6b. Cập nhật hoặc tạo Markers cho các xe phối hợp / chi viện (z-index: 9)
+  useEffect(() => {
+    if (mapLoaded && mapRef.current) {
+      syncCoordinatingMarkers(mapRef.current);
+    }
+  }, [mapLoaded, syncCoordinatingMarkers]);
 
   // 7. Cập nhật hoặc tạo Incident Target Marker (z-index: 8) - Đồng bộ icon Quầng sáng như Operator
   useEffect(() => {

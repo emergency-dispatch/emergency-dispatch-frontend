@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { StaffMission, MissionStatus } from '../../../types/staff';
+import type { DispatchAssignmentResponseDto, BackendDispatchStatus } from '../../../types/dispatch';
 import { StaffStatusStepper } from '../../../components/staff/StaffStatusStepper';
 import { StaffTurnByTurnGuide } from '../../../components/staff/StaffTurnByTurnGuide';
 import { StaffNavigationMap } from '../../../components/staff/StaffNavigationMap';
@@ -21,10 +22,22 @@ import {
   CheckCircle2,
   Sparkles,
   MapPin,
+  Truck,
 } from 'lucide-react';
+
+const COORDINATING_STATUS_META: Record<BackendDispatchStatus, { label: string; className: string }> = {
+  Dispatched: { label: 'Chờ nhận lệnh', className: 'bg-amber-100 text-amber-800 border-amber-200' },
+  Accepted: { label: 'Đã nhận lệnh', className: 'bg-sky-100 text-sky-800 border-sky-200' },
+  EnRoute: { label: 'Đang di chuyển', className: 'bg-blue-100 text-blue-800 border-blue-200' },
+  OnScene: { label: 'Tại hiện trường', className: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+  Completed: { label: 'Đã hoàn tất', className: 'bg-slate-100 text-slate-700 border-slate-200' },
+  Cancelled: { label: 'Đã hủy', className: 'bg-slate-100 text-slate-500 border-slate-200' },
+  Rejected: { label: 'Từ chối', className: 'bg-red-100 text-red-700 border-red-200' },
+};
 
 interface StaffActiveMissionViewProps {
   mission: StaffMission;
+  coordinatingAssignments?: DispatchAssignmentResponseDto[];
   loadingAssignments: boolean;
   fetchError: string | null;
   fieldRequests?: FieldRequestDto[];
@@ -50,6 +63,7 @@ type MobileViewMode = 'controls' | 'map' | 'both';
 
 export const StaffActiveMissionView: React.FC<StaffActiveMissionViewProps> = ({
   mission,
+  coordinatingAssignments = [],
   loadingAssignments,
   fetchError,
   fieldRequests = [],
@@ -286,6 +300,58 @@ export const StaffActiveMissionView: React.FC<StaffActiveMissionViewProps> = ({
           />
         )}
 
+        {/* Lực lượng phối hợp / Xe chi viện cùng xử lý sự cố */}
+        {coordinatingAssignments.length > 0 && (
+          <div className="bg-white border border-sky-200 rounded-2xl p-3.5 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-lg bg-sky-50 text-sky-600 border border-sky-100">
+                  <Truck className="w-4 h-4" />
+                </div>
+                <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-800">
+                  LỰC LƯỢNG PHỐI HỢP / CHI VIỆN
+                </h3>
+              </div>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-100 text-sky-800 border border-sky-200">
+                +{coordinatingAssignments.length} xe
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {coordinatingAssignments.map((item) => {
+                const statusMeta = COORDINATING_STATUS_META[item.status] || COORDINATING_STATUS_META.Dispatched;
+                const plate = item.rescueUnit?.plateNumber || 'Chưa rõ biển số';
+                const unitType = item.rescueUnit?.unitTypeName || item.rescueUnit?.unitType || 'Phương tiện';
+                const stationOrTeam = [item.stationTeamName, item.rescueUnit?.stationName].filter(Boolean).join(' • ');
+
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-mono font-bold text-slate-900">{plate}</span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
+                          {unitType}
+                        </span>
+                      </div>
+                      {stationOrTeam && (
+                        <p className="text-[11px] text-slate-500 truncate mt-0.5">{stationOrTeam}</p>
+                      )}
+                    </div>
+                    <span
+                      className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${statusMeta.className}`}
+                    >
+                      {statusMeta.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Incident Information Card (with Phone Reveal & Citizen Supplements - Mục 21.4) */}
         <StaffIncidentCard
           mission={mission}
@@ -387,6 +453,7 @@ export const StaffActiveMissionView: React.FC<StaffActiveMissionViewProps> = ({
         <div className="w-full h-full">
           <StaffNavigationMap
             mission={mission}
+            coordinatingAssignments={coordinatingAssignments}
             currentStepIndex={mission.currentStepIndex}
             onSelectStep={onSelectStep}
             activeTrafficTask={activeTrafficTask}

@@ -33,6 +33,8 @@ export const StaffPage: React.FC = () => {
 
   const {
     activeMission,
+    coordinatingAssignments,
+    fetchIncidentAssignments,
     setActiveMission,
     isViewingStandby,
     setIsViewingStandby,
@@ -114,6 +116,7 @@ export const StaffPage: React.FC = () => {
           {activeTab === 'mission' && (
             <StaffMissionTab
               activeMission={activeMission}
+              coordinatingAssignments={coordinatingAssignments}
               isViewingStandby={isViewingStandby}
               setIsViewingStandby={setIsViewingStandby}
               loadingAssignments={loadingAssignments}
@@ -131,7 +134,12 @@ export const StaffPage: React.FC = () => {
               serviceArea={serviceArea}
               profile={profile}
               completedMissions={missionHistory}
-              onRefresh={() => fetchMyAssignments(false)}
+              onRefresh={() => {
+                fetchMyAssignments(false);
+                if (activeMission?.incidentId) {
+                  fetchIncidentAssignments(activeMission.incidentId);
+                }
+              }}
               onStatusChange={handleStatusChange}
               onOpenReportModal={() => setIsReportModalOpen(true)}
               onNextStep={handleNextStep}

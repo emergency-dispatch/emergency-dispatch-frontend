@@ -1,5 +1,6 @@
 import React from 'react';
 import type { StaffMission, MissionStatus, StaffProfile } from '../../../types/staff';
+import type { DispatchAssignmentResponseDto } from '../../../types/dispatch';
 import type { FieldRequestDto, CreateFieldRequestDto } from '../../../types/fieldRequest';
 import type { IncidentSupplementDto } from '../../../types/incident';
 import type { ActiveTrafficTask } from '../../../components/staff/StaffTrafficTaskCard';
@@ -11,6 +12,7 @@ import { formatShortId } from '../../../utils/incidentFormat';
 
 interface StaffMissionTabProps {
   activeMission: StaffMission | null;
+  coordinatingAssignments?: DispatchAssignmentResponseDto[];
   isViewingStandby: boolean;
   setIsViewingStandby: (val: boolean) => void;
   loadingAssignments: boolean;
@@ -40,6 +42,7 @@ interface StaffMissionTabProps {
 
 export const StaffMissionTab: React.FC<StaffMissionTabProps> = ({
   activeMission,
+  coordinatingAssignments = [],
   isViewingStandby,
   setIsViewingStandby,
   loadingAssignments,
@@ -70,6 +73,7 @@ export const StaffMissionTab: React.FC<StaffMissionTabProps> = ({
     return (
       <StaffActiveMissionView
         mission={activeMission}
+        coordinatingAssignments={coordinatingAssignments}
         loadingAssignments={loadingAssignments}
         fetchError={fetchError}
         fieldRequests={fieldRequests}

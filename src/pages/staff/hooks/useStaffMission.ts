@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import type { StaffMission, MissionStatus, DigitalClosureReport } from '../../../types/staff';
 import type { DispatchAssignmentResponseDto, RejectionReason, ResolveDispatchDto, FieldIncidentReportDto } from '../../../types/dispatch';
 import type { StaffNavTab } from '../../../components/staff/StaffSidebar';
@@ -179,6 +179,11 @@ export const useStaffMission = ({
   const [fieldRequests, setFieldRequests] = useState<FieldRequestDto[]>([]);
   const [loadingFieldRequests, setLoadingFieldRequests] = useState<boolean>(false);
 
+  // Các xe phối hợp / chi viện cùng xử lý sự cố hiện tại
+  const [incidentAssignments, setIncidentAssignments] = useState<DispatchAssignmentResponseDto[]>([]);
+  const activeIncidentIdRef = useRef<string | undefined>(undefined);
+  activeIncidentIdRef.current = activeMission?.incidentId;
+
   // §21.4: Bổ sung thông tin / ảnh hiện trường từ người dân (Incident Supplements)
   const [supplements, setSupplements] = useState<IncidentSupplementDto[]>([]);
   const [loadingSupplements, setLoadingSupplements] = useState<boolean>(false);
@@ -223,6 +228,18 @@ export const useStaffMission = ({
       console.warn('[useStaffMission] Error fetching field requests:', err);
     } finally {
       setLoadingFieldRequests(false);
+    }
+  }, []);
+
+  const fetchIncidentAssignments = useCallback(async (incidentId: string) => {
+    if (!isGuid(incidentId)) return;
+    try {
+      const res = await dispatchService.getAssignmentsByIncident(incidentId);
+      if (res.success && Array.isArray(res.data)) {
+        setIncidentAssignments(res.data);
+      }
+    } catch (err) {
+      console.warn('[useStaffMission] Error fetching incident assignments:', err);
     }
   }, []);
 
@@ -766,6 +783,9 @@ export const useStaffMission = ({
       }
 
       fetchMyAssignments(true);
+      if (activeIncidentIdRef.current && isGuid(activeIncidentIdRef.current)) {
+        fetchIncidentAssignments(activeIncidentIdRef.current);
+      }
     });
 
     const unsubStatus = incidentHubService.onAssignmentStatus((updatedAssignment) => {
@@ -800,6 +820,9 @@ export const useStaffMission = ({
         }
       }
       fetchMyAssignments(true);
+      if (activeIncidentIdRef.current && isGuid(activeIncidentIdRef.current)) {
+        fetchIncidentAssignments(activeIncidentIdRef.current);
+      }
     });
 
     // §21.2: Lắng nghe phản hồi từ Operator đối với yêu cầu từ hiện trường (SignalR: ReceiveFieldRequest)
@@ -830,6 +853,9 @@ export const useStaffMission = ({
             'YÊU CẦU ĐÃ ĐƯỢC ĐÁP ỨNG',
             req.responseNote ? `Phản hồi: ${req.responseNote}` : 'Tổng đài CAD đã điều động thêm lực lượng chi viện!'
           );
+          if (activeIncidentIdRef.current && isGuid(activeIncidentIdRef.current)) {
+            fetchIncidentAssignments(activeIncidentIdRef.current);
+          }
         } else if (evt.action === 'Declined') {
           showToastRef.current(
             'warning',
@@ -961,6 +987,9 @@ export const useStaffMission = ({
     const intervalId = setInterval(() => {
       fetchMyAssignments(true);
       fetchActiveTrafficTask();
+      if (activeIncidentIdRef.current && isGuid(activeIncidentIdRef.current)) {
+        fetchIncidentAssignments(activeIncidentIdRef.current);
+      }
     }, 15000);
 
     return () => {
@@ -973,18 +1002,71 @@ export const useStaffMission = ({
       unsubIncidentStatus();
       clearInterval(intervalId);
     };
-  }, [fetchMyAssignments, fetchActiveTrafficTask]);
+  }, [fetchMyAssignments, fetchActiveTrafficTask, fetchIncidentAssignments]);
 
-  // Tự động tải danh sách yêu cầu hiện trường và thông tin bổ sung của sự cố hiện tại
+  // Tự động tải danh sách yêu cầu hiện trường, thông tin bổ sung và các xe phối hợp/chi viện của sự cố hiện tại
   useEffect(() => {
-    if (activeMission?.incidentId && isGuid(activeMission.incidentId)) {
-      fetchFieldRequests(activeMission.incidentId);
-      fetchSupplements(activeMission.incidentId);
-    } else {
+    const incidentId = activeMission?.incidentId;
+    if (!incidentId || !isGuid(incidentId)) {
       setFieldRequests([]);
       setSupplements([]);
+      setIncidentAssignments([]);
+      return;
     }
-  }, [activeMission?.incidentId, fetchFieldRequests, fetchSupplements]);
+
+    fetchFieldRequests(incidentId);
+    fetchSupplements(incidentId);
+    fetchIncidentAssignments(incidentId);
+
+    // Đăng ký nhóm sự cố trên SignalR để nhận tiến độ & tọa độ GPS realtime của các xe chi viện
+    const subscribe = () => {
+      if (incidentHubService.isConnected()) {
+        void incidentHubService.invoke('SubscribeIncident', incidentId).catch(() => {});
+      }
+      if (trackingHubService.isConnected()) {
+        void trackingHubService.invoke('SubscribeIncident', incidentId).catch(() => {});
+      }
+    };
+    subscribe();
+
+    const unsubIncReconnected = incidentHubService.onReconnected(subscribe);
+    const unsubTrkReconnected = trackingHubService.onReconnected(subscribe);
+
+    const unsubUnitLocation = trackingHubService.on<{
+      rescueUnitId?: string;
+      latitude?: number;
+      longitude?: number;
+      incidentId?: string | null;
+    }>(HubEvents.ReceiveRescueUnitLocation, (loc) => {
+      if (!loc?.rescueUnitId || typeof loc.latitude !== 'number' || typeof loc.longitude !== 'number') return;
+      setIncidentAssignments((prev) =>
+        prev.map((a) =>
+          a.rescueUnitId === loc.rescueUnitId && a.rescueUnit
+            ? {
+                ...a,
+                rescueUnit: {
+                  ...a.rescueUnit,
+                  currentLat: loc.latitude!,
+                  currentLng: loc.longitude!,
+                },
+              }
+            : a
+        )
+      );
+    });
+
+    return () => {
+      unsubIncReconnected();
+      unsubTrkReconnected();
+      unsubUnitLocation();
+      if (incidentHubService.isConnected()) {
+        void incidentHubService.invoke('UnsubscribeIncident', incidentId).catch(() => {});
+      }
+      if (trackingHubService.isConnected()) {
+        void trackingHubService.invoke('UnsubscribeIncident', incidentId).catch(() => {});
+      }
+    };
+  }, [activeMission?.incidentId, fetchFieldRequests, fetchSupplements, fetchIncidentAssignments]);
 
   // Tự động tính toán đường đi thực tế men theo mạng lưới đường bộ (OSRM)
   useEffect(() => {
@@ -1510,8 +1592,21 @@ export const useStaffMission = ({
     setPendingMission(null);
   };
 
+  const coordinatingAssignments = useMemo(
+    () =>
+      incidentAssignments.filter(
+        (a) =>
+          a.id !== activeMission?.id &&
+          a.status !== 'Cancelled' &&
+          a.status !== 'Rejected'
+      ),
+    [incidentAssignments, activeMission?.id]
+  );
+
   return {
     activeMission,
+    coordinatingAssignments,
+    fetchIncidentAssignments,
     setActiveMission,
     isViewingStandby,
     setIsViewingStandby,
