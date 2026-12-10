@@ -105,10 +105,10 @@ describe('LoginPage', () => {
 });
 
 describe('RegisterPage', () => {
-  const fill = async (password = '123456', confirm = password) => {
+  const fill = async (password = '12345678', confirm = password) => {
     await userEvent.type(screen.getByPlaceholderText('ví dụ: Nguyễn Văn An'), 'Dân A');
     await userEvent.type(screen.getByPlaceholderText('ten@example.com'), 'dan@x.vn');
-    await userEvent.type(screen.getByPlaceholderText('Tối thiểu 6 ký tự'), password);
+    await userEvent.type(screen.getByPlaceholderText('Tối thiểu 8 ký tự'), password);
     await userEvent.type(screen.getByPlaceholderText('Nhập lại mật khẩu'), confirm);
   };
   const submit = () => userEvent.click(screen.getByRole('button', { name: /Tạo tài khoản/ }));
@@ -118,15 +118,15 @@ describe('RegisterPage', () => {
     renderAt(<RegisterPage />, { register });
     fireEvent.submit(screen.getByRole('button', { name: /Tạo tài khoản/ }).closest('form')!);
     expect(screen.getByText('Vui lòng điền đầy đủ các thông tin bắt buộc')).toBeInTheDocument();
-    await fill('123', '123');
+    await fill('123456', '123456');
     await submit();
-    expect(screen.getByText('Mật khẩu phải có độ dài tối thiểu 6 ký tự')).toBeInTheDocument();
+    expect(screen.getByText('Mật khẩu phải có độ dài tối thiểu 8 ký tự')).toBeInTheDocument();
     expect(register).not.toHaveBeenCalled();
   });
 
   it('mật khẩu xác nhận không khớp', async () => {
     renderAt(<RegisterPage />, { register: vi.fn() });
-    await fill('123456', '654321');
+    await fill('12345678', '87654321');
     await submit();
     expect(screen.getByText('Mật khẩu xác nhận không khớp')).toBeInTheDocument();
   });
@@ -147,7 +147,7 @@ describe('RegisterPage', () => {
     renderAt(<RegisterPage />, { register });
     await fill();
     await submit();
-    expect(register).toHaveBeenCalledWith({ fullName: 'Dân A', email: 'dan@x.vn', password: '123456', phoneNumber: undefined });
+    expect(register).toHaveBeenCalledWith({ fullName: 'Dân A', email: 'dan@x.vn', password: '12345678', phoneNumber: undefined });
     expect(await screen.findByText('Kích hoạt tài khoản')).toBeInTheDocument();
   });
 });
@@ -204,14 +204,14 @@ describe('ForgotPasswordPage', () => {
     expect(auth.forgotPassword).toHaveBeenCalledWith({ email: 'a@b.vn' });
 
     await userEvent.type(await screen.findByPlaceholderText('123456'), '654321');
-    await userEvent.type(screen.getByPlaceholderText('Tối thiểu 6 ký tự'), 'newpass');
+    await userEvent.type(screen.getByPlaceholderText('Tối thiểu 8 ký tự'), 'newpass8');
     await userEvent.type(screen.getByPlaceholderText('Nhập lại mật khẩu mới'), 'khac');
     await userEvent.click(screen.getByRole('button', { name: /Xác nhận & Cập nhật mật khẩu/ }));
     expect(screen.getByText('Mật khẩu xác nhận không khớp')).toBeInTheDocument();
     await userEvent.clear(screen.getByPlaceholderText('Nhập lại mật khẩu mới'));
-    await userEvent.type(screen.getByPlaceholderText('Nhập lại mật khẩu mới'), 'newpass');
+    await userEvent.type(screen.getByPlaceholderText('Nhập lại mật khẩu mới'), 'newpass8');
     await userEvent.click(screen.getByRole('button', { name: /Xác nhận & Cập nhật mật khẩu/ }));
-    expect(auth.resetPassword).toHaveBeenCalledWith({ email: 'a@b.vn', token: '654321', newPassword: 'newpass', confirmPassword: 'newpass' });
+    expect(auth.resetPassword).toHaveBeenCalledWith({ email: 'a@b.vn', token: '654321', newPassword: 'newpass8', confirmPassword: 'newpass8' });
     await userEvent.click(await screen.findByRole('link', { name: /Tiến hành Đăng nhập/ }));
     expect(screen.getByTestId('loc')).toHaveTextContent('/login');
   });

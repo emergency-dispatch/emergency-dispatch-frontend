@@ -82,7 +82,7 @@ export const profileEn = {
   security: {
     notice: 'For dispatch system security, after changing your password successfully, all previous sessions will be revoked and a real-time security alert email will be sent to your inbox.',
     currentPassword: 'Current Password',
-    newPassword: 'New Password (Min 6 characters)',
+    newPassword: 'New Password (Min 8 characters)',
     confirmPassword: 'Confirm New Password',
     saveBtn: 'Update Password',
   },
@@ -103,7 +103,7 @@ export const profileEn = {
     updateSuccess: 'Profile updated successfully!',
     updateError: 'Failed to update profile. Please try again.',
     passwordRequired: 'Please enter both current and new passwords.',
-    passwordMinLength: 'New password must be at least 6 characters.',
+    passwordMinLength: 'New password must be at least 8 characters.',
     passwordMismatch: 'New password confirmation does not match.',
     changePasswordSuccess: 'Password changed successfully!',
     changePasswordError: 'Failed to change password. Please check your current password.',

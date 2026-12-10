@@ -82,7 +82,7 @@ export const profileVi = {
   security: {
     notice: 'Để bảo mật hệ thống điều phối, sau khi đổi mật khẩu thành công, toàn bộ phiên đăng nhập cũ sẽ bị thu hồi và một email cảnh báo bảo mật thời gian thực sẽ được gửi tới hòm thư của bạn.',
     currentPassword: 'Mật khẩu hiện tại',
-    newPassword: 'Mật khẩu mới (Tối thiểu 6 ký tự)',
+    newPassword: 'Mật khẩu mới (Tối thiểu 8 ký tự)',
     confirmPassword: 'Xác nhận mật khẩu mới',
     saveBtn: 'Cập nhật mật khẩu',
   },
@@ -103,7 +103,7 @@ export const profileVi = {
     updateSuccess: 'Cập nhật thông tin hồ sơ thành công!',
     updateError: 'Không thể cập nhật hồ sơ. Vui lòng thử lại.',
     passwordRequired: 'Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.',
-    passwordMinLength: 'Mật khẩu mới phải có tối thiểu 6 ký tự.',
+    passwordMinLength: 'Mật khẩu mới phải có tối thiểu 8 ký tự.',
     passwordMismatch: 'Xác nhận mật khẩu mới không khớp.',
     changePasswordSuccess: 'Đổi mật khẩu bảo mật thành công!',
     changePasswordError: 'Đổi mật khẩu thất bại. Vui lòng kiểm tra lại mật khẩu hiện tại.',

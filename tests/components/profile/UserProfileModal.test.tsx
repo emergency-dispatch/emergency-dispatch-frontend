@@ -109,18 +109,18 @@ describe('UserProfileModal', () => {
     const form = current.closest('form')!;
     fireEvent.submit(form);
     expect(screen.getByText(t('profile.messages.passwordRequired'))).toBeInTheDocument();
-    await userEvent.type(current, 'old123');
-    await userEvent.type(next, '123');
+    await userEvent.type(current, 'old12345');
+    await userEvent.type(next, '123456');
     fireEvent.submit(form);
     expect(screen.getByText(t('profile.messages.passwordMinLength'))).toBeInTheDocument();
-    await userEvent.type(next, '456');
+    await userEvent.type(next, '78');
     await userEvent.type(confirm, 'khac');
     fireEvent.submit(form);
     expect(screen.getByText(t('profile.messages.passwordMismatch'))).toBeInTheDocument();
     await userEvent.clear(confirm);
-    await userEvent.type(confirm, '123456');
+    await userEvent.type(confirm, '12345678');
     fireEvent.submit(form);
-    expect(authService.changePassword).toHaveBeenCalledWith({ currentPassword: 'old123', newPassword: '123456' });
+    expect(authService.changePassword).toHaveBeenCalledWith({ currentPassword: 'old12345', newPassword: '12345678' });
     expect(await screen.findByText(t('profile.messages.changePasswordSuccess'))).toBeInTheDocument();
   });
 

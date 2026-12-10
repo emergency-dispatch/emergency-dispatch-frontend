@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthLayout } from '../../components/auth/AuthLayout';
-import { 
-  Mail, 
-  KeyRound, 
-  Lock, 
-  Eye, 
-  EyeOff, 
-  CheckCircle2, 
-  ArrowRight, 
+import {
+  Mail,
+  KeyRound,
+  Lock,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  ArrowRight,
   AlertCircle,
   RefreshCw
 } from 'lucide-react';
@@ -87,8 +87,8 @@ export const ForgotPasswordPage: React.FC = () => {
       setErrorMsg('Vui lòng nhập đầy đủ mã OTP và mật khẩu mới');
       return;
     }
-    if (newPassword.length < 6) {
-      setErrorMsg('Mật khẩu mới phải có ít nhất 6 ký tự');
+    if (newPassword.length < 8) {
+      setErrorMsg('Mật khẩu mới phải có ít nhất 8 ký tự');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -216,7 +216,7 @@ export const ForgotPasswordPage: React.FC = () => {
 
           <div className="space-y-1.5">
             <label className="block text-xs font-mono uppercase tracking-wider text-slate-700 font-bold">
-              Mật khẩu mới (Tối thiểu 6 ký tự)
+              Mật khẩu mới (Tối thiểu 8 ký tự)
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -225,10 +225,10 @@ export const ForgotPasswordPage: React.FC = () => {
               <input
                 type={showPassword ? 'text' : 'password'}
                 required
-                minLength={6}
+                minLength={8}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Tối thiểu 6 ký tự"
+                placeholder="Tối thiểu 8 ký tự"
                 className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 transition-all font-mono"
               />
               <button

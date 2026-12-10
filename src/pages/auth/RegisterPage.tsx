@@ -39,8 +39,8 @@ export const RegisterPage: React.FC = () => {
       setErrorMsg('Vui lòng điền đầy đủ các thông tin bắt buộc');
       return;
     }
-    if (password.length < 6) {
-      setErrorMsg('Mật khẩu phải có độ dài tối thiểu 6 ký tự');
+    if (password.length < 8) {
+      setErrorMsg('Mật khẩu phải có độ dài tối thiểu 8 ký tự');
       return;
     }
     if (password !== confirmPassword) {
@@ -226,10 +226,10 @@ export const RegisterPage: React.FC = () => {
             <input
               type={showPassword ? 'text' : 'password'}
               required
-              minLength={6}
+              minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Tối thiểu 6 ký tự"
+              placeholder="Tối thiểu 8 ký tự"
               className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 transition-all font-mono"
             />
             <button

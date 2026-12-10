@@ -271,7 +271,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
       setErrorMsg(t('profile.messages.passwordRequired'));
       return;
     }
-    if (newPassword.length < 6) {
+    if (newPassword.length < 8) {
       setErrorMsg(t('profile.messages.passwordMinLength'));
       return;
     }
@@ -763,7 +763,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                     type={showNewPassword ? 'text' : 'password'}
                     autoComplete="new-password"
                     required
-                    minLength={6}
+                    minLength={8}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="••••••••••••"
