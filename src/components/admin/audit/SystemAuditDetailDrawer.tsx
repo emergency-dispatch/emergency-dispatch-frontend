@@ -3,12 +3,14 @@ import { Lock, X } from 'lucide-react';
 import { labelClass } from '../common/styles';
 import { GuidText } from '../common/ui';
 import {
+  TECHNICAL_ID_FIELD_SET,
   actorNameLabel,
   actorRoleLabel,
   compareStates,
   entityDisplayName,
   entityTypeMeta,
   fieldLabel,
+  formatAuditFieldValue,
   formatAuditTime,
   systemActionMeta,
 } from './auditMeta';
@@ -42,7 +44,11 @@ export const SystemAuditDetailDrawer: React.FC<SystemAuditDetailDrawerProps> = (
   // Có cả trước và sau → mặc định chỉ hiện trường đã đổi; bấm để xem đủ.
   const canHideUnchanged = hasBefore && hasAfter && changedCount > 0 && changedCount < rows.length;
   const [showAll, setShowAll] = useState(false);
-  const visibleRows = canHideUnchanged && !showAll ? rows.filter((r) => r.changed) : rows;
+  const [showTechIds, setShowTechIds] = useState(false);
+  const baseRows = canHideUnchanged && !showAll ? rows.filter((r) => r.changed) : rows;
+  const readableRows = baseRows.filter((r) => !TECHNICAL_ID_FIELD_SET.has(r.field));
+  const technicalRows = baseRows.filter((r) => TECHNICAL_ID_FIELD_SET.has(r.field));
+  const visibleRows = showTechIds || readableRows.length === 0 ? baseRows : readableRows;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -77,7 +83,17 @@ export const SystemAuditDetailDrawer: React.FC<SystemAuditDetailDrawerProps> = (
               <span className="font-mono-data">{formatAuditTime(entry.timestamp)}</span>
             </Row>
             <Row label={t('admin.monitoring.audit.actor')}>
-              {actorNameLabel(entry.actorName, entry.actorRole)} <span className="text-slate-500">· {actorRoleLabel(entry.actorRole)}</span>
+              {(() => {
+                const name = actorNameLabel(entry.actorName, entry.actorRole);
+                const role = actorRoleLabel(entry.actorRole);
+                return name === role || role === '—' ? (
+                  name
+                ) : (
+                  <>
+                    {name} <span className="text-slate-500">· {role}</span>
+                  </>
+                );
+              })()}
             </Row>
             <Row label={t('admin.monitoring.audit.entity')}>
               <div>
@@ -114,17 +130,30 @@ export const SystemAuditDetailDrawer: React.FC<SystemAuditDetailDrawerProps> = (
                       ? t('admin.monitoring.audit.system.afterOnly')
                       : t('admin.monitoring.audit.system.beforeOnly')}
                 </h3>
-                {canHideUnchanged && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAll((v) => !v)}
-                    className="text-[11px] font-bold text-slate-600 hover:text-red-600"
-                  >
-                    {showAll
-                      ? t('admin.monitoring.audit.system.showChangedOnly', { count: changedCount })
-                      : t('admin.monitoring.audit.system.showUnchanged', { count: rows.length - changedCount })}
-                  </button>
-                )}
+                <div className="flex items-center gap-3">
+                  {technicalRows.length > 0 && readableRows.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowTechIds((v) => !v)}
+                      className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                    >
+                      {showTechIds
+                        ? t('admin.monitoring.audit.hideTechnicalIds')
+                        : t('admin.monitoring.audit.showTechnicalIds', { count: technicalRows.length })}
+                    </button>
+                  )}
+                  {canHideUnchanged && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAll((v) => !v)}
+                      className="text-[11px] font-bold text-slate-600 hover:text-red-600 cursor-pointer"
+                    >
+                      {showAll
+                        ? t('admin.monitoring.audit.system.showChangedOnly', { count: changedCount })
+                        : t('admin.monitoring.audit.system.showUnchanged', { count: rows.length - changedCount })}
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="rounded-lg border border-slate-200 overflow-x-auto">
                 <table className="w-full text-xs">
@@ -140,22 +169,19 @@ export const SystemAuditDetailDrawer: React.FC<SystemAuditDetailDrawerProps> = (
                       <tr key={r.field} className={r.changed ? 'bg-amber-50/60' : ''}>
                         <td className="px-3 py-2 align-top">
                           <div className="text-slate-800">{fieldLabel(r.field)}</div>
-                          {fieldLabel(r.field) !== r.field && (
-                            <div className="text-[10px] text-slate-400 font-mono-data">{r.field}</div>
-                          )}
                         </td>
                         {hasBefore && (
                           <td
-                            className={`px-3 py-2 align-top break-all ${
+                            className={`px-3 py-2 align-top break-words whitespace-pre-line ${
                               r.changed ? 'text-slate-500 line-through decoration-slate-300' : 'text-slate-700'
                             }`}
                           >
-                            {r.before}
+                            {formatAuditFieldValue(r.field, r.before)}
                           </td>
                         )}
                         {hasAfter && (
-                          <td className={`px-3 py-2 align-top break-all ${r.changed ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>
-                            {r.after}
+                          <td className={`px-3 py-2 align-top break-words whitespace-pre-line ${r.changed ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>
+                            {formatAuditFieldValue(r.field, r.after)}
                           </td>
                         )}
                       </tr>

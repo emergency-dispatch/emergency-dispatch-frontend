@@ -32,6 +32,8 @@ import type { AuditAction, SystemAuditAction, SystemAuditEntityType } from '../.
 import i18n from '../../../i18n';
 import { trafficJamAuditDecision } from '../../../utils/trafficJamAudit';
 import { adminMonitoringVi } from '../../../i18n/locales/vi/admin/monitoring';
+import { cancellationLabel, eventTypeLabel, severityMeta, sourceLabel, unitTypeLabel } from '../reports/reportMeta';
+import { GUID_PATTERN } from '../../../services/admin/auditTrailService';
 
 // Nhóm chỉ để tô màu / gắn icon — backend lọc theo từng hành động, không theo nhóm.
 type AuditGroup = 'incident' | 'dispatch' | 'escalation' | 'privacy' | 'field' | 'duplicate' | 'autoDispatch';
@@ -219,9 +221,45 @@ function formatVote(value: unknown): string | null {
   return `${aiVoteModelName(vote.model)}: ${parts.join(' · ')}${counted}`;
 }
 
+/** Chuyển đối tượng lượt điều xe trong mảng JSON (VD rút lệnh quá hạn) → "51C-885.44 · điều lúc 12/12/2026 07:30:39". */
+function formatAssignmentItem(value: unknown): string | null {
+  if (!value || typeof value !== 'object') return null;
+  const obj: Record<string, unknown> = Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k.charAt(0).toLowerCase() + k.slice(1), v]),
+  );
+  const plate = typeof obj.plate === 'string' ? obj.plate : typeof obj.plateNumber === 'string' ? obj.plateNumber : null;
+  if (!plate) return null;
+  const parts = [plate];
+  if (typeof obj.dispatchedAt === 'string' && ISO_DATE_PATTERN.test(obj.dispatchedAt)) {
+    parts.push(i18n.t('admin.monitoring.audit.assignmentDispatchedAt', { time: formatAuditTime(obj.dispatchedAt) }));
+  }
+  if (typeof obj.status === 'string' && has(adminMonitoringVi.incident.status, obj.status)) {
+    parts.push(i18n.t(`admin.monitoring.incident.status.${obj.status}`));
+  }
+  return parts.join(' · ');
+}
+
+/** Chuyển đối tượng thành viên tổ trong nhật ký quản trị → "Tổ trưởng" / "Nguyễn Văn A · Thành viên". */
+function formatCrewMemberItem(value: unknown): string | null {
+  if (!value || typeof value !== 'object') return null;
+  const obj: Record<string, unknown> = Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k.charAt(0).toLowerCase() + k.slice(1), v]),
+  );
+  if (typeof obj.crewRole !== 'string') return null;
+  const roleLabel = has(adminMonitoringVi.audit.crewRoleValue, obj.crewRole)
+    ? i18n.t(`admin.monitoring.audit.crewRoleValue.${obj.crewRole}`)
+    : obj.crewRole;
+  const name = typeof obj.fullName === 'string' && obj.fullName.trim() ? obj.fullName.trim() : null;
+  return name ? `${name} · ${roleLabel}` : roleLabel;
+}
+
 function formatArray(items: unknown[]): string {
   const votes = items.map(formatVote);
   if (votes.length > 0 && votes.every((v) => v !== null)) return votes.join('\n');
+  const assignments = items.map(formatAssignmentItem);
+  if (assignments.length > 0 && assignments.every((v) => v !== null)) return assignments.join('\n');
+  const members = items.map(formatCrewMemberItem);
+  if (members.length > 0 && members.every((v) => v !== null)) return members.join('\n');
   return items.map((v) => (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v))).join(', ') || '—';
 }
 
@@ -277,11 +315,156 @@ export function stateChanges(oldJson: string | null, newJson: string | null): St
     .filter((c) => c.from !== c.to);
 }
 
-// Nhãn cho các trường hay gặp trong ảnh chụp trước/sau; trường lạ hiện nguyên tên khóa.
+// Nhãn cho các trường hay gặp trong ảnh chụp trước/sau; chuẩn hóa chữ thường đầu (VD DispatchTimeMs → dispatchTimeMs).
 export const fieldLabel = (field: string) => {
-  const key = field.replace('.', '_');
-  return has(adminMonitoringVi.audit.field, key) ? i18n.t(`admin.monitoring.audit.field.${key}`) : field;
+  const normalized = field.replace('.', '_');
+  const camel = normalized.charAt(0).toLowerCase() + normalized.slice(1);
+  if (has(adminMonitoringVi.audit.field, normalized)) return i18n.t(`admin.monitoring.audit.field.${normalized}`);
+  if (has(adminMonitoringVi.audit.field, camel)) return i18n.t(`admin.monitoring.audit.field.${camel}`);
+  return field;
 };
+
+/** Các trường chỉ chứa mã GUID kỹ thuật nội bộ — ẩn gọn mặc định để drawer dễ đọc. */
+export const TECHNICAL_ID_FIELD_SET = new Set([
+  'teamIds',
+  'unitIds',
+  'assignmentId',
+  'requestId',
+  'completionReportId',
+  'completedAssignmentIds',
+  'completedIds',
+  'supplementId',
+  'blockId',
+  'stationTeamId',
+  'teamId',
+  'unitId',
+  'stationId',
+  'rescueUnitId',
+  'rescueUnitIds',
+  'headOperatorId',
+]);
+
+export type RelatedIncidentKind = 'parent' | 'child' | 'suspected';
+
+export interface RelatedIncidentRef {
+  incidentId: string;
+  field: string;
+  kind: RelatedIncidentKind;
+  distanceMeters: number | null;
+}
+
+const RELATED_INCIDENT_FIELDS: readonly { field: string; kind: RelatedIncidentKind }[] = [
+  { field: 'linkedToIncidentId', kind: 'parent' },
+  { field: 'parentIncidentId', kind: 'parent' },
+  { field: 'suspectedDuplicateOfIncidentId', kind: 'suspected' },
+  { field: 'linkedReportId', kind: 'child' },
+  { field: 'unlinkedReportId', kind: 'child' },
+  { field: 'sourceIncidentId', kind: 'child' },
+];
+
+export const RELATED_INCIDENT_FIELD_SET = new Set(RELATED_INCIDENT_FIELDS.map((f) => f.field));
+
+/** Trích ID sự cố liên kết (gốc / trùng / tách) và khoảng cách gom (m) từ ảnh chụp nhật ký. */
+export function extractRelatedIncidentRef(oldJson: string | null, newJson: string | null): RelatedIncidentRef | null {
+  const merged = { ...parseState(oldJson), ...parseState(newJson) };
+  for (const { field, kind } of RELATED_INCIDENT_FIELDS) {
+    const raw = merged[field];
+    if (typeof raw === 'string' && GUID_PATTERN.test(raw.trim())) {
+      const distRaw = merged.linkDistanceMeters ?? merged.distanceMeters;
+      const distanceMeters = typeof distRaw === 'number' && Number.isFinite(distRaw) ? distRaw : null;
+      return { incidentId: raw.trim(), field, kind, distanceMeters };
+    }
+  }
+  return null;
+}
+
+const KNOWN_EVENT_TYPES = new Set(['FireExplosion', 'TrafficAccident', 'Other', 'None']);
+const KNOWN_SEVERITIES = new Set(['Level1', 'Level2', 'Level3', 'Unclassified']);
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
+
+const formatDurationMs = (ms: number): string => {
+  if (!Number.isFinite(ms) || ms < 0) return String(ms);
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  const totalSec = ms / 1000;
+  if (totalSec < 60) return `${totalSec.toFixed(1).replace(/\.0$/, '')} s`;
+  const mins = Math.floor(totalSec / 60);
+  const secs = Math.round(totalSec % 60);
+  return secs > 0
+    ? `${i18n.t('common.duration.minutes', { m: mins })} ${secs} s`
+    : i18n.t('common.duration.minutes', { m: mins });
+};
+
+/** Đổi giá trị enum / đơn vị kỹ thuật trong nhật ký sự cố sang ngôn ngữ dễ đọc cho quản trị viên. */
+export function formatAuditFieldValue(field: string, value: string | null): string | null {
+  if (value === null || value === '—') return value;
+  const f = field.charAt(0).toLowerCase() + field.slice(1);
+
+  if (f === 'status' && has(adminMonitoringVi.incident.status, value)) {
+    return i18n.t(`admin.monitoring.incident.status.${value}`);
+  }
+  if (
+    (f === 'eventType' || f === 'reportedEventType' || f === 'aiEventType' || f === 'incidentTypeCode' || f === 'reportedIncidentTypeCode') &&
+    KNOWN_EVENT_TYPES.has(value)
+  ) {
+    return eventTypeLabel(value);
+  }
+  if ((f === 'severity' || f === 'aiSeverity') && KNOWN_SEVERITIES.has(value)) {
+    return severityMeta(value as 'Level1' | 'Level2' | 'Level3' | 'Unclassified').label;
+  }
+  if (f === 'cancellationReason') {
+    return cancellationLabel(value as never) ?? value;
+  }
+  if (f === 'source') {
+    return sourceLabel(value);
+  }
+  if (f === 'algorithm' && has(adminMonitoringVi.audit.algorithm, value)) {
+    return i18n.t(`admin.monitoring.audit.algorithm.${value}`);
+  }
+  if (f === 'mode' && has(adminMonitoringVi.audit.autoDispatchMode, value)) {
+    return i18n.t(`admin.monitoring.audit.autoDispatchMode.${value}`);
+  }
+  if (f === 'type' && has(adminMonitoringVi.audit.fieldRequestType, value)) {
+    return i18n.t(`admin.monitoring.audit.fieldRequestType.${value}`);
+  }
+  if (f === 'reason' && has(adminMonitoringVi.audit.rejectionReason, value)) {
+    return i18n.t(`admin.monitoring.audit.rejectionReason.${value}`);
+  }
+  if (f === 'duration' && has(adminMonitoringVi.audit.blockDuration, value)) {
+    return i18n.t(`admin.monitoring.audit.blockDuration.${value}`);
+  }
+  if (f === 'requestedUnitType' || f === 'unitType') {
+    return unitTypeLabel(value);
+  }
+  if (f === 'autoDispatchMode' && has(adminMonitoringVi.audit.autoDispatchMode, value)) {
+    return i18n.t(`admin.monitoring.audit.autoDispatchMode.${value}`);
+  }
+  if (f === 'status' && i18n.exists(`enums.unitStatus.${value}`)) {
+    return i18n.t(`enums.unitStatus.${value}`, { defaultValue: value });
+  }
+  if (f === 'role' && has(adminMonitoringVi.audit.actorRole, value)) {
+    return i18n.t(`admin.monitoring.audit.actorRole.${value}`);
+  }
+  if (f === 'trafficJamStatus' && (value === 'Confirmed' || value === 'Dismissed')) {
+    return i18n.t(`admin.monitoring.audit.trafficJamAction.${value}`);
+  }
+  if ((f === 'linkDistanceMeters' || f === 'distanceMeters') && !Number.isNaN(Number(value))) {
+    return `${Number(value).toFixed(1).replace(/\.0$/, '')} m`;
+  }
+  if (f === 'distanceOutsideAreaKm' && !Number.isNaN(Number(value))) {
+    return `${Number(value).toFixed(1).replace(/\.0$/, '')} km`;
+  }
+  if ((f === 'confidence' || f === 'threshold') && !Number.isNaN(Number(value))) {
+    const num = Number(value);
+    return `${num <= 1 ? Math.round(num * 100) : Math.round(num)}%`;
+  }
+  if (f.endsWith('Ms') && !Number.isNaN(Number(value))) {
+    return formatDurationMs(Number(value));
+  }
+  if ((f.endsWith('At') || f === 'expiresAt') && ISO_DATE_PATTERN.test(value)) {
+    return formatAuditTime(value);
+  }
+  return value;
+}
 
 export interface StateComparisonRow {
   field: string;

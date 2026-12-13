@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AuditTrailPage from '@/pages/admin/AuditTrailPage';
 import { auditTrailService } from '@/services/admin/auditTrailService';
+import { apiClient } from '@/services/apiClient';
 import { page, renderWithRouter, t } from '../../setup/render';
 import type { AuditTrailEntryDto, SystemAuditLogDto } from '@/types/auditTrail';
 
@@ -76,14 +77,150 @@ describe('AuditTrailPage – tab sự cố', () => {
     );
   });
 
-  it('drawer chi tiết: trước → sau, lọc theo sự cố', async () => {
+  it('drawer chi tiết: trước → sau tiếng Việt dễ đọc, lọc theo sự cố', async () => {
     renderWithRouter(<AuditTrailPage />);
     await userEvent.click(await screen.findByText('Xác minh Cấp 3'));
     const drawer = screen.getByRole('dialog', { name: t('admin.monitoring.audit.detailTitle') });
-    expect(within(drawer).getByText('Pending')).toBeInTheDocument();
-    expect(within(drawer).getByText('Verified')).toBeInTheDocument();
+    expect(within(drawer).getByText(t('admin.monitoring.audit.field.status'))).toBeInTheDocument();
+    expect(within(drawer).getByText(t('admin.monitoring.incident.status.Pending'))).toBeInTheDocument();
+    expect(within(drawer).getByText(t('admin.monitoring.incident.status.Verified'))).toBeInTheDocument();
     await userEvent.click(within(drawer).getByRole('button', { name: t('admin.monitoring.audit.viewIncidentRecords') }));
     await waitFor(() => expect(svc.list).toHaveBeenLastCalledWith(expect.objectContaining({ incidentId: GUID }), expect.anything()));
+  });
+
+  it('sự cố gom trùng: dịch rõ trường dữ liệu, hiện thông tin & diễn biến sự cố gốc và nhảy sang nhật ký sự cố gốc', async () => {
+    const parentId = '08236dc1-efaa-48ba-acfe-e85d23d804ed';
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          id: parentId,
+          code: 'SC-261212-0016',
+          title: 'Tai nạn giao thông ngã tư D1',
+          locationAddress: 'Đường D1, KCN',
+          status: 'Completed',
+          severity: 'Level2',
+          responsibleStationName: 'Trạm KCN 1',
+        },
+      },
+    } as never);
+
+    svc.list
+      .mockResolvedValueOnce(
+        page([
+          entry({
+            action: 'Created',
+            incidentCode: 'SC-261212-0017',
+            description: 'Tiếp nhận báo cáo SOS',
+            oldStateJson: null,
+            newStateJson: JSON.stringify({
+              status: 'Linked',
+              mediaCount: 1,
+              queuedForAi: false,
+              linkedToIncidentId: parentId,
+              linkDistanceMeters: 105.7,
+              reportedEventType: 'TrafficAccident',
+            }),
+          }),
+        ]) as never,
+      )
+      .mockResolvedValueOnce(
+        page([
+          entry({
+            id: 'p-log-1',
+            incidentId: parentId,
+            incidentCode: 'SC-261212-0016',
+            action: 'Completed',
+            description: 'Đã xử lý xong hiện trường',
+          }),
+        ]) as never,
+      );
+
+    renderWithRouter(<AuditTrailPage />);
+    await userEvent.click(await screen.findByText('Tiếp nhận báo cáo SOS'));
+    const drawer = screen.getByRole('dialog', { name: t('admin.monitoring.audit.detailTitle') });
+
+    expect(within(drawer).getByText(t('admin.monitoring.audit.field.mediaCount'))).toBeInTheDocument();
+    expect(within(drawer).getByText('105.7 m')).toBeInTheDocument();
+    expect(within(drawer).getByText(t('enums.category.accident'))).toBeInTheDocument();
+    expect(await within(drawer).findByText('Tai nạn giao thông ngã tư D1')).toBeInTheDocument();
+    expect(within(drawer).getByText('Đã xử lý xong hiện trường')).toBeInTheDocument();
+
+    await userEvent.click(
+      within(drawer).getByRole('button', { name: t('admin.monitoring.audit.relatedIncident.viewAllParentRecords') }),
+    );
+    await waitFor(() =>
+      expect(svc.list).toHaveBeenLastCalledWith(expect.objectContaining({ incidentCode: 'SC-261212-0016' }), expect.anything()),
+    );
+    getSpy.mockRestore();
+  });
+
+  it('bản ghi điều xe: ẩn GUID kỹ thuật mặc định, Việt hóa thuật toán & thời gian ms', async () => {
+    svc.list.mockResolvedValueOnce(
+      page([
+        entry({
+          action: 'Dispatched',
+          description: 'Điều 2 xe',
+          oldStateJson: null,
+          newStateJson: JSON.stringify({
+            teamIds: ['c39caa25-1916-4e67-99ef-07aa7d163d86'],
+            unitIds: ['1dc76a26-96a8-4b5c-9b4b-d0f14e251edf'],
+            plates: ['59A-877.96', '59B-433.21'],
+            algorithm: 'NearestAvailable',
+            extraUnitsOverride: false,
+            dispatchTimeMs: 34624,
+          }),
+        }),
+      ]) as never,
+    );
+
+    renderWithRouter(<AuditTrailPage />);
+    await userEvent.click(await screen.findByText('Điều 2 xe'));
+    const drawer = screen.getByRole('dialog', { name: t('admin.monitoring.audit.detailTitle') });
+
+    expect(within(drawer).getByText(t('admin.monitoring.audit.field.plates'))).toBeInTheDocument();
+    expect(within(drawer).getByText('59A-877.96, 59B-433.21')).toBeInTheDocument();
+    expect(within(drawer).getByText(t('admin.monitoring.audit.algorithm.NearestAvailable'))).toBeInTheDocument();
+    expect(within(drawer).getByText('34.6 s')).toBeInTheDocument();
+    expect(within(drawer).queryByText(/c39caa25/)).not.toBeInTheDocument();
+
+    await userEvent.click(
+      within(drawer).getByRole('button', { name: t('admin.monitoring.audit.showTechnicalIds', { count: 2 }) }),
+    );
+    expect(within(drawer).getByText(/c39caa25/)).toBeInTheDocument();
+  });
+
+  it('rút lệnh quá hạn: định dạng mảng assignments thành danh sách biển số dễ đọc, không lặp "Hệ thống · Hệ thống"', async () => {
+    svc.list.mockResolvedValueOnce(
+      page([
+        entry({
+          actorName: 'System',
+          actorRole: 'System',
+          action: 'AssignmentRejected',
+          description: 'Hệ thống tự rút lệnh 2 xe',
+          oldStateJson: null,
+          newStateJson: JSON.stringify({
+            autoWithdrawn: true,
+            reason: 'NoResponse',
+            timeoutMinutes: 3,
+            assignments: [
+              { assignmentId: 'a1', plate: '51C-885.44', teamId: 't1', dispatchedAt: '2026-12-12T00:30:39.026392Z' },
+              { assignmentId: 'a2', plate: '51A-665.41', teamId: 't2', dispatchedAt: '2026-12-12T00:30:39.026392Z' },
+            ],
+          }),
+        }),
+      ]) as never,
+    );
+
+    renderWithRouter(<AuditTrailPage />);
+    await userEvent.click(await screen.findByText('Hệ thống tự rút lệnh 2 xe'));
+    const drawer = screen.getByRole('dialog', { name: t('admin.monitoring.audit.detailTitle') });
+
+    expect(within(drawer).getByText(t('admin.monitoring.audit.field.assignments'))).toBeInTheDocument();
+    expect(within(drawer).getByText(/51C-885\.44/)).toBeInTheDocument();
+    expect(within(drawer).getByText(/51A-665\.41/)).toBeInTheDocument();
+    expect(within(drawer).queryByText(/assignmentId/)).not.toBeInTheDocument();
+    expect(within(drawer).queryByText('· Hệ thống')).not.toBeInTheDocument();
   });
 
   it('thẩm định ùn tắc hiện đúng nhãn', async () => {
