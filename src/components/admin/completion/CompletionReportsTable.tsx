@@ -93,13 +93,13 @@ export const CompletionReportsTable: React.FC<CompletionReportsTableProps> = ({
                 <td className="px-4 py-3 max-w-[300px]">
                   <div className="flex items-center gap-1.5 min-w-0">
                     {severity && (
-                      <span className={`shrink-0 px-1.5 py-px rounded border text-[10px] font-bold whitespace-nowrap ${severity.badgeClass}`}>
+                      <span className={`shrink-0 px-1.5 py-0.5 rounded border text-[10px] leading-none font-bold whitespace-nowrap ${severity.badgeClass}`}>
                         {severity.label}
                       </span>
                     )}
                     <span className="font-semibold text-slate-900 truncate">{report.incidentTitle}</span>
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500 min-w-0">
+                  <div className="mt-1 flex items-center gap-1.5 text-[11px] leading-4 text-slate-500 min-w-0">
                     {report.incidentCode && <span className="font-mono-data text-slate-600 shrink-0">{report.incidentCode}</span>}
                     {teamCount > 1 &&
                       (onFilterIncident && !incidentFiltered ? (
@@ -111,15 +111,15 @@ export const CompletionReportsTable: React.FC<CompletionReportsTableProps> = ({
                           }}
                           onKeyDown={(ev) => ev.stopPropagation()}
                           title={t('admin.monitoring.completion.table.teamsHint')}
-                          className="shrink-0 inline-flex items-center gap-1 px-1.5 py-px rounded-full border border-sky-200 bg-sky-50 font-semibold text-sky-700 hover:bg-sky-100"
+                          className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-sky-200 bg-sky-50 text-[10px] leading-none font-semibold text-sky-700 hover:bg-sky-100 cursor-pointer"
                         >
-                          <Users className="w-3 h-3" />
-                          {t('admin.monitoring.completion.table.teams', { count: teamCount })}
+                          <Users className="w-3 h-3 shrink-0" />
+                          <span>{t('admin.monitoring.completion.table.teams', { count: teamCount })}</span>
                         </button>
                       ) : (
-                        <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-px rounded-full border border-sky-200 bg-sky-50 font-semibold text-sky-700">
-                          <Users className="w-3 h-3" />
-                          {t('admin.monitoring.completion.table.teams', { count: teamCount })}
+                        <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-sky-200 bg-sky-50 text-[10px] leading-none font-semibold text-sky-700">
+                          <Users className="w-3 h-3 shrink-0" />
+                          <span>{t('admin.monitoring.completion.table.teams', { count: teamCount })}</span>
                         </span>
                       ))}
                     <span className="truncate">· {report.incidentAddress}</span>

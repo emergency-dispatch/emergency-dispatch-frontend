@@ -30,7 +30,15 @@ export interface AuthContextType {
   updateProfile: (dto: UpdateProfileDto) => Promise<UserResponseDto>;
 }
 
-export const AuthContext = createContext<AuthContextType | undefined>(undefined);
+export const AuthContext: React.Context<AuthContextType | undefined> =
+  (import.meta.hot?.data?.authContext as React.Context<AuthContextType | undefined> | undefined) ??
+  createContext<AuthContextType | undefined>(undefined);
+
+if (import.meta.hot) {
+  import.meta.hot.dispose((data) => {
+    data.authContext = AuthContext;
+  });
+}
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const navigate = useNavigate();
