@@ -14,16 +14,17 @@ import i18n from '../../i18n';
 const startOfDay = (ymd: string) => new Date(`${ymd}T00:00:00`).toISOString();
 const endOfDay = (ymd: string) => new Date(`${ymd}T23:59:59.999`).toISOString();
 
-/** Tham số query chung của ba API báo cáo. */
+/** Tham số query tương thích 100% với backend hiện tại (không gửi enum / field ngoài contract BE). */
 function toParams(filter: IncidentReportFilter) {
   if (filter.fromDate && filter.toDate && filter.fromDate > filter.toDate) {
     throw new Error(i18n.t('admin.common.invalidDateRange'));
   }
+  const backendStatus = filter.status === 'Completed' || filter.status === 'Cancelled' ? filter.status : undefined;
   return {
     from: filter.fromDate ? startOfDay(filter.fromDate) : undefined,
     to: filter.toDate ? endOfDay(filter.toDate) : undefined,
     stationId: filter.stationId || undefined,
-    status: filter.status && filter.status !== 'All' ? filter.status : undefined,
+    status: backendStatus,
     severity: filter.severity,
     search: filter.search?.trim() || undefined,
   };

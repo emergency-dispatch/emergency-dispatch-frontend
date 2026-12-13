@@ -1,9 +1,35 @@
 import { SEVERITY_LEVEL_META } from '../../../data/incidentMock';
-import type { BackendSeverityLevel, CancellationReasonCode } from '../../../types/incident';
+import type {
+  BackendEventType,
+  BackendSeverityLevel,
+  CancellationReasonCode,
+  IncidentSource,
+} from '../../../types/incident';
 import i18n from '../../../i18n';
 
 /** Mức độ có thể lọc (backend vẫn có Unclassified cho ca AI không phân loại được rồi bị hủy). */
 export const REPORT_SEVERITIES: BackendSeverityLevel[] = ['Level3', 'Level2', 'Level1', 'Unclassified'];
+
+export const REPORT_EVENT_TYPES: BackendEventType[] = ['FireExplosion', 'TrafficAccident', 'Other', 'None'];
+
+export const REPORT_CANCEL_REASONS: CancellationReasonCode[] = [
+  'Duplicate',
+  'FalseReport',
+  'CitizenCancelled',
+  'TestReport',
+  'AutoExpired',
+  'Other',
+];
+
+export const REPORT_SOURCES: IncidentSource[] = [
+  'CitizenApp',
+  'PhoneCall',
+  'Radio',
+  'Cctv',
+  'FieldObservation',
+  'RescueTeam',
+  'Other',
+];
 
 const UNCLASSIFIED_BADGE = 'bg-slate-100 text-slate-600 border-slate-300';
 
@@ -13,6 +39,25 @@ export function severityMeta(severity: BackendSeverityLevel): { label: string; b
     ? { label: i18n.t(`enums.severity.level${level}`), badgeClass: SEVERITY_LEVEL_META[level].badgeClass }
     : { label: i18n.t('admin.monitoring.incident.unclassified'), badgeClass: UNCLASSIFIED_BADGE };
 }
+
+export function eventTypeLabel(eventType: BackendEventType | string | undefined): string {
+  switch (eventType) {
+    case 'FireExplosion':
+      return i18n.t('enums.category.fire');
+    case 'TrafficAccident':
+      return i18n.t('enums.category.accident');
+    case 'Other':
+      return i18n.t('enums.category.other');
+    default:
+      return i18n.t('enums.category.unknown');
+  }
+}
+
+export const sourceLabel = (source: IncidentSource | string | undefined) =>
+  source ? i18n.t(`enums.incidentSource.${source}`, { defaultValue: source }) : '—';
+
+export const unitTypeLabel = (unitType: string | undefined) =>
+  unitType ? i18n.t(`enums.unitType.${unitType}`, { defaultValue: unitType }) : '—';
 
 export const cancellationLabel = (reason: CancellationReasonCode | null) =>
   reason ? i18n.t(`enums.cancellationReason.${reason}`, { defaultValue: reason }) : null;

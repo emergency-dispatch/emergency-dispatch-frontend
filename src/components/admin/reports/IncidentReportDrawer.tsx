@@ -1,7 +1,13 @@
 import React, { useEffect } from 'react';
 import { CheckCircle2, CircleDot, Lock, X } from 'lucide-react';
 import { labelClass } from '../common/styles';
-import { cancellationLabel, formatDateTime, formatMinutes, severityMeta } from './reportMeta';
+import {
+  cancellationLabel,
+  eventTypeLabel,
+  formatDateTime,
+  formatMinutes,
+  severityMeta,
+} from './reportMeta';
 import type { IncidentHistoryItemDto } from '../../../types/report';
 import { useTranslation } from '../../../i18n';
 
@@ -15,27 +21,33 @@ interface IncidentReportDrawerProps {
 }
 
 const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-  <div className="grid grid-cols-[130px_1fr] gap-3 py-2 border-b border-slate-100 last:border-0">
+  <div className="grid grid-cols-[136px_1fr] gap-3 py-2 border-b border-slate-100 last:border-0">
     <dt className="text-xs text-slate-500">{label}</dt>
     <dd className="text-sm text-slate-900 min-w-0 break-words">{children}</dd>
   </div>
 );
 
-/** Chi tiết một sự cố đã đóng: các mốc thời gian, người xử lý, trạm / xe tham gia — chỉ đọc. */
+/** Chi tiết một sự cố trong báo cáo: phân loại, trùng lặp, chi viện, các mốc thời gian — chỉ đọc. */
 export const IncidentReportDrawer: React.FC<IncidentReportDrawerProps> = ({ item, onClose, onOpenAudit, onOpenCompletion }) => {
   const { t } = useTranslation();
   const severity = severityMeta(item.severity);
   const completed = item.status === 'Completed';
+  const cancelled = item.status === 'Cancelled';
+  const linked = item.status === 'Linked';
+  const finalLabel = completed
+    ? t('admin.monitoring.reports.drawer.completed')
+    : cancelled
+      ? t('admin.monitoring.reports.drawer.cancelled')
+      : linked
+        ? t('admin.monitoring.reports.badges.linked')
+        : t('admin.monitoring.reports.drawer.completed');
+
   const milestones: { label: string; at: string | null; by?: string | null }[] = [
     { label: t('admin.monitoring.reports.drawer.reported'), at: item.reportedAt },
     { label: t('admin.monitoring.reports.drawer.verified'), at: item.verifiedAt, by: item.verifiedByName },
     { label: t('admin.monitoring.reports.drawer.firstDispatched'), at: item.firstDispatchedAt },
     { label: t('admin.monitoring.reports.drawer.firstArrived'), at: item.firstArrivedAt },
-    {
-      label: completed ? t('admin.monitoring.reports.drawer.completed') : t('admin.monitoring.reports.drawer.cancelled'),
-      at: item.closedAt,
-      by: item.closedByName,
-    },
+    { label: finalLabel, at: item.closedAt, by: item.closedByName },
   ];
 
   useEffect(() => {
@@ -43,6 +55,8 @@ export const IncidentReportDrawer: React.FC<IncidentReportDrawerProps> = ({ item
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  const hasDispatchStats = (item.assignmentsCount ?? 0) > 0 || (item.rejectedAssignmentsCount ?? 0) > 0;
 
   return (
     <div className="contents">
@@ -65,21 +79,95 @@ export const IncidentReportDrawer: React.FC<IncidentReportDrawerProps> = ({ item
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${severity.badgeClass}`}>{severity.label}</span>
             {completed ? (
               <span className="px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px] font-bold">
                 {t('admin.monitoring.reports.completed')}
               </span>
-            ) : (
+            ) : linked ? (
+              <span className="px-2 py-0.5 rounded-md border border-violet-200 bg-violet-50 text-violet-700 text-[11px] font-bold">
+                {t('admin.monitoring.reports.badges.linked')}
+              </span>
+            ) : cancelled ? (
               <span className="px-2 py-0.5 rounded-md border border-slate-300 bg-slate-100 text-slate-600 text-[11px] font-bold">
                 {t('admin.monitoring.reports.cancelled')}
                 {item.cancellationReason ? ` · ${cancellationLabel(item.cancellationReason)}` : ''}
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-md border border-sky-200 bg-sky-50 text-sky-700 text-[11px] font-bold">
+                {t(`admin.monitoring.incident.status.${item.status}`, { defaultValue: item.status })}
+              </span>
+            )}
+            {item.isDuplicate && item.duplicateOfCode && (
+              <span className="px-2 py-0.5 rounded-md border border-violet-200 bg-violet-50 text-violet-700 text-[11px] font-semibold font-mono-data">
+                {t('admin.monitoring.reports.badges.duplicateOf', { code: item.duplicateOfCode })}
+              </span>
+            )}
+            {(item.linkedReportCount ?? 0) > 0 && (
+              <span className="px-2 py-0.5 rounded-md border border-violet-200 bg-violet-50 text-violet-700 text-[11px] font-semibold">
+                {t('admin.monitoring.reports.badges.linkedCount', { count: item.linkedReportCount ?? 0 })}
+              </span>
+            )}
+            {(item.hasReinforcement || (item.backupRequestCount ?? 0) > 0) && (
+              <span className="px-2 py-0.5 rounded-md border border-sky-200 bg-sky-50 text-sky-700 text-[11px] font-semibold">
+                {t('admin.monitoring.reports.badges.reinforcement')}
+              </span>
+            )}
+            {(item.escalationCount ?? 0) > 0 && (
+              <span className="px-2 py-0.5 rounded-md border border-red-200 bg-red-50 text-red-700 text-[11px] font-semibold">
+                {t('admin.monitoring.reports.badges.escalation', { count: item.escalationCount ?? 0 })}
+              </span>
+            )}
+            {item.autoDispatchState === 'Dispatched' && (
+              <span className="px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px] font-semibold">
+                {t('admin.monitoring.reports.badges.autoDispatch')}
+              </span>
+            )}
+            {item.isOutOfServiceArea && (
+              <span className="px-2 py-0.5 rounded-md border border-amber-200 bg-amber-50 text-amber-700 text-[11px] font-semibold">
+                {t('admin.monitoring.reports.badges.outOfArea')}
               </span>
             )}
           </div>
 
           <dl>
+            {item.eventType && (
+              <Row label={t('admin.monitoring.reports.drawer.eventType')}>{eventTypeLabel(item.eventType)}</Row>
+            )}
+            {item.responsibleStationName && (
+              <Row label={t('admin.monitoring.reports.drawer.responsibleStation')}>{item.responsibleStationName}</Row>
+            )}
+            {(item.duplicateOfCode || (item.linkedReportCount ?? 0) > 0) && (
+              <Row label={t('admin.monitoring.reports.drawer.duplicateInfo')}>
+                {item.duplicateOfCode
+                  ? t('admin.monitoring.reports.badges.duplicateOf', { code: item.duplicateOfCode })
+                  : t('admin.monitoring.reports.badges.linkedCount', { count: item.linkedReportCount ?? 0 })}
+              </Row>
+            )}
+            {(item.backupRequestCount ?? 0) > 0 && (
+              <Row label={t('admin.monitoring.reports.drawer.backupInfo')}>
+                {t('admin.monitoring.reports.drawer.backupSummary', {
+                  total: item.backupRequestCount ?? 0,
+                  fulfilled: item.backupFulfilledCount ?? 0,
+                })}
+              </Row>
+            )}
+            {(item.escalationCount ?? 0) > 0 && (
+              <Row label={t('admin.monitoring.reports.drawer.escalationInfo')}>
+                {t('admin.monitoring.reports.drawer.escalationCount', { count: item.escalationCount ?? 0 })}
+              </Row>
+            )}
+            {hasDispatchStats && (
+              <Row label={t('admin.monitoring.reports.drawer.dispatchesInfo')}>
+                <span className="font-mono-data">
+                  {t('admin.monitoring.reports.drawer.dispatchesSummary', {
+                    valid: item.assignmentsCount ?? 0,
+                    rejected: item.rejectedAssignmentsCount ?? 0,
+                  })}
+                </span>
+              </Row>
+            )}
             <Row label={t('admin.monitoring.reports.drawer.responseTime')}>{formatMinutes(item.responseMinutes)}</Row>
             <Row label={t('admin.monitoring.reports.drawer.resolutionTime')}>{formatMinutes(item.resolutionMinutes)}</Row>
             <Row label={t('admin.monitoring.reports.drawer.stations')}>{item.stations.length > 0 ? item.stations.join(', ') : '—'}</Row>
