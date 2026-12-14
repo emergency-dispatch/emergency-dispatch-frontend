@@ -1,4 +1,6 @@
 import i18n, { dateLocale } from '../i18n';
+import type { CitizenTrackingDto, TrackedUnitDto } from '../services/incidentService';
+import type { MyReportUnitDto } from '../types/incident';
 
 /** 0981234456 → 098***456 (FR-OP-03: che số điện thoại người báo). */
 export function maskPhone(phone: string): string {
@@ -189,6 +191,105 @@ export function resolveCitizenLiveStatusLabel(
     return formatCitizenDispatchStatus(dispatchStatus);
   }
   return formatCitizenIncidentStatus(incidentStatus).toUpperCase();
+}
+
+const INACTIVE_TRACKING_STATUSES = new Set([
+  'PendingDispatch',
+  'Completed',
+  'Cancelled',
+  'Rejected',
+]);
+
+const ACTIVE_TRACKING_STAGE_RANK: Record<string, number> = {
+  OnScene: 3,
+  EnRoute: 2,
+  Accepted: 1,
+  Dispatched: 0,
+};
+
+export function getNormalizedTrackingUnits(tracking?: CitizenTrackingDto | null): TrackedUnitDto[] {
+  if (!tracking) return [];
+  if (Array.isArray(tracking.units) && tracking.units.length > 0) {
+    return tracking.units;
+  }
+  const hasLegacyUnit = Boolean(
+    tracking.rescueUnitId || (tracking.vehicleLat && tracking.vehicleLng && tracking.plateNumber)
+  );
+  if (!hasLegacyUnit || tracking.dispatchStatus === 'PendingDispatch') {
+    return [];
+  }
+  return [
+    {
+      assignmentId: `primary-${tracking.incidentId}`,
+      rescueUnitId: tracking.rescueUnitId || `veh-${tracking.incidentId}`,
+      plateNumber: tracking.plateNumber,
+      unitTypeName: tracking.unitTypeName,
+      stationName: tracking.stationName,
+      stationPhoneNumber: tracking.stationPhoneNumber,
+      vehicleLat: tracking.vehicleLat || 0,
+      vehicleLng: tracking.vehicleLng || 0,
+      routeTrajectory: tracking.routeTrajectory || [],
+      distanceKm: tracking.distanceKm,
+      estimatedArrivalMinutes: tracking.estimatedArrivalMinutes,
+      dispatchStatus: tracking.dispatchStatus,
+      isApproximateRoute: tracking.isApproximateRoute,
+    },
+  ];
+}
+
+export function getActiveTrackingUnits(tracking?: CitizenTrackingDto | null): TrackedUnitDto[] {
+  return getNormalizedTrackingUnits(tracking).filter(
+    (u) => Boolean(u.dispatchStatus) && !INACTIVE_TRACKING_STATUSES.has(u.dispatchStatus)
+  );
+}
+
+/** Ưu tiên xe tiến triển nhất (OnScene > EnRoute > Accepted > Dispatched), cùng bước chọn ETA / khoảng cách ngắn nhất. */
+export function pickHighlightTrackingUnit(activeUnits: TrackedUnitDto[]): TrackedUnitDto | null {
+  if (activeUnits.length === 0) return null;
+  return activeUnits.reduce((best, curr) => {
+    const bestRank = ACTIVE_TRACKING_STAGE_RANK[best.dispatchStatus] ?? -1;
+    const currRank = ACTIVE_TRACKING_STAGE_RANK[curr.dispatchStatus] ?? -1;
+    if (currRank !== bestRank) return currRank > bestRank ? curr : best;
+    const bestEta = best.dispatchStatus === 'OnScene' ? 0 : best.estimatedArrivalMinutes ?? Number.POSITIVE_INFINITY;
+    const currEta = curr.dispatchStatus === 'OnScene' ? 0 : curr.estimatedArrivalMinutes ?? Number.POSITIVE_INFINITY;
+    if (currEta !== bestEta) return currEta < bestEta ? curr : best;
+    const bestDist = best.distanceKm ?? Number.POSITIVE_INFINITY;
+    const currDist = curr.distanceKm ?? Number.POSITIVE_INFINITY;
+    return currDist < bestDist ? curr : best;
+  });
+}
+
+/** Trạng thái điều phối tổng hợp qua toàn bộ xe đang ứng cứu (tránh bị kẹt theo xe đầu tiên khi có xe chi viện). */
+export function resolveAggregateDispatchStatus(tracking?: CitizenTrackingDto | null): string | undefined {
+  if (!tracking) return undefined;
+  const highlight = pickHighlightTrackingUnit(getActiveTrackingUnits(tracking));
+  if (highlight?.dispatchStatus) return highlight.dispatchStatus;
+  if (tracking.incidentStatus === 'Completed' || tracking.incidentStatus === 'Cancelled') {
+    return tracking.incidentStatus;
+  }
+  return tracking.dispatchStatus;
+}
+
+export function summarizeDispatchedUnits(units?: MyReportUnitDto[] | null): {
+  total: number;
+  completedCount: number;
+  activeCount: number;
+  onSceneCount: number;
+} {
+  const list = Array.isArray(units) ? units : [];
+  let completedCount = 0;
+  let activeCount = 0;
+  let onSceneCount = 0;
+  for (const u of list) {
+    const st = String(u.status || '');
+    if (st === 'Completed') {
+      completedCount += 1;
+    } else if (st !== 'Cancelled' && st !== 'Rejected') {
+      activeCount += 1;
+      if (st === 'OnScene') onSceneCount += 1;
+    }
+  }
+  return { total: list.length, completedCount, activeCount, onSceneCount };
 }
 
 export const isAudioMediaUrl = (url?: string | null): boolean => {

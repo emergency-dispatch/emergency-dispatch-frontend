@@ -71,6 +71,44 @@ const formatIncidentStatus = (status: string) => {
   return formatCitizenIncidentStatus(status);
 };
 
+const MAX_UPLOAD_PHOTO_BYTES = 600 * 1024;
+const MAX_UPLOAD_PHOTO_EDGE = 1280;
+
+/** Nén & thu gọn ảnh lớn (>600KB) về tối đa 1280px JPEG để gửi SOS nhanh hơn 5-15 lần trên mạng di động; lỗi/test thì trả file gốc. */
+async function compressSosImage(file: File): Promise<File> {
+  if (!file.type.startsWith('image/') || file.size <= MAX_UPLOAD_PHOTO_BYTES) return file;
+  if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return file;
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = objectUrl;
+    });
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (!w || !h) return file;
+    const scale = Math.min(1, MAX_UPLOAD_PHOTO_EDGE / Math.max(w, h));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+    if (!blob || blob.size >= file.size) return file;
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'sos-scene';
+    return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
+  } catch {
+    return file;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 
 export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenReports }) => {
   const navigate = useNavigate();
@@ -251,9 +289,10 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
     const video = videoRef.current;
     if (video.videoWidth === 0 || video.videoHeight === 0) return;
 
+    const scale = Math.min(1, MAX_UPLOAD_PHOTO_EDGE / Math.max(video.videoWidth, video.videoHeight));
     const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -274,7 +313,7 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
         }
       },
       'image/jpeg',
-      0.88
+      0.82
     );
   };
 
@@ -383,7 +422,7 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
               setLocationAddress('Không lấy được vị trí (Vui lòng chọn trên bản đồ hoặc nhập địa chỉ)');
             }
           },
-          { enableHighAccuracy: true, timeout: 6000 }
+          { enableHighAccuracy: true, timeout: 6000, maximumAge: 30_000 }
         );
       } else if (!hasPreFetched) {
         setGpsStatus('default');
@@ -541,25 +580,6 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
       return;
     }
 
-    // Optionally save phone to citizen profile
-    if (savePhoneToProfile && cleanPhone && user && isCitizen) {
-      try {
-        const u = user as any;
-        await updateProfile({
-          fullName: user.fullName || reporterName.trim() || 'Người dân',
-          phoneNumber: cleanPhone,
-          avatarUrl: user.avatarUrl,
-          address: u?.address,
-          citizenIdNumber: u?.citizenIdNumber,
-          gender: u?.gender,
-          bloodType: user.bloodType,
-          medicalNotes: u?.medicalNotes,
-        });
-      } catch (saveErr) {
-        console.warn('Lỗi lưu số điện thoại vào hồ sơ:', saveErr);
-      }
-    }
-
     // Gửi đúng tọa độ đã ghim. Chỉ tra tọa độ từ địa chỉ khi người dùng tự gõ địa chỉ mới mà chưa ghim
     let finalLat = latitude;
     let finalLng = longitude;
@@ -620,28 +640,56 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
     stopCamera();
 
     try {
-      let mediaUrls: string[] = [];
-      if (photoFile) {
-        try {
-          const uploadedUrl = await mediaService.upload(photoFile);
-          if (uploadedUrl) {
-            mediaUrls = [uploadedUrl];
-          }
-        } catch (uploadErr) {
-          console.warn('Lỗi tải ảnh lên Cloudinary, tiếp tục gửi SOS không kèm ảnh:', uploadErr);
-        }
-      }
+      // Chạy song song: lưu SĐT (nếu bật), nén+tải ảnh hiện trường, và tải ghi âm để rút ngắn thời gian gửi SOS
+      const savePhonePromise =
+        savePhoneToProfile && cleanPhone && user && isCitizen
+          ? (async () => {
+              try {
+                const u = user as any;
+                await updateProfile({
+                  fullName: user.fullName || reporterName.trim() || 'Người dân',
+                  phoneNumber: cleanPhone,
+                  avatarUrl: user.avatarUrl,
+                  address: u?.address,
+                  citizenIdNumber: u?.citizenIdNumber,
+                  gender: u?.gender,
+                  bloodType: user.bloodType,
+                  medicalNotes: u?.medicalNotes,
+                });
+              } catch (saveErr) {
+                console.warn('Lỗi lưu số điện thoại vào hồ sơ:', saveErr);
+              }
+            })()
+          : Promise.resolve();
 
-      const audioAttachments: AudioAttachmentInputDto[] = [];
-      if (audioRecorder.audioFile) {
-        const uploadedAudio = await mediaService.uploadAsset(audioRecorder.audioFile);
-        if (!uploadedAudio.uploadToken) {
-          throw new Error('Máy chủ không cấp được mã xác nhận bản ghi âm.');
-        }
-        audioAttachments.push({
-          uploadToken: uploadedAudio.uploadToken,
-        });
-      }
+      const photoUploadPromise: Promise<string[]> = photoFile
+        ? (async () => {
+            try {
+              const optimizedPhoto = await compressSosImage(photoFile);
+              const uploadedUrl = await mediaService.upload(optimizedPhoto);
+              return uploadedUrl ? [uploadedUrl] : [];
+            } catch (uploadErr) {
+              console.warn('Lỗi tải ảnh lên Cloudinary, tiếp tục gửi SOS không kèm ảnh:', uploadErr);
+              return [];
+            }
+          })()
+        : Promise.resolve([]);
+
+      const audioUploadPromise: Promise<AudioAttachmentInputDto[]> = audioRecorder.audioFile
+        ? (async () => {
+            const uploadedAudio = await mediaService.uploadAsset(audioRecorder.audioFile!);
+            if (!uploadedAudio.uploadToken) {
+              throw new Error('Máy chủ không cấp được mã xác nhận bản ghi âm.');
+            }
+            return [{ uploadToken: uploadedAudio.uploadToken }];
+          })()
+        : Promise.resolve([]);
+
+      const [, mediaUrls, audioAttachments] = await Promise.all([
+        savePhonePromise,
+        photoUploadPromise,
+        audioUploadPromise,
+      ]);
 
       const payload: CreateIncidentDto = {
         title: 'Tín hiệu cứu nạn khẩn cấp SOS',

@@ -9,8 +9,12 @@ import {
   formatShortId,
   formatCrewRole,
   formatWaitDuration,
+  getActiveTrackingUnits,
   getIncidentVisualMeta,
   maskPhone,
+  pickHighlightTrackingUnit,
+  resolveAggregateDispatchStatus,
+  summarizeDispatchedUnits,
 } from '@/utils/incidentFormat';
 import { DUPLICATE_RADIUS_M, DUPLICATE_WINDOW_MINUTES, findNearbyIncidents } from '@/utils/nearbyIncidents';
 import { getDefaultRouteForRole, isRouteAllowedForRole } from '@/utils/routeUtils';
@@ -217,6 +221,62 @@ describe('incidentFormat', () => {
       expect(formatCrewRole(undefined)).toBe('');
       expect(formatCrewRole('')).toBe('');
       expect(formatCrewRole('   ')).toBe('');
+    });
+  });
+
+  describe('multi-unit citizen tracking aggregation', () => {
+    it('ưu tiên đội chi viện đã tới hiện trường hoặc gần hơn thay vì khóa cứng xe đầu tiên', () => {
+      const tracking: any = {
+        incidentId: 'inc-1',
+        incidentTitle: 'Tai nạn',
+        incidentAddress: 'KCN',
+        incidentLat: 10.8,
+        incidentLng: 106.8,
+        incidentStatus: 'InProgress',
+        incidentSeverity: 'Level3',
+        dispatchStatus: 'EnRoute',
+        routeTrajectory: [],
+        distanceKm: 6,
+        estimatedArrivalMinutes: 12,
+        units: [
+          {
+            assignmentId: 'a1',
+            rescueUnitId: 'u1',
+            plateNumber: '51A-111.11',
+            vehicleLat: 10.81,
+            vehicleLng: 106.81,
+            routeTrajectory: [],
+            distanceKm: 6,
+            estimatedArrivalMinutes: 12,
+            dispatchStatus: 'EnRoute',
+          },
+          {
+            assignmentId: 'a2',
+            rescueUnitId: 'u2',
+            plateNumber: '51B-222.22',
+            vehicleLat: 10.8,
+            vehicleLng: 106.8,
+            routeTrajectory: [],
+            distanceKm: 0,
+            estimatedArrivalMinutes: 0,
+            dispatchStatus: 'OnScene',
+          },
+        ],
+      };
+
+      expect(getActiveTrackingUnits(tracking)).toHaveLength(2);
+      expect(resolveAggregateDispatchStatus(tracking)).toBe('OnScene');
+      expect(pickHighlightTrackingUnit(getActiveTrackingUnits(tracking))?.plateNumber).toBe('51B-222.22');
+
+      const pendingTracking = { ...tracking, dispatchStatus: 'PendingDispatch', units: [] };
+      expect(getActiveTrackingUnits(pendingTracking)).toEqual([]);
+
+      expect(
+        summarizeDispatchedUnits([
+          { plateNumber: '51A-111.11', unitType: 'FireTruck', status: 'OnScene' },
+          { plateNumber: '51B-222.22', unitType: 'Ambulance', status: 'Completed' },
+        ])
+      ).toEqual({ total: 2, completedCount: 1, activeCount: 1, onSceneCount: 1 });
     });
   });
 });

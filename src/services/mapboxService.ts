@@ -262,9 +262,11 @@ export const mapboxService = {
     }
 
     if (MAPBOX_ACCESS_TOKEN && !MAPBOX_ACCESS_TOKEN.includes('dummy') && !isMapboxGeocodeDisabled) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
       try {
         const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${lng},${lat}.json?access_token=${MAPBOX_ACCESS_TOKEN}&country=VN&language=vi`;
-        const res = await fetch(url);
+        const res = await fetch(url, { signal: controller.signal });
         if (res.status === 401 || res.status === 403) {
           isMapboxGeocodeDisabled = true;
           try {
@@ -282,22 +284,30 @@ export const mapboxService = {
         }
       } catch (err) {
         // Fallback to OSM
+      } finally {
+        clearTimeout(timeoutId);
       }
     }
 
     // Fallback: OpenStreetMap Nominatim chuẩn tiếng Việt (Không gửi custom User-Agent vì trình duyệt cấm)
-    try {
-      const osmUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=vi`;
-      const res = await fetch(osmUrl);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.display_name) {
-          geocodeCache.set(cacheKey, data.display_name);
-          return data.display_name;
+    {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      try {
+        const osmUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=vi`;
+        const res = await fetch(osmUrl, { signal: controller.signal });
+        if (res?.ok) {
+          const data = await res.json();
+          if (data?.display_name) {
+            geocodeCache.set(cacheKey, data.display_name);
+            return data.display_name;
+          }
         }
+      } catch {
+        // Ignore
+      } finally {
+        clearTimeout(timeoutId);
       }
-    } catch {
-      // Ignore
     }
 
     return null;

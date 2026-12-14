@@ -79,6 +79,9 @@ export interface TrackedUnitDto {
   assignmentId: string;
   rescueUnitId: string;
   plateNumber?: string;
+  unitTypeName?: string;
+  stationName?: string;
+  stationPhoneNumber?: string;
   vehicleLat: number;
   vehicleLng: number;
   routeTrajectory: RoutePoint[];

@@ -44,8 +44,12 @@ import type { IncidentResponseDto, IncidentCategory, SeverityLevel } from '../..
 import {
   getIncidentVisualMeta,
   formatCitizenIncidentStatus,
+  formatCitizenDispatchStatus,
   resolveCitizenLiveStatusLabel,
   getFirstIncidentPhotoUrl,
+  getActiveTrackingUnits,
+  pickHighlightTrackingUnit,
+  resolveAggregateDispatchStatus,
 } from '../../utils/incidentFormat';
 import type { RescueUnitResponseDto } from '../../types/rescueUnit';
 import type { DispatchVehicleType, Station, VehicleStatus } from '../../types/vehicle';
@@ -152,6 +156,7 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
   const [trackingRefreshTick, setTrackingRefreshTick] = useState(0);
   const [isCheckingIncident, setIsCheckingIncident] = useState<boolean>(() => Boolean(user));
   const checkedUserKeyRef = useRef<string | null>(null);
+  const checkInFlightRef = useRef<Promise<void> | null>(null);
   const lastSignalRByUnitRef = useRef<Record<string, number>>({});
   const liveVehiclesByIdRef = useRef(liveVehiclesById);
   liveVehiclesByIdRef.current = liveVehiclesById;
@@ -168,8 +173,14 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
     myIncidents[0] ||
     null;
   const trackingData = reportedIncident ? trackingByIncident[reportedIncident.id] || null : null;
-  const liveVehicle =
-    trackingData?.rescueUnitId ? liveVehiclesById[trackingData.rescueUnitId] || null : null;
+  const activeTrackingUnits = getActiveTrackingUnits(trackingData);
+  const highlightTrackingUnit = pickHighlightTrackingUnit(activeTrackingUnits);
+  const aggregateTrackingStatus = resolveAggregateDispatchStatus(trackingData);
+  const liveVehicle = highlightTrackingUnit?.rescueUnitId
+    ? liveVehiclesById[highlightTrackingUnit.rescueUnitId] || null
+    : trackingData?.rescueUnitId
+      ? liveVehiclesById[trackingData.rescueUnitId] || null
+      : null;
   const [serviceArea, setServiceArea] = useState<ServiceAreaDto | null>(() => getCachedServiceArea());
   const serviceAreaRef = useRef<ServiceAreaDto | null>(serviceArea);
   serviceAreaRef.current = serviceArea;
@@ -319,115 +330,121 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
     }
   }, [user, onStatsUpdate, trackingData?.estimatedArrivalMinutes]);
 
-  // Check ALL active citizen reported incidents (gồm cả báo cáo chính & sự cố gốc của ca trùng còn hoạt động)
+  // Check ALL active citizen reported incidents (gồm cả báo cáo chính & sự cố gốc của ca trùng còn hoạt động; gộp request trùng)
   const checkCitizenReportedIncident = useCallback(async () => {
-    const userKey = user?.id ?? null;
-    const isInitialForUser = Boolean(userKey && checkedUserKeyRef.current !== userKey);
-    if (isInitialForUser) {
-      setIsCheckingIncident(true);
-    }
-    try {
-      if (!user) {
-        checkedUserKeyRef.current = null;
-        setMyIncidents([]);
-        return;
+    if (checkInFlightRef.current) return checkInFlightRef.current;
+    const job = (async () => {
+      const userKey = user?.id ?? null;
+      const isInitialForUser = Boolean(userKey && checkedUserKeyRef.current !== userKey);
+      if (isInitialForUser) {
+        setIsCheckingIncident(true);
       }
-
-      if (user.role === UserRole.Citizen) {
-        const PRIMARY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-        const isRecent = (iso?: string) => Boolean(iso && Date.now() - new Date(iso).getTime() <= PRIMARY_MAX_AGE_MS);
-        const isPrimaryActive = (status: string) =>
-          status !== 'Cancelled' && status !== 'Completed' && status !== 'Linked';
-
-        const myReportsRes = await incidentService.getMyReports({ pageSize: 20 }).catch(() => null);
-        const items = myReportsRes?.success ? myReportsRes.data.items : [];
-
-        const targetIds: string[] = [];
-        const pushUnique = (id?: string | null) => {
-          if (id && !targetIds.includes(id)) targetIds.push(id);
-        };
-
-        if (focusedIncidentIdRef.current) {
-          pushUnique(focusedIncidentIdRef.current);
-        }
-
-        for (const it of items) {
-          if (isPrimaryActive(it.status) && isRecent(it.reportedAt)) {
-            pushUnique(it.id);
-          } else if (
-            it.linkedToIncidentId &&
-            (it.status === 'Linked' ||
-              (it.status === 'Cancelled' && /trùng|duplicate/i.test((it as any).cancellationReason || ''))) &&
-            isRecent(it.reportedAt)
-          ) {
-            const linkedStatus = String((it as any).linkedToIncidentStatus || '');
-            if (linkedStatus !== 'Cancelled' && linkedStatus !== 'Completed') {
-              pushUnique(it.linkedToIncidentId);
-            }
-          }
-          if (targetIds.length >= 6) break;
-        }
-
-        if (targetIds.length === 0) {
+      try {
+        if (!user) {
+          checkedUserKeyRef.current = null;
           setMyIncidents([]);
           return;
         }
 
-        const results = await Promise.allSettled(
-          targetIds.map((id) => incidentService.getById(id))
-        );
-        const activeList: IncidentResponseDto[] = [];
-        for (const r of results) {
-          if (r.status === 'fulfilled' && r.value?.success && r.value.data && isPrimaryActive(r.value.data.status)) {
-            activeList.push(r.value.data);
-          }
-        }
-        if (focusedIncidentIdRef.current && !activeList.some((i) => i.id === focusedIncidentIdRef.current)) {
-          focusedIncidentIdRef.current = null;
-        }
-        setMyIncidents(activeList);
-        return;
-      }
+        if (user.role === UserRole.Citizen) {
+          const PRIMARY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+          const isRecent = (iso?: string) => Boolean(iso && Date.now() - new Date(iso).getTime() <= PRIMARY_MAX_AGE_MS);
+          const isPrimaryActive = (status: string) =>
+            status !== 'Cancelled' && status !== 'Completed' && status !== 'Linked';
 
-      // Fallback từ localStorage khi tài khoản khác đang theo dõi trên trang chủ
-      const storedIds: string[] = JSON.parse(
-        localStorage.getItem('resq_my_reported_incident_ids') || '[]'
-      );
-      if (storedIds.length > 0) {
-        const validIds: string[] = [];
-        const activeList: IncidentResponseDto[] = [];
-        for (const id of storedIds.slice(0, 5)) {
-          try {
-            const res = await incidentService.getById(id);
-            if (res?.success && res.data) {
-              validIds.push(id);
-              if (res.data.status !== 'Cancelled' && res.data.status !== 'Completed') {
-                activeList.push(res.data);
+          const myReportsRes = await incidentService.getMyReports({ pageSize: 20 }).catch(() => null);
+          const items = myReportsRes?.success ? myReportsRes.data.items : [];
+
+          const targetIds: string[] = [];
+          const pushUnique = (id?: string | null) => {
+            if (id && !targetIds.includes(id)) targetIds.push(id);
+          };
+
+          if (focusedIncidentIdRef.current) {
+            pushUnique(focusedIncidentIdRef.current);
+          }
+
+          for (const it of items) {
+            if (isPrimaryActive(it.status) && isRecent(it.reportedAt)) {
+              pushUnique(it.id);
+            } else if (
+              it.linkedToIncidentId &&
+              (it.status === 'Linked' ||
+                (it.status === 'Cancelled' && /trùng|duplicate/i.test((it as any).cancellationReason || ''))) &&
+              isRecent(it.reportedAt)
+            ) {
+              const linkedStatus = String((it as any).linkedToIncidentStatus || '');
+              if (linkedStatus !== 'Cancelled' && linkedStatus !== 'Completed') {
+                pushUnique(it.linkedToIncidentId);
               }
             }
-          } catch (err: any) {
-            if (err?.response?.status === 403 || err?.response?.status === 404) {
-              continue;
-            }
-            validIds.push(id);
+            if (targetIds.length >= 6) break;
           }
-        }
-        if (validIds.length !== storedIds.length) {
-          localStorage.setItem('resq_my_reported_incident_ids', JSON.stringify(validIds));
-        }
-        setMyIncidents(activeList);
-        return;
-      }
 
-      setMyIncidents([]);
-    } catch {
-      // Ignore
-    } finally {
-      if (userKey) {
-        checkedUserKeyRef.current = userKey;
+          if (targetIds.length === 0) {
+            setMyIncidents([]);
+            return;
+          }
+
+          const results = await Promise.allSettled(
+            targetIds.map((id) => incidentService.getById(id))
+          );
+          const activeList: IncidentResponseDto[] = [];
+          for (const r of results) {
+            if (r.status === 'fulfilled' && r.value?.success && r.value.data && isPrimaryActive(r.value.data.status)) {
+              activeList.push(r.value.data);
+            }
+          }
+          if (focusedIncidentIdRef.current && !activeList.some((i) => i.id === focusedIncidentIdRef.current)) {
+            focusedIncidentIdRef.current = null;
+          }
+          setMyIncidents(activeList);
+          return;
+        }
+
+        // Fallback từ localStorage khi tài khoản khác đang theo dõi trên trang chủ
+        const storedIds: string[] = JSON.parse(
+          localStorage.getItem('resq_my_reported_incident_ids') || '[]'
+        );
+        if (storedIds.length > 0) {
+          const validIds: string[] = [];
+          const activeList: IncidentResponseDto[] = [];
+          for (const id of storedIds.slice(0, 5)) {
+            try {
+              const res = await incidentService.getById(id);
+              if (res?.success && res.data) {
+                validIds.push(id);
+                if (res.data.status !== 'Cancelled' && res.data.status !== 'Completed') {
+                  activeList.push(res.data);
+                }
+              }
+            } catch (err: any) {
+              if (err?.response?.status === 403 || err?.response?.status === 404) {
+                continue;
+              }
+              validIds.push(id);
+            }
+          }
+          if (validIds.length !== storedIds.length) {
+            localStorage.setItem('resq_my_reported_incident_ids', JSON.stringify(validIds));
+          }
+          setMyIncidents(activeList);
+          return;
+        }
+
+        setMyIncidents([]);
+      } catch {
+        // Ignore
+      } finally {
+        if (userKey) {
+          checkedUserKeyRef.current = userKey;
+        }
+        setIsCheckingIncident(false);
+        checkInFlightRef.current = null;
       }
-      setIsCheckingIncident(false);
-    }
+    })();
+    checkInFlightRef.current = job;
+    return job;
   }, [user]);
 
   const myIncidentsKey = myIncidents.map((i) => `${i.id}:${i.status}`).join(',');
@@ -466,29 +483,7 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
             nextTracking[inc.id] = tData;
             const color = ROUTE_COLORS[incIdx % ROUTE_COLORS.length];
 
-            const unitEntries =
-              Array.isArray(tData.units) && tData.units.length > 0
-                ? tData.units
-                : tData.rescueUnitId || (tData.vehicleLat && tData.vehicleLng)
-                  ? [
-                      {
-                        assignmentId: `primary-${inc.id}`,
-                        rescueUnitId: tData.rescueUnitId || `veh-${inc.id}`,
-                        plateNumber: tData.plateNumber,
-                        vehicleLat: tData.vehicleLat || 0,
-                        vehicleLng: tData.vehicleLng || 0,
-                        routeTrajectory: tData.routeTrajectory || [],
-                        isApproximateRoute: tData.isApproximateRoute,
-                        distanceKm: tData.distanceKm,
-                        estimatedArrivalMinutes: tData.estimatedArrivalMinutes,
-                        dispatchStatus: tData.dispatchStatus,
-                      },
-                    ]
-                  : [];
-
-            const activeUnits = unitEntries.filter(
-              (u) => u.dispatchStatus !== 'Completed' && u.dispatchStatus !== 'Cancelled'
-            );
+            const activeUnits = getActiveTrackingUnits(tData);
 
             for (const u of activeUnits) {
               const now = Date.now();
@@ -550,19 +545,28 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
               hasFittedTrackingBoundsRef.current !== inc.id &&
               dispatchedOnes.length === 1 &&
               mapRef.current &&
-              tData.vehicleLng &&
-              tData.vehicleLat &&
+              activeUnits.length > 0 &&
               inc.longitude &&
               inc.latitude
             ) {
-              hasFittedTrackingBoundsRef.current = inc.id;
-              mapRef.current.fitBounds(
-                [
-                  [Math.min(tData.vehicleLng, inc.longitude), Math.min(tData.vehicleLat, inc.latitude)],
-                  [Math.max(tData.vehicleLng, inc.longitude), Math.max(tData.vehicleLat, inc.latitude)],
-                ],
-                { padding: { top: 90, bottom: 60, left: 60, right: 60 }, maxZoom: 16, duration: 900 }
-              );
+              const unitCoords = activeUnits
+                .map((u) => {
+                  const live = liveVehiclesByIdRef.current[u.rescueUnitId];
+                  return { lat: live?.lat ?? u.vehicleLat, lng: live?.lng ?? u.vehicleLng };
+                })
+                .filter((p) => Boolean(p.lat && p.lng));
+              if (unitCoords.length > 0) {
+                hasFittedTrackingBoundsRef.current = inc.id;
+                const allLats = [inc.latitude, ...unitCoords.map((p) => p.lat)];
+                const allLngs = [inc.longitude, ...unitCoords.map((p) => p.lng)];
+                mapRef.current.fitBounds(
+                  [
+                    [Math.min(...allLngs), Math.min(...allLats)],
+                    [Math.max(...allLngs), Math.max(...allLats)],
+                  ],
+                  { padding: { top: 90, bottom: 60, left: 60, right: 60 }, maxZoom: 16, duration: 900 }
+                );
+              }
             }
           } catch {
             // ignore
@@ -594,11 +598,20 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
 
     void loadTracking();
     const pollId = setInterval(() => {
-      void loadTracking();
+      if (document.visibilityState === 'visible') {
+        void loadTracking();
+      }
     }, 5000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void loadTracking();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
       clearInterval(pollId);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [myIncidentsKey, trackingRefreshTick]);
 
@@ -671,23 +684,45 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
       }
     };
 
+    let syncDebounce: ReturnType<typeof setTimeout> | null = null;
+    const handleCitizenStatusSync = () => {
+      if (syncDebounce) clearTimeout(syncDebounce);
+      syncDebounce = setTimeout(() => {
+        checkCitizenReportedIncident();
+        setTrackingRefreshTick((n) => n + 1);
+      }, 120);
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        checkCitizenReportedIncident();
+        setTrackingRefreshTick((n) => n + 1);
+      }
+    };
+
     window.addEventListener('resq_incident_updated', handleIncidentUpdated);
     window.addEventListener('resq_focus_citizen_incident', handleFocusCitizenIncident);
+    window.addEventListener('resq_citizen_status_sync', handleCitizenStatusSync);
     window.addEventListener('storage', checkCitizenReportedIncident);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
-    // Refresh every 12s as polling fallback
+    // Fallback polling khi tab đang mở (Citizen không cần gọi lại /stations & /service-area mỗi 12s vì đã có SignalR ReceiveSettingsChanged)
+    const isPrivilegedRole = user?.role === 'Admin' || user?.role === 'Operator';
     const interval = setInterval(() => {
-      fetchRealEntities();
+      if (document.visibilityState !== 'visible') return;
+      if (isPrivilegedRole) fetchRealEntities();
       checkCitizenReportedIncident();
     }, 12000);
 
     return () => {
+      if (syncDebounce) clearTimeout(syncDebounce);
       window.removeEventListener('resq_incident_updated', handleIncidentUpdated);
       window.removeEventListener('resq_focus_citizen_incident', handleFocusCitizenIncident);
+      window.removeEventListener('resq_citizen_status_sync', handleCitizenStatusSync);
       window.removeEventListener('storage', checkCitizenReportedIncident);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       clearInterval(interval);
     };
-  }, [fetchRealEntities, checkCitizenReportedIncident]);
+  }, [fetchRealEntities, checkCitizenReportedIncident, user?.role]);
 
   // SignalR Realtime Listeners cho tất cả các sự cố đang hoạt động của Citizen
   const myIncidentsRef = useRef(myIncidents);
@@ -705,24 +740,29 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
     const incidentIds = subIdsKey ? subIdsKey.split(',').filter(Boolean) : [];
     let isSubscribed = false;
     const setupSignalR = async () => {
-      try {
-        await trackingHubService.start();
-        for (const id of incidentIds) {
-          await trackingHubService.invoke('SubscribeIncident', id);
-        }
-        if (incidentIds.length > 0) isSubscribed = true;
-      } catch {
-        // Fallback to polling
-      }
-
-      try {
-        await incidentHubService.start();
-        for (const id of incidentIds) {
-          await incidentHubService.invoke('SubscribeIncident', id);
-        }
-      } catch {
-        // Fallback to polling
-      }
+      await Promise.all([
+        (async () => {
+          try {
+            await trackingHubService.start();
+            if (incidentIds.length > 0) {
+              await Promise.all(incidentIds.map((id) => trackingHubService.invoke('SubscribeIncident', id).catch(() => {})));
+              isSubscribed = true;
+            }
+          } catch {
+            // Fallback to polling
+          }
+        })(),
+        (async () => {
+          try {
+            await incidentHubService.start();
+            if (incidentIds.length > 0) {
+              await Promise.all(incidentIds.map((id) => incidentHubService.invoke('SubscribeIncident', id).catch(() => {})));
+            }
+          } catch {
+            // Fallback to polling
+          }
+        })(),
+      ]);
     };
 
     setupSignalR();
@@ -791,15 +831,31 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
       }
     );
 
+    let realtimeRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRealtimeRefresh = () => {
+      if (realtimeRefreshTimer) clearTimeout(realtimeRefreshTimer);
+      realtimeRefreshTimer = setTimeout(() => {
+        realtimeRefreshTimer = null;
+        setTrackingRefreshTick((n) => n + 1);
+        checkCitizenReportedIncidentRef.current();
+      }, 120);
+    };
+
     const unsubIncident = incidentHubService.on(
       HubEvents.ReceiveIncidentUpdate,
       (updated: any) => {
         if (!updated?.id) return;
+        const isClosed = updated.status === 'Completed' || updated.status === 'Cancelled';
         setMyIncidents((prev) =>
-          prev.some((i) => i.id === updated.id)
-            ? prev.map((i) => (i.id === updated.id ? { ...i, ...updated } : i))
-            : prev
+          isClosed
+            ? prev.filter((i) => i.id !== updated.id)
+            : prev.some((i) => i.id === updated.id)
+              ? prev.map((i) => (i.id === updated.id ? { ...i, ...updated } : i))
+              : prev
         );
+        if (subSet.has(String(updated.id).toLowerCase())) {
+          scheduleRealtimeRefresh();
+        }
       }
     );
 
@@ -810,11 +866,13 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
         const uId = statusUpdate.incidentId || statusUpdate.id;
         const nextSt = statusUpdate.status || statusUpdate.Status;
         if (uId && nextSt) {
+          const isClosed = nextSt === 'Completed' || nextSt === 'Cancelled';
           setMyIncidents((prev) =>
-            prev.map((i) => (i.id === uId ? { ...i, status: nextSt } : i))
+            isClosed
+              ? prev.filter((i) => i.id !== uId)
+              : prev.map((i) => (i.id === uId ? { ...i, status: nextSt } : i))
           );
-          setTrackingRefreshTick((n) => n + 1);
-          checkCitizenReportedIncidentRef.current();
+          scheduleRealtimeRefresh();
         }
       }
     );
@@ -825,8 +883,7 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
         if (!assignUpdate) return;
         const uId = String(assignUpdate.incidentId || assignUpdate.IncidentId || '');
         if (!uId || subSet.has(uId.toLowerCase())) {
-          setTrackingRefreshTick((n) => n + 1);
-          checkCitizenReportedIncidentRef.current();
+          scheduleRealtimeRefresh();
         }
       }
     );
@@ -846,6 +903,7 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
     );
 
     return () => {
+      if (realtimeRefreshTimer) clearTimeout(realtimeRefreshTimer);
       if (isSubscribed) {
         incidentIds.forEach((id) => {
           trackingHubService.invoke('UnsubscribeIncident', id).catch(() => {});
@@ -1176,38 +1234,22 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
     const assignedUnitIds = new Set<string>();
 
     Object.values(trackingByIncident).forEach((tData) => {
-      const unitEntries =
-        Array.isArray(tData.units) && tData.units.length > 0
-          ? tData.units
-          : tData.rescueUnitId
-            ? [
-                {
-                  assignmentId: `primary-${tData.incidentId}`,
-                  rescueUnitId: tData.rescueUnitId,
-                  plateNumber: tData.plateNumber,
-                  vehicleLat: tData.vehicleLat || 0,
-                  vehicleLng: tData.vehicleLng || 0,
-                  routeTrajectory: tData.routeTrajectory || [],
-                  distanceKm: tData.distanceKm,
-                  estimatedArrivalMinutes: tData.estimatedArrivalMinutes,
-                  dispatchStatus: tData.dispatchStatus,
-                },
-              ]
-            : [];
+      const unitEntries = getActiveTrackingUnits(tData);
 
       unitEntries.forEach((u) => {
-        if (!u.rescueUnitId || u.dispatchStatus === 'Completed' || u.dispatchStatus === 'Cancelled') return;
+        if (!u.rescueUnitId) return;
         assignedUnitIds.add(u.rescueUnitId);
         const live = liveVehiclesById[u.rescueUnitId];
         const uLat = live?.lat ?? u.vehicleLat;
         const uLng = live?.lng ?? u.vehicleLng;
         if (!uLat || !uLng) return;
         if (!existingUnitIds.has(u.rescueUnitId) && !trackedExtraUnits.some((x) => x.id === u.rescueUnitId)) {
+          const resolvedUnitTypeName = u.unitTypeName || tData.unitTypeName || t('citizen.reports.rescueUnitDefault');
           trackedExtraUnits.push({
             id: u.rescueUnitId,
             plateNumber: u.plateNumber || tData.plateNumber || t('citizen.reports.rescueUnitDefault'),
-            unitType: inferUnitType(tData.unitTypeName),
-            unitTypeName: tData.unitTypeName || t('citizen.reports.rescueUnitDefault'),
+            unitType: inferUnitType(resolvedUnitTypeName),
+            unitTypeName: resolvedUnitTypeName,
             status: u.dispatchStatus === 'OnScene' ? 'OnScene' : 'Dispatched',
             statusName:
               u.dispatchStatus === 'OnScene'
@@ -1216,7 +1258,7 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
                 ? t('citizen.reports.statusEnRoute')
                 : t('citizen.reports.statusMissionAccepted'),
             stationId: '',
-            stationName: tData.stationName || t('citizen.reports.cadStationDefault'),
+            stationName: u.stationName || tData.stationName || t('citizen.reports.cadStationDefault'),
             currentLat: uLat,
             currentLng: uLng,
           } as RescueUnitResponseDto);
@@ -1351,7 +1393,7 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
 
       const effectiveStatus = tData?.incidentStatus || inc.status;
       const isDispatched = effectiveStatus === 'Dispatched' || effectiveStatus === 'InProgress';
-      const statusText = resolveCitizenLiveStatusLabel(effectiveStatus, tData?.dispatchStatus);
+      const statusText = resolveCitizenLiveStatusLabel(effectiveStatus, resolveAggregateDispatchStatus(tData));
       const statusColor = isDispatched ? '#059669' : '#DC2626';
       const statusLabel = i18n.language === 'en' ? 'STATUS' : 'TRẠNG THÁI';
 
@@ -1649,7 +1691,7 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
                       : 'bg-red-600 text-white'
                   }`}
                 >
-                  {resolveCitizenLiveStatusLabel(hudStatus, trackingData?.dispatchStatus)}
+                  {resolveCitizenLiveStatusLabel(hudStatus, aggregateTrackingStatus)}
                 </span>
               </div>
 
@@ -1686,33 +1728,55 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
                 </div>
               </div>
 
-              {/* Tracking live info if dispatched */}
-              {(hudStatus === 'Dispatched' || hudStatus === 'InProgress') && trackingData && (() => {
-                const vLat = liveVehicle?.lat ?? trackingData.vehicleLat;
-                const vLng = liveVehicle?.lng ?? trackingData.vehicleLng;
-                const liveDistKm =
-                  vLat && vLng && reportedIncident.latitude && reportedIncident.longitude
+              {/* Tracking live info if dispatched & at least 1 unit accepted */}
+              {(hudStatus === 'Dispatched' || hudStatus === 'InProgress') && trackingData && highlightTrackingUnit && (() => {
+                const vLat = liveVehicle?.lat ?? highlightTrackingUnit.vehicleLat ?? trackingData.vehicleLat;
+                const vLng = liveVehicle?.lng ?? highlightTrackingUnit.vehicleLng ?? trackingData.vehicleLng;
+                const isOnScene = highlightTrackingUnit.dispatchStatus === 'OnScene';
+                const liveDistKm = isOnScene
+                  ? 0
+                  : vLat && vLng && reportedIncident.latitude && reportedIncident.longitude
                     ? haversineDistanceKm(vLat, vLng, reportedIncident.latitude, reportedIncident.longitude)
-                    : trackingData.distanceKm ?? null;
-                const isOnScene = trackingData.dispatchStatus === 'OnScene';
+                    : highlightTrackingUnit.distanceKm ?? trackingData.distanceKm ?? null;
                 const liveEta = isOnScene
                   ? 0
                   : liveDistKm !== null
                   ? Math.max(1, Math.round((liveDistKm / (liveVehicle?.speedKmh && liveVehicle.speedKmh > 5 ? liveVehicle.speedKmh : 35)) * 60))
-                  : trackingData.estimatedArrivalMinutes || 3;
+                  : highlightTrackingUnit.estimatedArrivalMinutes || trackingData.estimatedArrivalMinutes || 3;
+                const extraCount = activeTrackingUnits.length - 1;
 
                 return (
-                  <div className="mt-2 pt-1.5 border-t border-slate-100 text-[10px] font-mono">
+                  <div className="mt-2 pt-1.5 border-t border-slate-100 text-[10px] font-mono space-y-1">
                     <div className="flex items-center justify-between gap-1.5 text-slate-600">
                       <span className="text-emerald-700 font-bold flex items-center gap-1 min-w-0 truncate">
                         <Navigation className="w-3 h-3 text-emerald-600 shrink-0" />
-                        <span className="truncate">{t('citizen.landing.radarTrackingEta', { min: liveEta })}</span>
+                        <span className="truncate">
+                          {isOnScene
+                            ? t('citizen.reports.statusOnScene')
+                            : t('citizen.landing.radarTrackingEta', { min: liveEta })}
+                        </span>
                       </span>
-                      <span className="text-slate-700 font-bold truncate shrink-0 max-w-[130px]">
-                        {trackingData.plateNumber || t('citizen.reports.rescueUnitDefault')}
-                        {liveDistKm !== null ? ` · ${liveDistKm.toFixed(1)} km` : ''}
+                      <span className="text-slate-700 font-bold truncate shrink-0 max-w-[150px]">
+                        {highlightTrackingUnit.plateNumber || trackingData.plateNumber || t('citizen.reports.rescueUnitDefault')}
+                        {extraCount > 0 ? ` (+${extraCount})` : liveDistKm !== null ? ` · ${liveDistKm.toFixed(1)} km` : ''}
                       </span>
                     </div>
+                    {activeTrackingUnits.length > 1 && (
+                      <div className="flex flex-wrap gap-1">
+                        {activeTrackingUnits.map((u) => (
+                          <span
+                            key={u.assignmentId || u.rescueUnitId}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[9px] font-semibold"
+                          >
+                            <span>{u.plateNumber || t('citizen.reports.rescueUnitDefault')}</span>
+                            <span className="text-slate-400">·</span>
+                            <span className={u.dispatchStatus === 'OnScene' ? 'text-emerald-700 font-bold' : 'text-sky-700'}>
+                              {formatCitizenDispatchStatus(u.dispatchStatus)}
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })()}

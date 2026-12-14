@@ -495,6 +495,8 @@ export interface IncidentResponseDto {
   guestCancellationToken?: string;
   /** True khi Citizen xem sự cố gốc với tư cách người báo trùng đã được Operator xác nhận (đã che thông tin cá nhân người báo gốc). */
   viewedAsDuplicateReporter?: boolean;
+  /** Danh sách xe đã nhận lệnh / đang xử lý / đã nghiệm thu từ GET /api/incidents/my-reports. */
+  dispatchedUnits?: MyReportUnitDto[];
 }
 
 /**

@@ -176,7 +176,11 @@ export const HomePage: React.FC = () => {
       if (document.visibilityState === 'visible') syncUnreadAreaAlerts();
     };
     document.addEventListener('visibilitychange', onVisChange);
-    const unreadFallbackTimer = setInterval(syncUnreadAreaAlerts, 15000);
+    const unreadFallbackTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncUnreadAreaAlerts();
+      }
+    }, 15000);
 
     const unsubNotif = incidentHubService.on<any>(HubEvents.ReceiveNotification, async (notif) => {
       if (!notif) return;
@@ -214,6 +218,16 @@ export const HomePage: React.FC = () => {
           message: msg,
         });
         return;
+      }
+
+      // Đẩy tín hiệu đồng bộ ngay cho Radar Map & Modal Lịch sử (kênh user:{id} luôn nhận được kể cả khi vừa tạo SOS chưa kịp SubscribeIncident)
+      const syncIncidentId = parsedData.parentIncidentId || notif.incidentId || null;
+      if (syncIncidentId) {
+        window.dispatchEvent(
+          new CustomEvent('resq_citizen_status_sync', {
+            detail: { incidentId: syncIncidentId, status: parsedData.status || null },
+          })
+        );
       }
 
       const isDuplicateConfirmed =
@@ -279,7 +293,7 @@ export const HomePage: React.FC = () => {
       const st = String(evt.status || evt.Status || '');
       if (st !== 'Accepted') return;
       const incId = evt.incidentId || evt.IncidentId;
-      const assignId = evt.assignmentId || evt.AssignmentId;
+      const assignId = evt.id || evt.Id || evt.assignmentId || evt.AssignmentId;
       if (incId) {
         try {
           const detailRes = await incidentService.getById(incId);
@@ -289,15 +303,20 @@ export const HomePage: React.FC = () => {
         }
       }
       const isVi = getLanguage() === 'vi';
+      const plate = evt.plateNumber || evt.PlateNumber || evt.rescueUnitPlate || evt.RescueUnitPlate || null;
       triggerAlert({
         id: `assign-${assignId || incId}-accepted`,
         kind: 'accepted',
         title: isVi ? 'Đội cứu hộ đã nhận lệnh!' : 'Rescue team accepted!',
         message: isVi
-          ? 'Yêu cầu cứu hộ đã được đội trực chiến tiếp nhận và chuẩn bị xuất phát.'
-          : 'Your rescue request has been accepted by the duty team and they are preparing to depart.',
+          ? (plate
+              ? `Xe ${plate} đã nhận lệnh và đang chuẩn bị xuất phát tới vị trí của bạn.`
+              : 'Yêu cầu cứu hộ đã được đội trực chiến tiếp nhận và chuẩn bị xuất phát.')
+          : (plate
+              ? `Vehicle ${plate} has accepted and is preparing to head to your location.`
+              : 'Your rescue request has been accepted by the duty team and they are preparing to depart.'),
         incidentId: incId || null,
-        plateNumber: evt.plateNumber || evt.PlateNumber || null,
+        plateNumber: plate,
         stationName: evt.stationName || evt.StationName || null,
       });
     });

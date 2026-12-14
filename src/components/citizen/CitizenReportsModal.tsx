@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -29,7 +29,13 @@ import { incidentService } from '../../services/incidentService';
 import { incidentHubService, HubEvents } from '../../services/realtime/incidentHubService';
 import { getApiErrorMessage } from '../../services/apiClient';
 import type { IncidentResponseDto } from '../../types/incident';
-import { getIncidentVisualMeta, isAudioMediaUrl, isGuid, isVideoMediaUrl } from '../../utils/incidentFormat';
+import {
+  getIncidentVisualMeta,
+  isAudioMediaUrl,
+  isGuid,
+  isVideoMediaUrl,
+  summarizeDispatchedUnits,
+} from '../../utils/incidentFormat';
 import { CitizenSupplementModal } from './CitizenSupplementModal';
 import { AudioEvidencePlayer } from '../common/AudioEvidencePlayer';
 import { useTranslation } from '../../i18n';
@@ -64,10 +70,13 @@ export const CitizenReportsModal: React.FC<CitizenReportsModalProps> = ({
 
   // Supplement state for Citizen
   const [supplementTargetIncident, setSupplementTargetIncident] = useState<IncidentResponseDto | null>(null);
+  const isFetchingRef = useRef<boolean>(false);
 
-  const fetchReports = useCallback(async () => {
+  const fetchReports = useCallback(async (silent = false) => {
+    if (isFetchingRef.current && silent) return;
+    isFetchingRef.current = true;
     try {
-      setIsLoading(true);
+      if (!silent) setIsLoading(true);
       setErrorMsg('');
 
       let items: IncidentResponseDto[] = [];
@@ -114,6 +123,7 @@ export const CitizenReportsModal: React.FC<CitizenReportsModalProps> = ({
           createdAt: item.reportedAt,
           updatedAt: item.reportedAt,
           verifiedAt: item.verifiedAt,
+          dispatchedUnits: item.dispatchedUnits,
           mediaItems:
             item.mediaItems && item.mediaItems.length > 0
               ? item.mediaItems
@@ -192,7 +202,8 @@ export const CitizenReportsModal: React.FC<CitizenReportsModalProps> = ({
     } catch (err) {
       setErrorMsg(getApiErrorMessage(err, 'Không thể tải lịch sử báo cáo sự cố.'));
     } finally {
-      setIsLoading(false);
+      isFetchingRef.current = false;
+      if (!silent) setIsLoading(false);
     }
   }, [user]);
 
@@ -224,18 +235,25 @@ export const CitizenReportsModal: React.FC<CitizenReportsModalProps> = ({
     const subscribeAll = async () => {
       try {
         await incidentHubService.start();
-        for (const id of watchIds) {
-          await incidentHubService.invoke('SubscribeIncident', id).catch(() => { });
+        if (watchIds.length > 0) {
+          await Promise.all(
+            watchIds.map((id) => incidentHubService.invoke('SubscribeIncident', id).catch(() => { }))
+          );
+          subscribed = true;
         }
-        subscribed = true;
       } catch {
         // ignore
       }
     };
     void subscribeAll();
 
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
     const refresh = () => {
-      fetchReports();
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        void fetchReports(true);
+      }, 120);
     };
     const u1 = incidentHubService.on(HubEvents.ReceiveIncidentStatus, refresh);
     const u2 = incidentHubService.on(HubEvents.ReceiveIncidentUpdate, refresh);
@@ -250,7 +268,10 @@ export const CitizenReportsModal: React.FC<CitizenReportsModalProps> = ({
       void subscribeAll();
       refresh();
     });
+    window.addEventListener('resq_citizen_status_sync', refresh);
     return () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      window.removeEventListener('resq_citizen_status_sync', refresh);
       if (subscribed) {
         watchIds.forEach((id) => {
           incidentHubService.invoke('UnsubscribeIncident', id).catch(() => { });
@@ -384,7 +405,7 @@ export const CitizenReportsModal: React.FC<CitizenReportsModalProps> = ({
 
           <div className="flex items-center gap-1.5 sm:gap-2">
             <button
-              onClick={fetchReports}
+              onClick={() => fetchReports(false)}
               disabled={isLoading}
               className="p-1.5 sm:p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
               title={t('citizen.reports.refresh')}
@@ -583,6 +604,68 @@ export const CitizenReportsModal: React.FC<CitizenReportsModalProps> = ({
                           </div>
                         )}
                       </>
+                    );
+                  })()}
+
+                  {/* Per-unit rescue progress (primary + reinforcement & partial completion) */}
+                  {incident.dispatchedUnits && incident.dispatchedUnits.length > 0 && (() => {
+                    const isEn = i18n.language === 'en';
+                    const summary = summarizeDispatchedUnits(incident.dispatchedUnits);
+                    const isPartialDone =
+                      summary.completedCount > 0 &&
+                      summary.activeCount > 0 &&
+                      incident.status !== 'Completed' &&
+                      incident.status !== 'Cancelled';
+                    const unitBadge = (st?: string) => {
+                      switch (st) {
+                        case 'Completed':
+                          return {
+                            label: isEn ? 'Completed' : 'Đã xong',
+                            cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                          };
+                        case 'OnScene':
+                          return {
+                            label: isEn ? 'On Scene' : 'Tại hiện trường',
+                            cls: 'bg-blue-50 text-blue-700 border-blue-200',
+                          };
+                        case 'EnRoute':
+                          return {
+                            label: isEn ? 'En Route' : 'Đang di chuyển',
+                            cls: 'bg-amber-50 text-amber-800 border-amber-200',
+                          };
+                        default:
+                          return {
+                            label: isEn ? 'Accepted' : 'Đã nhận lệnh',
+                            cls: 'bg-violet-50 text-violet-700 border-violet-200',
+                          };
+                      }
+                    };
+                    return (
+                      <div className="space-y-1.5 pt-1">
+                        {isPartialDone && (
+                          <p className="text-[11px] font-bold text-emerald-700">
+                            {isEn
+                              ? `${summary.completedCount}/${summary.total} units completed · Waiting for remaining team to submit completion`
+                              : `${summary.completedCount}/${summary.total} đội đã hoàn thành · Đang chờ đội còn lại nghiệm thu`}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-1.5">
+                          {incident.dispatchedUnits.map((u, idx) => {
+                            const meta = unitBadge(u.status);
+                            return (
+                              <span
+                                key={`${u.plateNumber || 'u'}-${idx}`}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-bold ${meta.cls}`}
+                              >
+                                <Truck className="w-3 h-3 shrink-0" />
+                                <span>{u.plateNumber || (isEn ? 'Unit' : 'Xe')}</span>
+                                <span className="opacity-50">·</span>
+                                <span>{meta.label}</span>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
                     );
                   })()}
 
