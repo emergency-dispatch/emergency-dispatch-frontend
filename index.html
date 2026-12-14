@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/favicon.png?v=2" />
     <link rel="apple-touch-icon" href="/favicon.png?v=2" />
+    <link rel="preload" as="image" href="/loading.gif" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -11,8 +12,120 @@
     <title>ResQ-AI | Hệ thống điều phối cứu hộ khẩn cấp thời gian thực ứng dụng AI phân loại mức độ nguy hiểm sự cố</title>
     <meta name="description" content="Hệ thống điều phối cứu hộ khẩn cấp thời gian thực ứng dụng AI phân loại mức độ nguy hiểm sự cố." />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <style>
+      #resq-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #ffffff;
+        font-family: 'Be Vietnam Pro', 'Inter', system-ui, -apple-system, sans-serif;
+        transition: opacity 0.38s ease, transform 0.38s ease;
+        user-select: none;
+      }
+      #resq-splash.resq-splash-hide {
+        opacity: 0;
+        transform: scale(1.015);
+        pointer-events: none;
+      }
+      #resq-splash-gif {
+        width: min(260px, 68vw);
+        height: auto;
+        display: block;
+      }
+      #resq-splash-label {
+        margin-top: 14px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: clamp(18px, 3vw, 24px);
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        color: #b91c1c;
+        line-height: 1.2;
+      }
+      .resq-splash-dots {
+        display: inline-flex;
+        gap: 4px;
+        margin-left: 2px;
+      }
+      .resq-splash-dots span {
+        width: 5px;
+        height: 5px;
+        border-radius: 9999px;
+        background: #dc2626;
+        animation: resqDotBounce 1.1s infinite ease-in-out;
+      }
+      .resq-splash-dots span:nth-child(2) { animation-delay: 0.16s; }
+      .resq-splash-dots span:nth-child(3) { animation-delay: 0.32s; }
+      #resq-splash-bar {
+        margin-top: 14px;
+        width: 156px;
+        height: 3px;
+        border-radius: 9999px;
+        background: #fee2e2;
+        overflow: hidden;
+        position: relative;
+      }
+      #resq-splash-bar::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 45%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, #ef4444, #b91c1c);
+        animation: resqBarSlide 1.15s infinite ease-in-out;
+      }
+      #resq-splash-sub {
+        margin-top: 12px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #64748b;
+      }
+      @keyframes resqDotBounce {
+        0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+        40% { opacity: 1; transform: translateY(-3px); }
+      }
+      @keyframes resqBarSlide {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(260%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #resq-splash { transition: opacity 0.15s ease; transform: none !important; }
+        .resq-splash-dots span, #resq-splash-bar::after { animation: none; }
+      }
+    </style>
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased min-h-screen">
+    <div id="resq-splash" role="status" aria-live="polite" aria-label="Đang tải">
+      <img id="resq-splash-gif" src="/loading.gif" alt="ResQ-AI" width="380" height="236" />
+      <div id="resq-splash-label">
+        <span id="resq-splash-text">ĐANG TẢI</span>
+        <span class="resq-splash-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+      </div>
+      <div id="resq-splash-bar" aria-hidden="true"></div>
+      <div id="resq-splash-sub">ResQ-AI · Điều phối cứu hộ khẩn cấp</div>
+    </div>
+    <script>
+      (function () {
+        window.__RESQ_SPLASH_START__ = Date.now();
+        try {
+          if (localStorage.getItem('resq.language') === 'en') {
+            var splash = document.getElementById('resq-splash');
+            var text = document.getElementById('resq-splash-text');
+            var sub = document.getElementById('resq-splash-sub');
+            if (splash) splash.setAttribute('aria-label', 'Loading');
+            if (text) text.textContent = 'LOADING';
+            if (sub) sub.textContent = 'ResQ-AI · Emergency Rescue Dispatch';
+          }
+        } catch (e) {}
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
