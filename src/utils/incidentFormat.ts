@@ -146,7 +146,6 @@ export function formatCitizenIncidentStatus(status?: string | null): string {
     case 'Cancelled':
       return i18n.t('citizen.reports.status.cancelled');
     case 'Linked':
-      return i18n.t('citizen.reports.status.linked');
     case 'Pending':
     case 'AiProcessing':
     case 'AiProcessed':
@@ -290,6 +289,24 @@ export function summarizeDispatchedUnits(units?: MyReportUnitDto[] | null): {
     }
   }
   return { total: list.length, completedCount, activeCount, onSceneCount };
+}
+
+export function isDuplicateCancellationReason(reason?: string | number | null): boolean {
+  const r = String(reason ?? '').toLowerCase();
+  return r.includes('duplicate') || r.includes('trùng') || r === '1';
+}
+
+/** Chỉ sau khi Operator xác nhận trùng (Cancelled + Duplicate + có sự cố gốc) thì BE mới mở quyền xem/theo dõi sự cố gốc. */
+export function isConfirmedDuplicateIncident(
+  status?: string | number | null,
+  cancellationReason?: string | number | null,
+  linkedToIncidentId?: string | null
+): boolean {
+  return (
+    (status === 'Cancelled' || status === 7) &&
+    isDuplicateCancellationReason(cancellationReason) &&
+    Boolean(linkedToIncidentId)
+  );
 }
 
 export const isAudioMediaUrl = (url?: string | null): boolean => {

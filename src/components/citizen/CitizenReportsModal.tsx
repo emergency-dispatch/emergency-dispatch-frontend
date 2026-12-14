@@ -32,6 +32,8 @@ import type { IncidentResponseDto } from '../../types/incident';
 import {
   getIncidentVisualMeta,
   isAudioMediaUrl,
+  isConfirmedDuplicateIncident,
+  isDuplicateCancellationReason,
   isGuid,
   isVideoMediaUrl,
   summarizeDispatchedUnits,
@@ -46,15 +48,8 @@ interface CitizenReportsModalProps {
   onSelectIncident?: (incident: IncidentResponseDto) => void;
 }
 
-const isDuplicateCancellation = (reason?: string | number | null) => {
-  const r = String(reason ?? '').toLowerCase();
-  return r.includes('duplicate') || r.includes('trùng') || r === '1';
-};
-
 const isConfirmedDuplicateReport = (incident: IncidentResponseDto) =>
-  incident.status === 'Cancelled' &&
-  isDuplicateCancellation(incident.cancellationReason) &&
-  Boolean(incident.linkedToIncidentId);
+  isConfirmedDuplicateIncident(incident.status, incident.cancellationReason, incident.linkedToIncidentId);
 
 export const CitizenReportsModal: React.FC<CitizenReportsModalProps> = ({
   isOpen,
@@ -142,7 +137,7 @@ export const CitizenReportsModal: React.FC<CitizenReportsModalProps> = ({
         const needDetail = items.filter(
           (i) =>
             !i.linkedToIncidentId &&
-            (i.status === 'Linked' || (i.status === 'Cancelled' && isDuplicateCancellation(i.cancellationReason)))
+            (i.status === 'Linked' || (i.status === 'Cancelled' && isDuplicateCancellationReason(i.cancellationReason)))
         );
         if (needDetail.length > 0) {
           const detailRes = await Promise.allSettled(
@@ -219,9 +214,13 @@ export const CitizenReportsModal: React.FC<CitizenReportsModalProps> = ({
     };
   }, [isOpen, fetchReports]);
 
-  // Cập nhật trạng thái realtime khi đang mở lịch sử báo cáo (kể cả sự cố gốc cho người báo trùng)
+  // Cập nhật trạng thái realtime khi đang mở lịch sử báo cáo (chỉ subscribe sự cố gốc sau khi đã xác nhận trùng để tránh 403 BE)
   const watchIdsKey = Array.from(
-    new Set(incidents.flatMap((i) => [i.id, i.linkedToIncidentId].filter(Boolean) as string[]))
+    new Set(
+      incidents.flatMap((i) =>
+        [i.id, isConfirmedDuplicateReport(i) ? i.linkedToIncidentId : null].filter(Boolean) as string[]
+      )
+    )
   )
     .sort()
     .join(',');

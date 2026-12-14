@@ -11,6 +11,7 @@ import {
   formatWaitDuration,
   getActiveTrackingUnits,
   getIncidentVisualMeta,
+  isConfirmedDuplicateIncident,
   maskPhone,
   pickHighlightTrackingUnit,
   resolveAggregateDispatchStatus,
@@ -158,6 +159,7 @@ describe('incidentFormat', () => {
     ['Completed', 'Đã hoàn thành'],
     ['Resolved', 'Đã hoàn thành'],
     ['Cancelled', 'Đã hủy'],
+    ['Linked', 'Chờ tiếp nhận'],
     ['Pending', 'Chờ tiếp nhận'],
     ['AiProcessing', 'Chờ tiếp nhận'],
     ['AiProcessed', 'Chờ tiếp nhận'],
@@ -406,5 +408,17 @@ describe('trafficJamAuditDecision', () => {
     expect(trafficJamAuditDecision('StatusChanged', 'not json')).toBeNull();
     expect(trafficJamAuditDecision('StatusChanged', 'null')).toBeNull();
     expect(trafficJamAuditDecision('StatusChanged', '"str"')).toBeNull();
+  });
+});
+
+describe('isConfirmedDuplicateIncident', () => {
+  it('chỉ trả true khi đã được Operator xác nhận trùng (Cancelled + Duplicate + có sự cố gốc)', () => {
+    expect(isConfirmedDuplicateIncident('Cancelled', 'Duplicate', 'parent-1')).toBe(true);
+    expect(isConfirmedDuplicateIncident('Cancelled', 1, 'parent-1')).toBe(true);
+    expect(isConfirmedDuplicateIncident('Cancelled', 'Trùng sự cố khác', 'parent-1')).toBe(true);
+    // Báo cáo mới tự gom (Linked) chưa xác nhận -> KHÔNG được phép đọc sự cố gốc (403 BE)
+    expect(isConfirmedDuplicateIncident('Linked', null, 'parent-1')).toBe(false);
+    expect(isConfirmedDuplicateIncident('Cancelled', 'FalseAlarm', 'parent-1')).toBe(false);
+    expect(isConfirmedDuplicateIncident('Cancelled', 'Duplicate', null)).toBe(false);
   });
 });

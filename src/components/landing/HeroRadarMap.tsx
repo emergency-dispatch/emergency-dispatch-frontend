@@ -50,6 +50,7 @@ import {
   getActiveTrackingUnits,
   pickHighlightTrackingUnit,
   resolveAggregateDispatchStatus,
+  isConfirmedDuplicateIncident,
 } from '../../utils/incidentFormat';
 import type { RescueUnitResponseDto } from '../../types/rescueUnit';
 import type { DispatchVehicleType, Station, VehicleStatus } from '../../types/vehicle';
@@ -350,7 +351,7 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
           const PRIMARY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
           const isRecent = (iso?: string) => Boolean(iso && Date.now() - new Date(iso).getTime() <= PRIMARY_MAX_AGE_MS);
           const isPrimaryActive = (status: string) =>
-            status !== 'Cancelled' && status !== 'Completed' && status !== 'Linked';
+            status !== 'Cancelled' && status !== 'Completed';
 
           const myReportsRes = await incidentService.getMyReports({ pageSize: 20 }).catch(() => null);
           const items = myReportsRes?.success ? myReportsRes.data.items : [];
@@ -366,11 +367,10 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
 
           for (const it of items) {
             if (isPrimaryActive(it.status) && isRecent(it.reportedAt)) {
+              // Giữ cả báo cáo mới tự gom (Linked) của chính người dân ở trạng thái chờ; chỉ đọc sự cố gốc sau khi Operator xác nhận trùng (tránh 403 BE)
               pushUnique(it.id);
             } else if (
-              it.linkedToIncidentId &&
-              (it.status === 'Linked' ||
-                (it.status === 'Cancelled' && /trùng|duplicate/i.test((it as any).cancellationReason || ''))) &&
+              isConfirmedDuplicateIncident(it.status, (it as any).cancellationReason, it.linkedToIncidentId) &&
               isRecent(it.reportedAt)
             ) {
               const linkedStatus = String((it as any).linkedToIncidentStatus || '');
@@ -867,6 +867,9 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
         const nextSt = statusUpdate.status || statusUpdate.Status;
         if (uId && nextSt) {
           const isClosed = nextSt === 'Completed' || nextSt === 'Cancelled';
+          if (isClosed && focusedIncidentIdRef.current === uId) {
+            focusedIncidentIdRef.current = null;
+          }
           setMyIncidents((prev) =>
             isClosed
               ? prev.filter((i) => i.id !== uId)
