@@ -101,6 +101,9 @@ export const MapLegend: React.FC = () => {
           {(Object.keys(INCIDENT_CATEGORY_META) as IncidentCategory[]).map((key) => (
             <Item key={key} icon={<MarkerIcon html={legendIncidentIconHtml(key, 16)} />} label={t(`enums.category.${key}`)} />
           ))}
+          {/* Ùn tắc đứng cạnh loại sự cố: Operator tìm ở cùng nhóm với các marker sự cố trên bản đồ. */}
+          <Item icon={<MarkerIcon html={legendTrafficJamIconHtml('active', 16)} />} label={t('liveMap.legend.trafficJam')} />
+          <Item icon={<MarkerIcon html={legendTrafficJamIconHtml('assigned', 16)} />} label={t('liveMap.legend.trafficJamAssigned')} />
         </div>
         {/* Cấp độ = số cung sáng quanh lõi marker sự cố (Cấp 1 = 1 cung … Cấp 3 = 3 cung). */}
         <div className="flex items-center gap-2.5 mt-1.5 text-[11px] text-slate-700">
@@ -133,12 +136,10 @@ export const MapLegend: React.FC = () => {
       </div>
 
       <div className="pt-2 border-t border-slate-200">
-        <div className={sectionTitle}>{t('liveMap.legend.stationsAndTraffic')}</div>
+        <div className={sectionTitle}>{t('liveMap.legend.stations')}</div>
         <div className={grid2}>
           <Item icon={<MarkerIcon html={legendStationIconHtml(true, 22)} />} label={t('liveMap.legend.myStation')} />
           <Item icon={<MarkerIcon html={legendStationIconHtml(false, 22)} />} label={t('liveMap.legend.otherStation')} />
-          <Item icon={<MarkerIcon html={legendTrafficJamIconHtml('active', 16)} />} label={t('liveMap.legend.trafficJam')} />
-          <Item icon={<MarkerIcon html={legendTrafficJamIconHtml('assigned', 16)} />} label={t('liveMap.legend.trafficJamAssigned')} />
         </div>
       </div>
 

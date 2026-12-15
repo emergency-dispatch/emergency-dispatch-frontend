@@ -261,7 +261,7 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     pendingReview: 'Cases waiting for you',
     vehicles: 'Teams / vehicles',
     severity: 'Severity',
-    stationsAndTraffic: 'Stations & traffic',
+    stations: 'Stations',
     areas: 'Areas & routes',
     myStation: 'Your station',
     otherStation: 'Other station',

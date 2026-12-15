@@ -1,5 +1,5 @@
 import React from 'react';
-import { BotOff, Loader2, Lock, MapPin, Siren, TrafficCone, Users } from 'lucide-react';
+import { BotOff, Loader2, Lock, MapPin, Siren, Users } from 'lucide-react';
 import { HazardTagBadge } from '../../common/HazardTagBadge';
 import { IncidentThumbnail } from './IncidentThumbnail';
 import { ConfidenceBadge } from './ConfidenceBadge';
@@ -9,7 +9,6 @@ import {
   AI_UNCLASSIFIED_RAIL,
   INCIDENT_CATEGORY_META,
   SEVERITY_LEVEL_COLOR,
-  TRAFFIC_JAM_STATUS_CLASS,
 } from '../../../data/incidentMock';
 import { QUEUE_COLUMNS } from './queueColumns';
 import { formatCountdown, formatDateTime, formatWaitDuration } from '../../../utils/incidentFormat';
@@ -21,6 +20,7 @@ import { thresholdChangedSinceAi, type HandoverReason } from './autoDispatchVerd
 import { IncidentCode } from './IncidentCode';
 import { NewLinkedDot } from './NewLinkedDot';
 import { StaleChip } from './StaleChip';
+import { TrafficJamChip } from './TrafficJamChip';
 
 // Lý do đã có chip / badge riêng trên dòng hoặc đã ẩn khỏi dòng (Ngoài khu vực, Chưa phân loại, AI bỏ qua, Dưới ngưỡng) → không lặp lại.
 const REASONS_WITH_OWN_CHIP: ReadonlySet<HandoverReason> = new Set([
@@ -71,16 +71,6 @@ export const IncidentRow: React.FC<IncidentRowProps> = ({
 
   // Tag hệ thống đã được thể hiện bằng badge "Chưa phân loại" → không lặp lại dưới tiêu đề.
   const visibleTags = incident.hazardTags.filter((tag) => !isAiFallbackTag(tag));
-  // Chỉ báo ùn tắc khi cần Operator thẩm định (nghi ngờ / bất đồng) hoặc đã xác nhận; bác bỏ / chưa xác minh không hiện.
-  const jamStatus = incident.trafficJam?.status;
-  const jamChip =
-    jamStatus === 'Suspected'
-      ? { label: t('incidents.row.trafficSuspected'), title: t('incidents.row.trafficNeedsReview') }
-      : jamStatus === 'Disputed'
-        ? { label: t('incidents.row.trafficDisputed'), title: t('incidents.row.trafficNeedsReview') }
-        : jamStatus === 'Confirmed'
-          ? { label: t('incidents.row.trafficConfirmed'), title: t('incidents.row.trafficConfirmedTitle') }
-          : null;
   const railStyle: React.CSSProperties =
     incident.aiPending
       ? { background: AI_PENDING_RAIL_COLOR }
@@ -159,15 +149,8 @@ export const IncidentRow: React.FC<IncidentRowProps> = ({
               })}
             </span>
           )}
-          {jamChip && jamStatus && (
-            <span
-              title={jamChip.title}
-              className={`inline-flex items-center gap-1 px-1.5 py-px rounded border text-[10px] font-bold shrink-0 ${TRAFFIC_JAM_STATUS_CLASS[jamStatus]}`}
-            >
-              <TrafficCone className="w-3 h-3" />
-              {jamChip.label}
-            </span>
-          )}
+          {/* Chỉ báo ùn tắc khi cần Operator thẩm định (nghi ngờ / bất đồng) hoặc đã xác nhận. */}
+          <TrafficJamChip incident={incident} />
         </div>
         {visibleTags.length > 0 && (
           <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">

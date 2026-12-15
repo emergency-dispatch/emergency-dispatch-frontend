@@ -62,6 +62,8 @@ interface Run {
   cumulative: number[];
   totalKm: number;
   doneKm: number;
+  /** Quãng đã đi trên các tuyến trước (lấy lại tuyến khi chạy tiếp) — để % tiến độ không nhảy về 0. */
+  offsetKm: number;
 }
 
 interface GpsSimulatorPanelProps {
@@ -151,7 +153,7 @@ export const GpsSimulatorPanel: React.FC<GpsSimulatorPanelProps> = ({ vehicles, 
       speedKmh: speedRef.current,
     });
     run.doneKm = km;
-    setProgress({ doneKm: km, totalKm: run.totalKm });
+    setProgress({ doneKm: run.offsetKm + km, totalKm: run.offsetKm + run.totalKm });
   };
 
   const tick = async () => {
@@ -176,7 +178,7 @@ export const GpsSimulatorPanel: React.FC<GpsSimulatorPanelProps> = ({ vehicles, 
   const buildRun = (vehicle: Vehicle, route: LatLng[]): Run => {
     const cumulative = [0];
     for (let i = 1; i < route.length; i++) cumulative.push(cumulative[i - 1] + distanceKm(route[i - 1], route[i]));
-    return { vehicleId: vehicle.id, route, cumulative, totalKm: cumulative[cumulative.length - 1], doneKm: 0 };
+    return { vehicleId: vehicle.id, route, cumulative, totalKm: cumulative[cumulative.length - 1], doneKm: 0, offsetKm: 0 };
   };
 
   const loadRoute = async (vehicle: Vehicle): Promise<Run> => {
@@ -198,15 +200,34 @@ export const GpsSimulatorPanel: React.FC<GpsSimulatorPanelProps> = ({ vehicles, 
     return buildRun(vehicle, route);
   };
 
+  /**
+   * Chạy tiếp tới hiện trường: lấy lại tuyến backend từ vị trí xe hiện tại (vị trí vừa gửi). Operator có thể vừa xác nhận
+   * ùn tắc → backend đổi sang tuyến né và đường vẽ trên Live Map đổi theo; giữ tuyến cũ thì xe chạy lệch đường vẽ.
+   * Lỗi tải → chạy tiếp tuyến cũ. "Về trạm" không lấy lại (tuyến Mapbox, Live Map không vẽ tuyến xe hết nhiệm vụ).
+   */
+  const refreshRoute = async (vehicle: Vehicle, current: Run): Promise<Run> => {
+    if (mode !== 'scene' || current.doneKm <= 0) return current;
+    try {
+      const fresh = await loadRoute(vehicle);
+      return { ...fresh, offsetKm: current.offsetKm + current.doneKm };
+    } catch {
+      return current;
+    }
+  };
+
   const start = async () => {
     if (!selected) return;
     setMessage(null);
     try {
-      // Tiếp tục tuyến đang dở của cùng xe; xe khác hoặc đã tới nơi → lấy tuyến mới.
+      // Tiếp tục tuyến đang dở của cùng xe (lấy lại tuyến nếu tới hiện trường); xe khác hoặc đã tới nơi → lấy tuyến mới.
       const current = runRef.current;
-      if (!current || current.vehicleId !== selected.id || current.doneKm >= current.totalKm) {
-        runRef.current = await loadRoute(selected);
-        setProgress({ doneKm: 0, totalKm: runRef.current.totalKm });
+      const run =
+        !current || current.vehicleId !== selected.id || current.doneKm >= current.totalKm
+          ? await loadRoute(selected)
+          : await refreshRoute(selected, current);
+      if (run !== current) {
+        runRef.current = run;
+        setProgress({ doneKm: run.offsetKm, totalKm: run.offsetKm + run.totalKm });
       }
       runningRef.current = true;
       setRunning(true);

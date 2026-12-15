@@ -261,7 +261,7 @@ export const liveMapVi = {
     pendingReview: 'Ca chờ bạn thẩm định',
     vehicles: 'Tổ / xe',
     severity: 'Cấp độ',
-    stationsAndTraffic: 'Trạm & ùn tắc',
+    stations: 'Trạm',
     areas: 'Vùng & tuyến',
     myStation: 'Trạm của bạn',
     otherStation: 'Trạm khác',
