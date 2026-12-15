@@ -95,6 +95,14 @@ export const IncidentQueuePage: React.FC = () => {
   // Thông báo "Thêm người cùng báo" → drawer mở sẵn tab Báo cáo trùng của đúng ca đó.
   const requestedDrawerTab = (location.state as { openTab?: 'linked' | 'history' } | null)?.openTab;
   const [drawerTab, setDrawerTab] = useState<{ id: string; tab: 'linked' | 'history' } | null>(null);
+  // Tab mở sẵn chỉ dùng cho lần mở từ thông báo: đóng ca / sang ca khác thì bỏ, mở lại ca đó luôn vào Thẩm định
+  // (trước đây nhớ mãi → ca đã xử lý hết báo cáo trùng vẫn nhảy vào tab "Báo cáo đã gộp (0)").
+  const openTriageId = triage.incident?.id ?? null;
+  useEffect(() => {
+    if (drawerTab && openTriageId !== drawerTab.id) setDrawerTab(null);
+    // Chỉ xét khi ca đang mở đổi; lúc vừa đặt drawerTab (trước khi ca mở) không được xóa.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTriageId]);
   // "Xem ở Hàng đợi" (dải AI) / deep link ca AI đang làm → mở thẳng tab "AI đang phân tích".
   const [queueTab, setQueueTab] = useState<QueueTab>('human');
   const requestedTab = (location.state as { queueTab?: QueueTab } | null)?.queueTab;

@@ -162,7 +162,8 @@ export const CaseDossierPanel: React.FC<CaseDossierPanelProps> = ({
         ) : tab === 'linked' ? (
           <div className="p-5">
             <LinkedReportsPanel
-              parentIncidentId={incident.id}
+              key={incident.id}
+              parent={incident}
               linkedReportCount={incident.linkedReportCount}
               onUnlink={unlinkLinkedReport}
               onAllHandled={() => setTab('info')}

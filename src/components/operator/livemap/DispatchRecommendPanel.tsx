@@ -404,7 +404,8 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
           onClick={() => setLinkedOpen(false)}
         >
           <div
-            className="w-full max-w-xl max-h-[85vh] flex flex-col rounded-2xl bg-white shadow-2xl"
+            // Rộng hơn các hộp thoại khác: bảng đối chiếu 4 cột (sự cố gốc ↔ báo cáo).
+            className="w-full max-w-3xl max-h-[85vh] flex flex-col rounded-2xl bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="shrink-0 flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-200">
@@ -425,7 +426,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
             <div className="flex-1 overflow-y-auto p-5">
               <LinkedReportsPanel
                 key={selectedIncident.id}
-                parentIncidentId={selectedIncident.id}
+                parent={selectedIncident}
                 linkedReportCount={selectedIncident.linkedReportCount}
                 onUnlink={unlinkLinkedReport}
                 // Hết báo cáo gộp → đóng hộp thoại, Operator quay lại điều phối.
