@@ -80,7 +80,8 @@ export const incidentsVi = {
       aiFailed: 'AI lỗi',
       confidenceNotMeasured: 'Độ tin cậy chỉ ước lượng',
       aiTypeMismatch: 'AI khác loại ghi nhận',
-      belowThreshold: 'Dưới ngưỡng {{confidence}}% < {{threshold}}%',
+      // % của AI đã hiện ngay cạnh (cột Đánh giá AI) → thẻ chỉ ghi ngưỡng Admin đặt; câu đầy đủ ở tooltip.
+      belowThreshold: 'Dưới ngưỡng {{threshold}}%',
       belowThresholdChanged: 'Dưới ngưỡng lúc AI chấm · {{confidence}}%',
       operatorHandling: 'Đã mở trước khi AI xong',
       ensembleNoMajority: '3 AI không đồng thuận',

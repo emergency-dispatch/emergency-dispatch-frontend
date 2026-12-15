@@ -81,7 +81,7 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
       aiFailed: 'AI failed',
       confidenceNotMeasured: 'Confidence is an estimate',
       aiTypeMismatch: 'AI type differs',
-      belowThreshold: 'Below threshold {{confidence}}% < {{threshold}}%',
+      belowThreshold: 'Below {{threshold}}% threshold',
       belowThresholdChanged: 'Below threshold when assessed · {{confidence}}%',
       operatorHandling: 'Opened before AI finished',
       ensembleNoMajority: 'No agreement among 3 AIs',
