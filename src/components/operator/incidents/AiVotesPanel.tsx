@@ -74,11 +74,17 @@ export const AiVotesPanel: React.FC<{
                   ? `${aiVotePercent(vote.confidence).toLocaleString(dateLocale())}%`
                   : ''}
               </span>
-              {vote.isAvailable && vote.incidentTypeProbabilities && (
-                <ProbabilityDistributionBars
-                  probabilities={vote.incidentTypeProbabilities}
-                  className="col-span-2 mt-1.5 pt-1.5 border-t border-slate-100"
-                />
+              {vote.isAvailable && (
+                vote.incidentTypeProbabilities ? (
+                  <ProbabilityDistributionBars
+                    probabilities={vote.incidentTypeProbabilities}
+                    className="col-span-2 mt-1.5 pt-1.5 border-t border-slate-100"
+                  />
+                ) : (
+                  <p className="col-span-2 mt-1 text-[11px] text-slate-400">
+                    {t('incidents.aiProbabilities.voteUnavailable')}
+                  </p>
+                )
               )}
             </li>
           );

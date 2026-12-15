@@ -68,7 +68,8 @@ export const ProbabilityDistributionBars: React.FC<{
 };
 
 /**
- * Hiển thị phân bố % xác suất theo từng classifier (YOLO / ResNet-50 / YOLO11n-cls).
+ * Hiển thị phân bố % xác suất theo từng classifier (YOLO / ResNet-50 / YOLO11n-cls),
+ * hoặc thông báo chưa có dữ liệu khi BE chưa trả về phân bố.
  */
 export const AiProbabilitiesPanel: React.FC<{
   distributions: AiModelProbabilityDto[];
@@ -76,7 +77,6 @@ export const AiProbabilitiesPanel: React.FC<{
 }> = ({ distributions, className = '' }) => {
   const { t } = useTranslation();
   const valid = distributions.filter((d) => d.incidentTypeProbabilities !== null);
-  if (valid.length === 0) return null;
 
   return (
     <section
@@ -87,25 +87,29 @@ export const AiProbabilitiesPanel: React.FC<{
         <BarChart3 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
         <h4 className="font-semibold text-slate-700">{t('incidents.aiProbabilities.title')}</h4>
       </div>
-      <ul className="divide-y divide-slate-100 text-xs">
-        {valid.map((item) => (
-          <li key={`${item.model}-${item.probabilitySource}`} className="px-3 py-2 space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-slate-800 min-w-0 break-words">
-                {aiVoteModelName(item.model)}
-              </span>
-              {item.probabilitySource && (
-                <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400 shrink-0">
-                  {item.probabilitySource}
+      {valid.length === 0 ? (
+        <p className="px-3 py-2.5 text-xs text-slate-400">{t('incidents.aiProbabilities.empty')}</p>
+      ) : (
+        <ul className="divide-y divide-slate-100 text-xs">
+          {valid.map((item) => (
+            <li key={`${item.model}-${item.probabilitySource}`} className="px-3 py-2 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-slate-800 min-w-0 break-words">
+                  {aiVoteModelName(item.model)}
                 </span>
+                {item.probabilitySource && (
+                  <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400 shrink-0">
+                    {item.probabilitySource}
+                  </span>
+                )}
+              </div>
+              {item.incidentTypeProbabilities && (
+                <ProbabilityDistributionBars probabilities={item.incidentTypeProbabilities} />
               )}
-            </div>
-            {item.incidentTypeProbabilities && (
-              <ProbabilityDistributionBars probabilities={item.incidentTypeProbabilities} />
-            )}
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 };
