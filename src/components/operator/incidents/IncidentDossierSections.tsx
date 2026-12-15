@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   BrainCircuit,
   Building2,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AudioEvidencePlayer } from '../../common/AudioEvidencePlayer';
 import { aiVoteTally } from '../../../types/aiVote';
+import { AiProbabilitiesPanel } from './AiProbabilitiesPanel';
 import { AiVotesPanel } from './AiVotesPanel';
 import { ConfidenceBadge } from './ConfidenceBadge';
 import { IncidentMediaGallery } from './IncidentMediaGallery';
@@ -342,6 +344,7 @@ export const AiInsightBlock: React.FC<{
   const tally = incident.aiVotes ? aiVoteTally(incident.aiVotes) : null;
   // Bảng phiếu từng AI (loại · cấp · %): Hồ sơ ca rộng chỗ → mở sẵn; panel thẩm định chật → bấm dòng tổng để mở.
   const [showVotes, setShowVotes] = useState(verified);
+  const [showProbabilities, setShowProbabilities] = useState(verified);
   const verdict = incident.aiVerdict;
   // Không có nhận định dùng được (AI lỗi / quá thời gian / không đọc được kết quả) → một câu hướng dẫn.
   const aiFailed = !incident.aiPending && (incident.aiFailed || !verdict);
@@ -451,13 +454,38 @@ export const AiInsightBlock: React.FC<{
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showVotes ? 'rotate-180' : ''}`} />
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setShowProbabilities((v) => !v)}
+                aria-expanded={showProbabilities}
+                className="inline-flex items-center gap-1 font-semibold text-indigo-700 rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+              >
+                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                {t('incidents.aiProbabilities.toggle')}
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showProbabilities ? 'rotate-180' : ''}`} />
+              </button>
             </div>
           ) : (
             // AI không thấy sự cố: không hiện % (con số lúc này là AI chắc "không có gì", dễ đọc nhầm).
-            <p className="text-sm font-semibold text-slate-700">{t('incidents.drawer.aiNoIncident')}</p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="text-sm font-semibold text-slate-700">{t('incidents.drawer.aiNoIncident')}</p>
+              <button
+                type="button"
+                onClick={() => setShowProbabilities((v) => !v)}
+                aria-expanded={showProbabilities}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+              >
+                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                {t('incidents.aiProbabilities.toggle')}
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showProbabilities ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
           )}
 
           {showVotes && <AiVotesPanel votes={incident.aiVotes} />}
+          {showProbabilities && (
+            <AiProbabilitiesPanel distributions={incident.aiModelProbabilities} />
+          )}
 
           {!verified && !aiCategory && incident.needsEventType && incident.category !== 'unknown' && (
             <p className="flex items-center gap-1.5 text-xs text-slate-500">

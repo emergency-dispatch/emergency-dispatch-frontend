@@ -28,6 +28,7 @@ import { UserRole } from '../../types/auth';
 import { incidentService } from '../../services/incidentService';
 import { incidentHubService, HubEvents } from '../../services/realtime/incidentHubService';
 import { getApiErrorMessage } from '../../services/apiClient';
+import { ProbabilityDistributionBars } from '../operator/incidents/AiProbabilitiesPanel';
 import type { IncidentResponseDto } from '../../types/incident';
 import {
   getIncidentVisualMeta,
@@ -521,15 +522,18 @@ export const CitizenReportsModal: React.FC<CitizenReportsModalProps> = ({
                       const filteredTags = (incident.aiClassification.hazardTags || []).filter(
                         (tag) => !/unclassified|needshumanreview/i.test(tag)
                       );
+                      const firstDistribution = incident.aiClassification.modelProbabilities?.find(
+                        (m) => m.incidentTypeProbabilities
+                      );
 
                       return (
                         <div className="p-2.5 rounded-lg bg-red-50/50 border border-red-100 text-[11px] flex items-start gap-2">
                           <Sparkles className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
-                          <div>
+                          <div className="flex-1 min-w-0">
                             <span className="font-bold text-red-700">{t('citizen.reports.sceneAssessment')} </span>
                             <span className="text-slate-700">{cleanSummary}</span>
                             {filteredTags.length > 0 && (
-                              <div className="flex items-center gap-1.5 mt-1">
+                              <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                                 {filteredTags.map((tag) => (
                                   <span
                                     key={tag}
@@ -539,6 +543,12 @@ export const CitizenReportsModal: React.FC<CitizenReportsModalProps> = ({
                                   </span>
                                 ))}
                               </div>
+                            )}
+                            {firstDistribution?.incidentTypeProbabilities && (
+                              <ProbabilityDistributionBars
+                                probabilities={firstDistribution.incidentTypeProbabilities}
+                                className="mt-2 pt-2 border-t border-red-100"
+                              />
                             )}
                           </div>
                         </div>

@@ -1,3 +1,5 @@
+import { dispatchService } from './dispatchService';
+import type { AssignmentRouteDto } from '../types/dispatch';
 import type { TurnByTurnStep } from '../types/staff';
 
 export interface RouteResult {
@@ -5,7 +7,11 @@ export interface RouteResult {
   steps: TurnByTurnStep[];
   totalDistanceMeters: number;
   totalDurationSeconds: number;
+  reroutedAroundTrafficJam?: boolean;
+  trafficJamsOnRoute?: number;
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // In-memory cache key helper
 const getCacheKey = (from: [number, number], to: [number, number]) =>
@@ -63,6 +69,85 @@ const buildInstruction = (
 };
 
 export const routingService = {
+  /**
+   * Ưu tiên lấy tuyến từ Backend (`GET /api/dispatch/assignments/{id}/route`) vì BE tự tránh
+   * điểm ùn tắc đã xác nhận và trả `reroutedAroundTrafficJam` / `trafficJamsOnRoute`.
+   * Lỗi mạng hoặc tuyến xấp xỉ -> dự phòng `calculateDrivingRoute`.
+   */
+  async calculateAssignmentRoute(
+    assignmentId: string | undefined,
+    origin: [number, number],
+    destination: [number, number]
+  ): Promise<RouteResult> {
+    if (assignmentId && UUID_RE.test(assignmentId)) {
+      try {
+        const res = await dispatchService.getAssignmentRoute(assignmentId, origin[0], origin[1]);
+        const dto: AssignmentRouteDto | undefined = res.success ? res.data : undefined;
+        if (dto && !dto.isApproximate && Array.isArray(dto.points) && dto.points.length >= 2) {
+          const polyline: [number, number][] = dto.points.map((p) => [p.latitude, p.longitude]);
+          const rawSteps = Array.isArray(dto.steps) ? dto.steps : [];
+          const steps: TurnByTurnStep[] = rawSteps.map((s, idx) => {
+            const isLast = idx === rawSteps.length - 1;
+            const roadName =
+              s.roadName && s.roadName.trim().length > 0
+                ? s.roadName.trim()
+                : isLast
+                ? 'Khu vực hiện trường'
+                : 'Tuyến đường tác chiến';
+            return {
+              id: `step-${idx + 1}`,
+              instruction: buildInstruction({ maneuver: { type: s.type, modifier: s.modifier } }, idx, isLast, roadName),
+              roadName,
+              maneuver: mapManeuver(s.type, s.modifier ?? undefined),
+              distanceMeters: Math.round(s.distanceMeters || 0),
+              durationSeconds: Math.round(s.durationSeconds || 0),
+              lat: s.latitude ?? polyline[0]?.[0] ?? origin[0],
+              lng: s.longitude ?? polyline[0]?.[1] ?? origin[1],
+            };
+          });
+          const totalDistanceMeters = Math.round((dto.distanceKm || 0) * 1000);
+          const totalDurationSeconds = Math.round((dto.durationMinutes || 0) * 60);
+          const safeSteps =
+            steps.length > 0
+              ? steps
+              : [
+                  {
+                    id: 'step-1',
+                    instruction: 'Xuất phát theo tuyến đường tác chiến',
+                    roadName: 'Đường xuất phát',
+                    maneuver: 'straight' as const,
+                    distanceMeters: Math.round(totalDistanceMeters * 0.7),
+                    durationSeconds: Math.round(totalDurationSeconds * 0.7),
+                    lat: origin[0],
+                    lng: origin[1],
+                  },
+                  {
+                    id: 'step-2',
+                    instruction: 'Tiếp cận vị trí sự cố',
+                    roadName: 'Khu vực hiện trường',
+                    maneuver: 'arrive' as const,
+                    distanceMeters: Math.round(totalDistanceMeters * 0.3),
+                    durationSeconds: Math.round(totalDurationSeconds * 0.3),
+                    lat: destination[0],
+                    lng: destination[1],
+                  },
+                ];
+          return {
+            polyline,
+            steps: safeSteps,
+            totalDistanceMeters,
+            totalDurationSeconds,
+            reroutedAroundTrafficJam: dto.reroutedAroundTrafficJam,
+            trafficJamsOnRoute: dto.trafficJamsOnRoute,
+          };
+        }
+      } catch (err) {
+        console.warn('[routingService] Backend assignment route failed, falling back to OSRM:', err);
+      }
+    }
+    return this.calculateDrivingRoute(origin, destination);
+  },
+
   /**
    * Tính toán tuyến đường lái xe theo mạng lưới đường bộ thực tế (OSRM Driving Engine)
    * @param origin [lat, lng] của xe hoặc trạm

@@ -566,6 +566,12 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
       unavailable: 'Unavailable',
     },
   },
+  aiProbabilities: {
+    title: 'Incident type probability breakdown',
+    toggle: '% breakdown',
+    empty: 'No per-type probability breakdown is available from the AI models yet.',
+    voteUnavailable: 'No per-type % breakdown',
+  },
   autoDispatch: {
     badgeDispatched: 'AI auto-dispatch · {{confidence}}%',
     badgeSkipped: 'AI skipped',

@@ -22,8 +22,13 @@ import { IncidentCode } from './IncidentCode';
 import { NewLinkedDot } from './NewLinkedDot';
 import { StaleChip } from './StaleChip';
 
-// Lý do đã có chip / badge riêng trên dòng (Ngoài khu vực, Chưa phân loại, AI bỏ qua) → không lặp lại.
-const REASONS_WITH_OWN_CHIP: ReadonlySet<HandoverReason> = new Set(['outOfServiceArea', 'unclassified', 'skipped']);
+// Lý do đã có chip / badge riêng trên dòng hoặc đã ẩn khỏi dòng (Ngoài khu vực, Chưa phân loại, AI bỏ qua, Dưới ngưỡng) → không lặp lại.
+const REASONS_WITH_OWN_CHIP: ReadonlySet<HandoverReason> = new Set([
+  'outOfServiceArea',
+  'unclassified',
+  'skipped',
+  'belowThreshold',
+]);
 
 interface IncidentRowProps {
   incident: Incident;

@@ -17,6 +17,44 @@ export type RejectionReason =
   | 'NoResponse'
   | 'Other';
 
+export interface AssignmentRoutePointDto {
+  latitude: number;
+  longitude: number;
+}
+
+export interface AssignmentRouteStepDto {
+  type: string;
+  modifier?: string | null;
+  roadName: string;
+  distanceMeters: number;
+  durationSeconds: number;
+  latitude: number;
+  longitude: number;
+}
+
+export interface AssignmentRouteDto {
+  assignmentId: string;
+  fromLat: number;
+  fromLng: number;
+  toLat: number;
+  toLng: number;
+  points: AssignmentRoutePointDto[];
+  steps: AssignmentRouteStepDto[];
+  distanceKm: number;
+  durationMinutes: number;
+  isApproximate: boolean;
+  reroutedAroundTrafficJam: boolean;
+  trafficJamsOnRoute: number;
+}
+
+export interface TrafficAvoidPointDto {
+  incidentId: string;
+  latitude: number;
+  longitude: number;
+  locationAddress: string;
+  confirmedAt: string;
+}
+
 export interface RescueUnitInAssignment {
   id: string;
   plateNumber: string;

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Ban, ChevronDown, FileCheck2, History, Map as MapIcon, MapPin, X } from 'lucide-react';
 import { AutoDispatchNotice } from './AutoDispatchInfo';
+import { AiProbabilitiesPanel } from './AiProbabilitiesPanel';
 import { AiVotesPanel } from './AiVotesPanel';
 import { IncidentAuditTimeline } from './IncidentAuditTimeline';
 import { IncidentMediaGallery } from './IncidentMediaGallery';
@@ -131,6 +132,13 @@ export const AutoDispatchedDrawer: React.FC<AutoDispatchedDrawerProps> = ({ inci
                 hideHeader={votesAttached}
                 className={votesAttached ? 'rounded-t-none border-t-0 border-indigo-200' : 'mt-3'}
               />
+              {!incident.aiVotes?.some((v) => v.incidentTypeProbabilities) &&
+                incident.aiModelProbabilities.length > 0 && (
+                  <AiProbabilitiesPanel
+                    distributions={incident.aiModelProbabilities}
+                    className="mt-3"
+                  />
+                )}
             </div>
 
             <section className="space-y-2">

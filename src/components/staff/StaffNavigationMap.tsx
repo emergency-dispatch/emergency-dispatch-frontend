@@ -1208,6 +1208,18 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
           </div>
         </div>
 
+        {mission.trafficJamsOnRoute && mission.trafficJamsOnRoute > 0 ? (
+          <div className="bg-amber-950/90 backdrop-blur-md border border-amber-500/60 rounded-xl px-3 py-1.5 text-amber-200 shadow-xl pointer-events-auto flex items-center gap-1.5 text-xs font-semibold">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>Tuyến đi qua điểm ùn tắc đã xác nhận</span>
+          </div>
+        ) : mission.reroutedAroundTrafficJam ? (
+          <div className="bg-emerald-950/90 backdrop-blur-md border border-emerald-500/60 rounded-xl px-3 py-1.5 text-emerald-200 shadow-xl pointer-events-auto flex items-center gap-1.5 text-xs font-semibold">
+            <Route className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>Đã đổi tuyến tránh ùn tắc</span>
+          </div>
+        ) : null}
+
         {/* Quick Map Style Switcher Pills (Direct 1-Click UI Change) */}
         <div className="bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-xl p-0.5 sm:p-1 shadow-xl pointer-events-auto flex items-center gap-1">
           <button

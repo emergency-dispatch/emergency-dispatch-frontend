@@ -478,7 +478,7 @@ export const useStaffMission = ({
                   totalDurationSeconds: totalDur,
                 };
               } else {
-                routeRes = await routingService.calculateDrivingRoute([vehLat, vehLng], [incLat, incLng]);
+                routeRes = await routingService.calculateAssignmentRoute(activeDto.id, [vehLat, vehLng], [incLat, incLng]);
               }
 
               const currentPlate = vehiclePlateRef.current || '51A-114.99';
@@ -756,7 +756,7 @@ export const useStaffMission = ({
         }
       }
 
-      const routeRes = await routingService.calculateDrivingRoute([vehLat, vehLng], [incLat, incLng]);
+      const routeRes = await routingService.calculateAssignmentRoute(assignmentDto.id, [vehLat, vehLng], [incLat, incLng]);
       const currentPlate = vehiclePlateRef.current || '51A-114.99';
       const mapped = {
         ...mapAssignmentDtoToMission(assignmentDto, currentPlate, routeRes, incDetails),
@@ -1074,7 +1074,8 @@ export const useStaffMission = ({
     const computeRoute = async () => {
       if (!activeMission || !activeMission.vehicleLat || !activeMission.incidentLat) return;
       try {
-        let routeRes = await routingService.calculateDrivingRoute(
+        let routeRes = await routingService.calculateAssignmentRoute(
+          activeMission.id,
           [activeMission.vehicleLat, activeMission.vehicleLng],
           [activeMission.incidentLat, activeMission.incidentLng]
         );
@@ -1102,11 +1103,19 @@ export const useStaffMission = ({
               prevFirst &&
               nextFirst &&
               areCoordsClose(prevFirst[0], prevFirst[1], nextFirst[0], nextFirst[1]);
-            if (sameRoute) return prev;
+            if (
+              sameRoute &&
+              prev.reroutedAroundTrafficJam === routeRes.reroutedAroundTrafficJam &&
+              prev.trafficJamsOnRoute === routeRes.trafficJamsOnRoute
+            ) {
+              return prev;
+            }
             return {
               ...prev,
               routePolyline: routeRes.polyline,
               routeSteps: routeRes.steps,
+              reroutedAroundTrafficJam: routeRes.reroutedAroundTrafficJam,
+              trafficJamsOnRoute: routeRes.trafficJamsOnRoute,
             };
           });
         }

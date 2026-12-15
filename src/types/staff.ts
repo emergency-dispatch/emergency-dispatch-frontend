@@ -92,6 +92,8 @@ export interface StaffMission {
   currentStepIndex: number;
   routeSteps: TurnByTurnStep[];
   routePolyline: [number, number][];
+  reroutedAroundTrafficJam?: boolean;
+  trafficJamsOnRoute?: number;
   timeline: MissionLogEntry[];
   closureReport?: DigitalClosureReport;
   supplements?: IncidentSupplementDto[];

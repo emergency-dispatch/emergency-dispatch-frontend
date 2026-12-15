@@ -16,6 +16,7 @@ export function makeIncident(overrides: Partial<Incident> = {}): Incident {
     autoDispatchNotEligibleNote: null,
     confidenceMeasured: null,
     aiVotes: null,
+    aiModelProbabilities: [],
     autoDispatchIneligible: null,
     hazardTags: ['fire'],
     severity: 2,
