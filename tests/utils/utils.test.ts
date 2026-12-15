@@ -3,6 +3,7 @@ import i18n from '@/i18n';
 import { DEFAULT_AVATAR, getAvatarUrl } from '@/utils/avatar';
 import { escalationThresholdMinutes, isNightShift } from '@/utils/escalation';
 import {
+  formatCitizenAreaAlert,
   formatCitizenIncidentStatus,
   formatCountdown,
   formatDateTime,
@@ -11,6 +12,7 @@ import {
   formatWaitDuration,
   getActiveTrackingUnits,
   getIncidentVisualMeta,
+  hasActiveTrafficJamNear,
   isConfirmedDuplicateIncident,
   maskPhone,
   pickHighlightTrackingUnit,
@@ -420,5 +422,60 @@ describe('isConfirmedDuplicateIncident', () => {
     expect(isConfirmedDuplicateIncident('Linked', null, 'parent-1')).toBe(false);
     expect(isConfirmedDuplicateIncident('Cancelled', 'FalseAlarm', 'parent-1')).toBe(false);
     expect(isConfirmedDuplicateIncident('Cancelled', 'Duplicate', null)).toBe(false);
+  });
+});
+
+describe('formatCitizenAreaAlert & hasActiveTrafficJamNear', () => {
+  it('chỉ kèm khuyến cáo ùn tắc khi Operator đã xác nhận có điểm ùn tắc đang hoạt động', () => {
+    const fireNoJam = formatCitizenAreaAlert({
+      eventType: 'FireExplosion',
+      area: 'Đường D1, Khu Công nghệ cao',
+      lang: 'vi',
+      hasTrafficJam: false,
+    });
+    expect(fireNoJam.title).toBe('Cảnh báo hỏa hoạn');
+    expect(fireNoJam.headline).toBe('Có hỏa hoạn tại Đường D1, Khu Công nghệ cao.');
+    expect(fireNoJam.trafficAdvisory).toBeNull();
+    expect(fireNoJam.mapTrafficNote).toBeNull();
+    expect(fireNoJam.fullPushBody).toBe('Có hỏa hoạn tại Đường D1, Khu Công nghệ cao.');
+
+    const accWithJam = formatCitizenAreaAlert({
+      eventType: 'TrafficAccident',
+      rawMessage: 'Có sự cố tại Ngã tư Thủ Đức.',
+      lang: 'vi',
+      hasTrafficJam: true,
+    });
+    expect(accWithJam.title).toBe('Cảnh báo tai nạn giao thông');
+    expect(accWithJam.headline).toBe('Có tai nạn giao thông tại Ngã tư Thủ Đức.');
+    expect(accWithJam.trafficAdvisory).toContain('ùn tắc');
+    expect(accWithJam.mapTrafficNote).toContain('ùn tắc');
+
+    const accEn = formatCitizenAreaAlert({
+      eventType: 'TrafficAccident',
+      area: 'D1 Street, SHTP',
+      lang: 'en',
+      hasTrafficJam: true,
+    });
+    expect(accEn.headline).toBe('Traffic accident reported at D1 Street, SHTP.');
+    expect(accEn.mapTrafficNote).toContain('congestion');
+
+    expect(
+      hasActiveTrafficJamNear(
+        { id: 'inc-1', latitude: 10.8441, longitude: 106.8089 },
+        [{ id: 'h1', latitude: 10.8445, longitude: 106.8091, isActive: true, status: 'Active' }]
+      )
+    ).toBe(true);
+    expect(
+      hasActiveTrafficJamNear(
+        { id: 'inc-1', latitude: 10.8441, longitude: 106.8089 },
+        [{ id: 'h2', latitude: 10.8445, longitude: 106.8091, isActive: false, status: 'Resolved' }]
+      )
+    ).toBe(false);
+    expect(
+      hasActiveTrafficJamNear(
+        { id: 'inc-1', latitude: 10.8441, longitude: 106.8089 },
+        [{ id: 'h3', latitude: 10.9, longitude: 106.9, isActive: true, status: 'Active' }]
+      )
+    ).toBe(false);
   });
 });

@@ -87,8 +87,8 @@ export function glowIncidentMarkerHtml(category: IncidentCategory, severity: Sev
   `;
 }
 
-/** Sự cố công khai (người khác báo, đã xác nhận/đang xử lý): icon nhỏ gọn hơn & khác biệt so với SOS của chính mình. */
-export function publicIncidentMarkerHtml(category: IncidentCategory): string {
+/** Sự cố công khai (người khác báo, đã xác nhận/đang xử lý): icon nhỏ gọn; chỉ gắn huy hiệu ùn tắc khi Operator đã xác nhận ùn tắc. */
+export function publicIncidentMarkerHtml(category: IncidentCategory, hasTrafficJam = false): string {
   const palette: Record<IncidentCategory, { bg: string; border: string; icon: string }> = {
     fire: { bg: '#FEF2F2', border: '#DC2626', icon: '#B91C1C' },
     accident: { bg: '#FFFBEB', border: '#D97706', icon: '#B45309' },
@@ -96,9 +96,13 @@ export function publicIncidentMarkerHtml(category: IncidentCategory): string {
     unknown: { bg: '#FFF7ED', border: '#EA580C', icon: '#C2410C' },
   };
   const p = palette[category];
+  const jamBadge = hasTrafficJam
+    ? `<span style="position:absolute;top:-7px;right:-7px;width:16px;height:16px;border-radius:9999px;background:#0F172A;border:1.5px solid #F59E0B;box-shadow:0 1px 4px rgba(15,23,42,0.5);pointer-events:none;">${glyph(trafficJamSvg, 1.5, 1.5, 10, '#FBBF24')}</span>`
+    : '';
   return `
     <div class="relative cursor-pointer" style="width:28px;height:28px;border-radius:9px;background:${p.bg};border:2px solid ${p.border};box-shadow:0 2px 8px rgba(15,23,42,0.28);display:flex;align-items:center;justify-content:center;">
       ${glyph(INCIDENT_GLYPH[category], 5, 5, 14, p.icon)}
+      ${jamBadge}
     </div>
   `;
 }

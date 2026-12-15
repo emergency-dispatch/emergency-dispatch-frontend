@@ -243,7 +243,8 @@ export const adminSettingsVi = {
     previewTitle: 'Người dân sẽ nhận',
     previewTime: 'bây giờ',
     previewHeading: 'THÔNG BÁO SỰ CỐ',
-    previewBody: 'Có sự cố tại ĐT. 914, Đôn Châu, Vĩnh Long.',
+    previewBody:
+      'Có tai nạn giao thông tại ĐT. 914, Đôn Châu, Vĩnh Long. ⚠️ Có nguy cơ ùn tắc, người dân hạn chế di chuyển qua tuyến đường này.',
     whenTitle: 'Khi nào gửi',
     whenVerified: 'Operator hoặc Admin xác minh sự cố.',
     whenAccepted: 'AI tự điều phối và đội cứu hộ đã nhận lệnh.',

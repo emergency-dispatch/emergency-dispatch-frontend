@@ -243,7 +243,8 @@ export const adminSettingsEn: Messages<typeof adminSettingsVi> = {
     previewTitle: 'Citizens will receive',
     previewTime: 'now',
     previewHeading: 'INCIDENT NOTICE',
-    previewBody: 'An incident has been reported at ĐT. 914, Đôn Châu, Vĩnh Long.',
+    previewBody:
+      'Traffic accident reported at ĐT. 914, Đôn Châu, Vĩnh Long. ⚠️ Possible traffic congestion — please limit travel along this route.',
     whenTitle: 'When it is sent',
     whenVerified: 'An Operator or Admin verifies the incident.',
     whenAccepted: 'AI dispatches it and the crew accepts.',
