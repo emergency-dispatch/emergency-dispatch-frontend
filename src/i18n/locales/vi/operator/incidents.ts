@@ -509,6 +509,10 @@ export const incidentsVi = {
       unavailable: 'Không khả dụng',
     },
   },
+  aiProbabilities: {
+    title: 'Phân bố xác suất loại sự cố',
+    toggle: 'Phân bố %',
+  },
   autoDispatch: {
     badgeDispatched: 'AI tự điều phối · {{confidence}}%',
     badgeSkipped: 'AI bỏ qua',

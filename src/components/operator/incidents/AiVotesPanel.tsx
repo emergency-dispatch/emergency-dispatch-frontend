@@ -10,6 +10,7 @@ import {
   type AiVoteStatus,
 } from '../../../types/aiVote';
 import { dateLocale, useTranslation } from '../../../i18n';
+import { ProbabilityDistributionBars } from './AiProbabilitiesPanel';
 
 const STATUS_CLASS: Record<AiVoteStatus, string> = {
   reference: 'text-indigo-700',
@@ -73,6 +74,12 @@ export const AiVotesPanel: React.FC<{
                   ? `${aiVotePercent(vote.confidence).toLocaleString(dateLocale())}%`
                   : ''}
               </span>
+              {vote.isAvailable && vote.incidentTypeProbabilities && (
+                <ProbabilityDistributionBars
+                  probabilities={vote.incidentTypeProbabilities}
+                  className="col-span-2 mt-1.5 pt-1.5 border-t border-slate-100"
+                />
+              )}
             </li>
           );
         })}

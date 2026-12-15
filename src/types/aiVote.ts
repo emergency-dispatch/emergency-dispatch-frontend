@@ -1,5 +1,20 @@
 import type { SeverityLevel } from './incident';
 
+export type AiIncidentTypeKey = 'fire' | 'accident' | 'none';
+
+export type IncidentTypeProbabilities = Record<AiIncidentTypeKey, number>;
+
+/**
+ * Phân bố xác suất theo từng loại sự cố từ một classifier (YOLO / ResNet-50 / YOLO11n-cls),
+ * độc lập với độ tin cậy top-1 dùng để bỏ phiếu.
+ */
+export interface AiModelProbabilityDto {
+  model: string;
+  probabilitySource: string;
+  allProbabilities: Record<string, number> | null;
+  incidentTypeProbabilities: IncidentTypeProbabilities | null;
+}
+
 /**
  * §42 — mirror AiModelVoteDto: phiếu của một model trong chế độ "3 AI bỏ phiếu". Phần tử đầu luôn là TriageVL-3B
  * (chỉ bỏ phiếu khi nó đã đạt ngưỡng).
@@ -7,16 +22,28 @@ import type { SeverityLevel } from './incident';
 export interface AiModelVoteDto {
   model: string;
   /** null = model không trả lời được. */
-  incidentType: 'fire' | 'accident' | 'none' | null;
+  incidentType: AiIncidentTypeKey | null;
   /** 0 = không có sự cố, 1–3 = cấp. */
   severity: number;
   /** 0–1. */
   confidence: number | null;
   confidenceSource: string | null;
+  allProbabilities?: Record<string, number> | null;
+  incidentTypeProbabilities?: IncidentTypeProbabilities | null;
   isAvailable: boolean;
   /** Cùng loại sự cố với TriageVL và đạt ngưỡng. */
   inMajority: boolean;
   error: string | null;
+}
+
+const TYPE_ORDER: Record<AiIncidentTypeKey, number> = { fire: 0, accident: 1, none: 2 };
+
+export function sortedIncidentTypeProbabilities(
+  probs: IncidentTypeProbabilities,
+): Array<{ key: AiIncidentTypeKey; value: number }> {
+  return (Object.keys(TYPE_ORDER) as AiIncidentTypeKey[])
+    .map((key) => ({ key, value: probs[key] ?? 0 }))
+    .sort((a, b) => b.value - a.value || TYPE_ORDER[a.key] - TYPE_ORDER[b.key]);
 }
 
 /** Ca không có ảnh thì backend chỉ trả phiếu TriageVL → vẫn tính trên 3 model. */

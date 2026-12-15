@@ -110,10 +110,15 @@ describe('IncidentRow', () => {
     expect(screen.getByRole('button')).toHaveTextContent('Khác · Tràn dầu');
   });
 
-  it('§31.E: lý do AI chuyển ca → chip vàng; lý do đã có chip riêng (ngoài khu vực) thì không lặp', () => {
-    const { unmount } = renderRow({ confidenceScore: 72 }, { handoverReason: 'belowThreshold', threshold: 90 });
-    expect(screen.getByText(t('incidents.row.handover.belowThreshold', { confidence: 72, threshold: 90 }))).toBeInTheDocument();
+  it('§31.E: lý do AI chuyển ca → chip vàng; lý do đã có chip riêng / đã ẩn (ngoài khu vực, dưới ngưỡng) thì không lặp', () => {
+    const { unmount } = renderRow({ confidenceScore: 72 }, { handoverReason: 'confidenceNotMeasured', threshold: 90 });
+    expect(screen.getByText(t('incidents.row.handover.confidenceNotMeasured'))).toBeInTheDocument();
     unmount();
+
+    const below = renderRow({ confidenceScore: 72 }, { handoverReason: 'belowThreshold', threshold: 90 });
+    expect(screen.queryByText(t('incidents.row.handover.belowThreshold', { confidence: 72, threshold: 90 }))).not.toBeInTheDocument();
+    below.unmount();
+
     renderRow({ isOutOfServiceArea: true }, { handoverReason: 'outOfServiceArea' });
     expect(screen.getAllByText(t('incidents.row.outOfArea'))).toHaveLength(1);
   });
@@ -134,14 +139,10 @@ describe('IncidentRow', () => {
     expect(screen.getByRole('button')).not.toHaveTextContent('Chị Lan');
   });
 
-  // TC_AUTO_002: backend không lưu ngưỡng lúc AI chấm → Admin hạ ngưỡng sau đó thì không so với ngưỡng hiện tại.
-  it('ngưỡng đã hạ sau khi AI chấm → chip "Dưới ngưỡng lúc AI chấm", không so với ngưỡng hiện tại', () => {
+  // TC_AUTO_002: backend không lưu ngưỡng lúc AI chấm → không hiện chip "Dưới ngưỡng" trên dòng.
+  it('ngưỡng đã hạ sau khi AI chấm → không hiện chip "Dưới ngưỡng" trên dòng', () => {
     renderRow({ confidenceScore: 99 }, { handoverReason: 'belowThreshold', threshold: 90 });
-    const chip = screen.getByText(t('incidents.row.handover.belowThresholdChanged', { confidence: 99 }));
-    expect(chip).toHaveAttribute(
-      'title',
-      t('layout.incomingIncident.reasons.belowThresholdChanged', { confidence: 99, threshold: 90 }),
-    );
+    expect(screen.queryByText(t('incidents.row.handover.belowThresholdChanged', { confidence: 99 }))).not.toBeInTheDocument();
     expect(screen.queryByText(t('incidents.row.handover.belowThreshold', { confidence: 99, threshold: 90 }))).not.toBeInTheDocument();
   });
 
@@ -275,7 +276,7 @@ describe('IncidentQueueList', () => {
       expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByText('Dưới ngưỡng')).toBeInTheDocument();
       expect(screen.queryByText('AI đang làm')).not.toBeInTheDocument();
-      expect(screen.getByText(t('incidents.row.handover.belowThreshold', { confidence: 70, threshold: 90 }))).toBeInTheDocument();
+      expect(screen.queryByText(t('incidents.row.handover.belowThreshold', { confidence: 70, threshold: 90 }))).not.toBeInTheDocument();
       await userEvent.click(tabs[1]);
       expect(onTabChange).toHaveBeenCalledWith('ai');
     });

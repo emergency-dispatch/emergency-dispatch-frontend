@@ -1,4 +1,4 @@
-import type { AiModelVoteDto } from './aiVote';
+import type { AiModelProbabilityDto, AiModelVoteDto } from './aiVote';
 import type { IncidentSeverity } from './dashboard';
 import type { DispatchAssignmentResponseDto } from './dispatch';
 
@@ -227,6 +227,8 @@ export interface Incident {
   confidenceUnreadable?: boolean;
   /** §42: phiếu của 3 AI, phần tử đầu là TriageVL; null = chưa bỏ phiếu. */
   aiVotes: AiModelVoteDto[] | null;
+  /** Phân bố xác suất theo loại sự cố từ từng classifier (YOLO / ResNet-50 / YOLO11n-cls). */
+  aiModelProbabilities: AiModelProbabilityDto[];
   /** §31.E: lý do không đủ điều kiện AI tự điều phối (null = đủ, còn xét khóa mềm + ngưỡng). Vô nghĩa khi aiPending. */
   autoDispatchIneligible: AutoDispatchIneligibleReason | null;
   hazardTags: string[];
@@ -417,6 +419,8 @@ export interface AiClassificationResultDto {
   confidenceSource?: string | null;
   /** §42: phiếu của 3 AI (null khi chưa bỏ phiếu; backend cũ không có). */
   ensembleVotes?: AiModelVoteDto[] | null;
+  /** Phân bố xác suất theo từng classifier (rỗng nếu không có phân bố đầy đủ). */
+  modelProbabilities?: AiModelProbabilityDto[] | null;
   isSuccess: boolean;
   modelName?: string;
   rawResponse?: string;
@@ -913,6 +917,9 @@ export function mapIncidentResponseToIncident(dto: IncidentResponseDto, language
     confidenceMeasured: ai?.confidenceSource ? ai.confidenceSource.startsWith('logprob') : null,
     confidenceUnreadable: ai?.confidenceSource === 'unparseable',
     aiVotes: ai?.ensembleVotes?.length ? ai.ensembleVotes : null,
+    aiModelProbabilities: (ai?.modelProbabilities ?? []).filter(
+      (m) => Boolean(m.incidentTypeProbabilities || m.allProbabilities),
+    ),
     autoDispatchIneligible: autoDispatchIneligibleOf(dto),
     hazardTags,
     severity: SEVERITY_FROM_BACKEND[dto.severity] ?? 1,
