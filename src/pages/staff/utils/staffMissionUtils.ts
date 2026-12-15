@@ -338,6 +338,8 @@ export function mapAssignmentDtoToMission(
     currentStepIndex: 0,
     routeSteps: routeResult?.steps || [],
     routePolyline: routeResult?.polyline || [],
+    reroutedAroundTrafficJam: routeResult?.reroutedAroundTrafficJam,
+    trafficJamsOnRoute: routeResult?.trafficJamsOnRoute,
     closureReport: effectiveClosureReport || undefined,
     timeline: [
       {

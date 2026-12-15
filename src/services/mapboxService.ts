@@ -1,6 +1,9 @@
+import { apiClient } from './apiClient';
 import { API_CONFIG } from '../config/api';
 import mapboxgl from 'mapbox-gl';
 import type { Style } from 'mapbox-gl';
+import type { ApiResponse } from '../types/auth';
+import type { TrafficAvoidPointDto } from '../types/dispatch';
 
 // Token Mapbox (Dùng cho Reverse Geocoding & Directions API)
 export const MAPBOX_ACCESS_TOKEN = API_CONFIG.MAPBOX_TOKEN || '';
@@ -248,6 +251,30 @@ const REVERSE_GEOCODE_DEFAULT_ADDRESS = 'Khu Công nghệ cao TP.HCM';
 const drivingRouteCache = new Map<string, { coords: [number, number][]; ts: number }>();
 const drivingRoutePending = new Map<string, Promise<[number, number][]>>();
 const DRIVING_ROUTE_CACHE_TTL_MS = 60_000;
+const AVOID_POINTS_CACHE_TTL_MS = 15_000;
+const AVOID_MIN_ENDPOINT_METERS = 300;
+const MAPBOX_MAX_EXCLUDE_POINTS = 50;
+let avoidPointsCache: { points: TrafficAvoidPointDto[]; ts: number } | null = null;
+
+function approxMetersBetween(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const mPerDegLat = 111_320;
+  const mPerDegLng = 111_320 * Math.cos((((lat1 + lat2) / 2) * Math.PI) / 180);
+  return Math.hypot((lat2 - lat1) * mPerDegLat, (lng2 - lng1) * mPerDegLng);
+}
+
+async function getTrafficAvoidPoints(): Promise<TrafficAvoidPointDto[]> {
+  if (avoidPointsCache && Date.now() - avoidPointsCache.ts < AVOID_POINTS_CACHE_TTL_MS) {
+    return avoidPointsCache.points;
+  }
+  try {
+    const res = await apiClient.get<ApiResponse<TrafficAvoidPointDto[]>>('/traffic/avoid-points');
+    const points = res.data?.success && Array.isArray(res.data.data) ? res.data.data : [];
+    avoidPointsCache = { points, ts: Date.now() };
+    return points;
+  } catch {
+    return [];
+  }
+}
 
 export const mapboxService = {
   /**
@@ -443,9 +470,21 @@ export const mapboxService = {
     const req = (async (): Promise<[number, number][]> => {
       if (MAPBOX_ACCESS_TOKEN && !MAPBOX_ACCESS_TOKEN.includes('dummy') && !isMapboxDirectionsDisabled) {
         try {
+          const avoidPoints = await getTrafficAvoidPoints();
+          const activeAvoid = avoidPoints
+            .filter(
+              (p) =>
+                approxMetersBetween(p.latitude, p.longitude, fromLat, fromLng) >= AVOID_MIN_ENDPOINT_METERS &&
+                approxMetersBetween(p.latitude, p.longitude, toLat, toLng) >= AVOID_MIN_ENDPOINT_METERS
+            )
+            .slice(0, MAPBOX_MAX_EXCLUDE_POINTS);
+          const excludeParam =
+            activeAvoid.length > 0
+              ? `&exclude=${encodeURIComponent(activeAvoid.map((p) => `point(${p.longitude} ${p.latitude})`).join(','))}`
+              : '';
           const url =
             `https://api.mapbox.com/directions/v5/mapbox/driving/${fromLng},${fromLat};${toLng},${toLat}` +
-            `?geometries=geojson&overview=full&access_token=${MAPBOX_ACCESS_TOKEN}`;
+            `?geometries=geojson&overview=full${excludeParam}&access_token=${MAPBOX_ACCESS_TOKEN}`;
           const res = await fetch(url);
           if (res.status === 401 || res.status === 403) {
             isMapboxDirectionsDisabled = true;

@@ -126,7 +126,11 @@ export const StaffMissionAlertModal: React.FC<StaffMissionAlertModalProps> = ({
 
     let isMounted = true;
     routingService
-      .calculateDrivingRoute([mission.vehicleLat, mission.vehicleLng], [mission.incidentLat, mission.incidentLng])
+      .calculateAssignmentRoute(
+        mission.id,
+        [mission.vehicleLat, mission.vehicleLng],
+        [mission.incidentLat, mission.incidentLng]
+      )
       .then((res) => {
         if (!isMounted) return;
         if (res.polyline && res.polyline.length > 0) {
@@ -442,7 +446,19 @@ export const StaffMissionAlertModal: React.FC<StaffMissionAlertModalProps> = ({
                   ~{routeEstimate ? `${routeEstimate.durationMinutes} Phút` : '4 - 6 Phút'}
                 </span>
               </div>
-              <div className="text-xs text-slate-500 pl-5">Tuyến đường tối ưu nhất theo mạng lưới giao thông</div>
+              <div className="text-xs text-slate-500 pl-5">
+                {mission.trafficJamsOnRoute && mission.trafficJamsOnRoute > 0 ? (
+                  <span className="font-semibold text-amber-700">
+                    Tuyến đi qua điểm ùn tắc đã xác nhận
+                  </span>
+                ) : mission.reroutedAroundTrafficJam ? (
+                  <span className="font-semibold text-emerald-700">
+                    Đã đổi tuyến tránh ùn tắc
+                  </span>
+                ) : (
+                  'Tuyến đường tối ưu nhất theo mạng lưới giao thông'
+                )}
+              </div>
             </div>
           </div>
 

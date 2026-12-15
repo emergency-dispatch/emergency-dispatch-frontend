@@ -11,6 +11,18 @@ const CASING_LAYER_ID = 'dispatch-routes-casing';
 // Tuyến ước lượng (máy chủ chỉ đường lỗi → chỉ là đoạn thẳng) vẽ nét đứt ở lớp riêng: line-dasharray không đổi theo feature.
 const DASHED_LAYER_ID = 'dispatch-routes-dashed';
 
+// Bảng màu tương phản cao để phân biệt từng tuyến khi nhiều xe cùng chạy trên Live Map.
+const ROUTE_PALETTE = [
+  '#2563EB', // blue
+  '#DC2626', // red
+  '#059669', // emerald
+  '#D97706', // amber
+  '#7C3AED', // violet
+  '#DB2777', // pink
+  '#0891B2', // cyan
+  '#EA580C', // orange
+];
+
 /**
  * Tọa độ đúng chỗ marker xe đang hiện. Xe đậu được dời theo pixel dưới ghim trạm → đổi pixel đó ra tọa độ ở mức
  * zoom hiện tại để đường đi bắt đầu từ chính chiếc xe, không phải từ mũi ghim trạm.
@@ -29,14 +41,20 @@ const toFeatureCollection = (
   selectedVehicleId: string | null
 ) => ({
   type: 'FeatureCollection' as const,
-  features: routes.map((route) => {
+  features: routes.map((route, index) => {
     const place = placements.get(route.vehicleId);
     const coordinates = place ? [markerCoordinate(map, place), ...route.coordinates] : route.coordinates;
+    const isSelected = route.vehicleId === selectedVehicleId;
+    const color =
+      routes.length > 1
+        ? ROUTE_PALETTE[index % ROUTE_PALETTE.length]
+        : VEHICLE_STATUS_META[route.status].color;
     return {
       type: 'Feature' as const,
       properties: {
-        color: VEHICLE_STATUS_META[route.status].color,
-        selected: route.vehicleId === selectedVehicleId,
+        color,
+        selected: isSelected,
+        dimmed: selectedVehicleId !== null && !isSelected,
         approximate: route.approximate,
       },
       geometry: { type: 'LineString' as const, coordinates },
@@ -77,8 +95,8 @@ export const MapRouteLayer: React.FC<MapRouteLayerProps> = ({ map, routes, place
         filter: ['!', ['get', 'approximate']],
         paint: {
           'line-color': ['get', 'color'],
-          'line-width': ['case', ['get', 'selected'], 6, 4],
-          'line-opacity': ['case', ['get', 'selected'], 1, 0.75],
+          'line-width': ['case', ['get', 'selected'], 6, 4.5],
+          'line-opacity': ['case', ['get', 'selected'], 1, ['get', 'dimmed'], 0.4, 0.9],
         },
       });
       map.addLayer({
@@ -90,7 +108,7 @@ export const MapRouteLayer: React.FC<MapRouteLayerProps> = ({ map, routes, place
         paint: {
           'line-color': ['get', 'color'],
           'line-width': ['case', ['get', 'selected'], 5, 3.5],
-          'line-opacity': ['case', ['get', 'selected'], 1, 0.8],
+          'line-opacity': ['case', ['get', 'selected'], 1, ['get', 'dimmed'], 0.4, 0.85],
           'line-dasharray': [2, 1.5],
         },
       });

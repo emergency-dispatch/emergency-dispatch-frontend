@@ -7,6 +7,7 @@ import type {
   RejectAssignmentDto,
   ResolveDispatchDto,
   AssignDispatchDto,
+  AssignmentRouteDto,
   RecommendedUnitResponseDto,
   FieldIncidentReportDto,
   FieldIncidentReportResultDto,
@@ -30,6 +31,29 @@ export const dispatchService = {
   async getAssignmentById(id: string): Promise<ApiResponse<DispatchAssignmentResponseDto>> {
     const response = await apiClient.get<ApiResponse<DispatchAssignmentResponseDto>>(
       `/dispatch/assignments/${id}`
+    );
+    return response.data;
+  },
+
+  /**
+   * Lấy tuyến đường bộ từ Backend (OSRM, tự tránh điểm ùn tắc đã xác nhận).
+   * (GET /api/dispatch/assignments/{id}/route)
+   */
+  async getAssignmentRoute(
+    id: string,
+    fromLat?: number,
+    fromLng?: number
+  ): Promise<ApiResponse<AssignmentRouteDto>> {
+    const params =
+      typeof fromLat === 'number' &&
+      typeof fromLng === 'number' &&
+      Number.isFinite(fromLat) &&
+      Number.isFinite(fromLng)
+        ? { fromLat, fromLng }
+        : undefined;
+    const response = await apiClient.get<ApiResponse<AssignmentRouteDto>>(
+      `/dispatch/assignments/${id}/route`,
+      { params }
     );
     return response.data;
   },
