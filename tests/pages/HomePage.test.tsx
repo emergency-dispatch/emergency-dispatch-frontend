@@ -35,7 +35,7 @@ vi.mock('@/services/incidentService', () => ({
 vi.mock('@/services/notificationService', () => ({ notificationService: { list: vi.fn(), markRead: vi.fn() } }));
 vi.mock('@/services/liveMapService', async (orig) => ({
   ...(await orig<typeof import('@/services/liveMapService')>()),
-  liveMapService: { getStations: vi.fn(), getRescueUnits: vi.fn(), getServiceArea: vi.fn() },
+  liveMapService: { getStations: vi.fn(), getRescueUnits: vi.fn(), getServiceArea: vi.fn(), getActiveTrafficJams: vi.fn() },
 }));
 vi.mock('@/services/mapboxService', async (orig) => ({
   ...(await orig<typeof import('@/services/mapboxService')>()),
@@ -79,6 +79,7 @@ beforeEach(() => {
   vi.mocked(liveMapService.getStations).mockResolvedValue([]);
   vi.mocked(liveMapService.getRescueUnits).mockResolvedValue([]);
   vi.mocked(liveMapService.getServiceArea).mockResolvedValue({ enabled: true, name: 'SHTP', centerLat: 10.84, centerLng: 106.8, radiusKm: 4.5 });
+  vi.mocked(liveMapService.getActiveTrafficJams).mockResolvedValue([]);
   vi.mocked(incidentService.getMyReports).mockResolvedValue({ success: true, message: '', data: { items: [] } } as never);
   vi.mocked(incidentService.getById).mockResolvedValue({ success: true, message: '', data: { viewedAsDuplicateReporter: false } } as never);
   vi.mocked(notificationService.list).mockResolvedValue({ items: [] } as never);
@@ -202,6 +203,7 @@ describe('HomePage', () => {
       });
       const toast = screen.getByRole('complementary', { name: 'Thông báo sự cố khu vực' });
       expect(toast).toHaveTextContent('Có sự cố tại Đường D1, Khu Công nghệ cao.');
+      expect(toast).not.toHaveTextContent('ùn tắc');
       expect(JSON.parse(localStorage.getItem('resq_seen_citizen_alerts_c')!)).toEqual(['pa1']);
       expect(playCitizenRescueChime).not.toHaveBeenCalled();
       await userEvent.click(within(toast).getByRole('button', { name: 'Đóng thông báo' }));
@@ -209,16 +211,28 @@ describe('HomePage', () => {
       expect(notificationService.markRead).toHaveBeenCalledWith('n2');
     });
 
-    it('mở trang: cảnh báo khu vực chưa đọc còn hiệu lực → hiện lại thẻ thông báo', async () => {
+    it('mở trang: cảnh báo khu vực chưa đọc còn hiệu lực → chỉ kèm cảnh báo ùn tắc khi Operator xác nhận có điểm ùn tắc', async () => {
       vi.mocked(notificationService.list).mockResolvedValue({
         items: [
           { id: 'n0', isRead: true, type: 'CitizenIncidentAlert', message: 'cũ', dataJson: JSON.stringify({ publicAlertId: 'old' }) },
-          { id: 'n3', isRead: false, type: 'CitizenIncidentAlert', message: 'Sự cố mới gần bạn', dataJson: JSON.stringify({ publicAlertId: 'pa3' }) },
+          { id: 'n3', isRead: false, type: 'CitizenIncidentAlert', message: 'Có sự cố tại Đường D1', dataJson: JSON.stringify({ publicAlertId: 'pa3' }) },
         ],
       } as never);
-      vi.mocked(incidentService.getCitizenMapIncidentByAlert).mockResolvedValue({ message: 'ghim' } as never);
+      vi.mocked(incidentService.getCitizenMapIncidentByAlert).mockResolvedValue({
+        id: 'inc-3',
+        latitude: 10.8441,
+        longitude: 106.8089,
+        eventType: 'FireExplosion',
+        area: 'Đường D1',
+        message: 'Có sự cố tại Đường D1.',
+      } as never);
+      vi.mocked(liveMapService.getActiveTrafficJams).mockResolvedValue([
+        { id: 'tj-1', lat: 10.8443, lng: 106.809, status: 'active' } as never,
+      ]);
       renderHome(citizen);
-      expect(await screen.findByRole('complementary', { name: 'Thông báo sự cố khu vực' })).toHaveTextContent('Sự cố mới gần bạn');
+      const toast = await screen.findByRole('complementary', { name: 'Thông báo sự cố khu vực' });
+      expect(toast).toHaveTextContent('Có hỏa hoạn tại Đường D1.');
+      expect(toast).toHaveTextContent('ùn tắc');
       expect(incidentService.getCitizenMapIncidentByAlert).toHaveBeenCalledWith('pa3');
       expect(incidentService.getCitizenMapIncidentByAlert).not.toHaveBeenCalledWith('old');
     });

@@ -22,9 +22,11 @@ import { useAuth } from '../hooks/useAuth';
 import { UserRole } from '../types/auth';
 import type { IncidentResponseDto } from '../types/incident';
 import { incidentService } from '../services/incidentService';
+import { liveMapService } from '../services/liveMapService';
 import { notificationService } from '../services/notificationService';
 import { incidentHubService, HubEvents } from '../services/realtime/incidentHubService';
 import { mapboxService } from '../services/mapboxService';
+import { formatCitizenAreaAlert, hasActiveTrafficJamNear } from '../utils/incidentFormat';
 import { getLanguage, useTranslation } from '../i18n';
 
 export const HomePage: React.FC = () => {
@@ -39,7 +41,9 @@ export const HomePage: React.FC = () => {
     id: string;
     publicAlertId: string;
     notificationId?: string;
+    title: string;
     message: string;
+    trafficAdvisory: string | null;
   } | null>(null);
   const handledAlertKeysRef = useRef<Set<string>>(new Set());
   const areaToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -96,7 +100,9 @@ export const HomePage: React.FC = () => {
       id: string;
       publicAlertId: string;
       notificationId?: string;
+      title: string;
       message: string;
+      trafficAdvisory: string | null;
     }) => {
       if (handledAlertKeysRef.current.has(item.id)) return;
       handledAlertKeysRef.current.add(item.id);
@@ -153,14 +159,27 @@ export const HomePage: React.FC = () => {
               rawType === 6 ||
               d.type === 'citizen_incident_alert';
             if (!isAreaType || !d.publicAlertId || seenIds.has(d.publicAlertId)) continue;
-            const activePin = await incidentService.getCitizenMapIncidentByAlert?.(d.publicAlertId);
+            const [activePin, activeHotspots] = await Promise.all([
+              Promise.resolve(incidentService.getCitizenMapIncidentByAlert?.(d.publicAlertId)).catch(() => null),
+              Promise.resolve(liveMapService.getActiveTrafficJams?.()).catch(() => []),
+            ]);
             if (cancelled) return;
             if (activePin) {
+              const hasTrafficJam = hasActiveTrafficJamNear(activePin, activeHotspots);
+              const formatted = formatCitizenAreaAlert({
+                eventType: activePin.eventType,
+                area: activePin.area,
+                rawMessage: n.message || activePin.message,
+                lang: getLanguage() === 'en' ? 'en' : 'vi',
+                hasTrafficJam,
+              });
               showAreaAlertToast({
                 id: `area-${d.publicAlertId}`,
                 publicAlertId: d.publicAlertId,
                 notificationId: n.id,
-                message: n.message || activePin.message,
+                title: formatted.title,
+                message: formatted.headline,
+                trafficAdvisory: formatted.trafficAdvisory,
               });
               break;
             }
@@ -211,11 +230,28 @@ export const HomePage: React.FC = () => {
         parsedData.type === 'citizen_incident_alert'
       ) {
         const publicAlertId = parsedData.publicAlertId || notif.id;
+        const [activePin, activeHotspots] = await Promise.all([
+          parsedData.publicAlertId
+            ? Promise.resolve(incidentService.getCitizenMapIncidentByAlert?.(parsedData.publicAlertId)).catch(() => null)
+            : Promise.resolve(null),
+          Promise.resolve(liveMapService.getActiveTrafficJams?.()).catch(() => []),
+        ]);
+        if (cancelled) return;
+        const hasTrafficJam = Boolean(activePin && hasActiveTrafficJamNear(activePin, activeHotspots));
+        const formatted = formatCitizenAreaAlert({
+          eventType: activePin?.eventType,
+          area: activePin?.area,
+          rawMessage: msg || activePin?.message,
+          lang: getLanguage() === 'en' ? 'en' : 'vi',
+          hasTrafficJam,
+        });
         showAreaAlertToast({
           id: `area-${publicAlertId}`,
           publicAlertId,
           notificationId: notif.id,
-          message: msg,
+          title: formatted.title,
+          message: formatted.headline,
+          trafficAdvisory: formatted.trafficAdvisory,
         });
         return;
       }
@@ -441,13 +477,18 @@ export const HomePage: React.FC = () => {
                   </div>
                   <div className="flex-1 min-w-0">
                     <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-                      {getLanguage() === 'en' ? 'Area Incident Alert' : 'Cảnh báo sự cố khu vực'}
+                      {areaAlertToast.title}
                     </h4>
-                    <p className="text-xs text-slate-700 mt-0.5 leading-snug text-pretty font-medium">
+                    <p className="text-xs text-slate-800 mt-0.5 leading-snug text-pretty font-semibold">
                       {areaAlertToast.message}
                     </p>
-                    <p className="text-[10px] font-semibold text-orange-600 mt-1">
-                      Bấm để xem vị trí trên bản đồ
+                    {areaAlertToast.trafficAdvisory && (
+                      <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg px-2 py-1 mt-1.5 leading-snug font-medium">
+                        ⚠️ {areaAlertToast.trafficAdvisory}
+                      </p>
+                    )}
+                    <p className="text-[10px] font-semibold text-orange-600 mt-1.5">
+                      {getLanguage() === 'en' ? 'Click to view location on map' : 'Bấm để xem vị trí trên bản đồ'}
                     </p>
                   </div>
                   <button

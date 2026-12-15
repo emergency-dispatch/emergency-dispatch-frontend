@@ -45,6 +45,9 @@ import {
   getIncidentVisualMeta,
   formatCitizenIncidentStatus,
   formatCitizenDispatchStatus,
+  formatCitizenAreaAlert,
+  hasActiveTrafficJamNear,
+  type TrafficHotspotBrief,
   resolveCitizenLiveStatusLabel,
   getFirstIncidentPhotoUrl,
   getActiveTrackingUnits,
@@ -192,6 +195,7 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
   const incidentMarkersRef = useRef<Map<string, mapboxgl.Marker>>(new Map());
   const publicIncidentMarkersRef = useRef<Map<string, mapboxgl.Marker>>(new Map());
   const [publicIncidents, setPublicIncidents] = useState<CitizenMapIncidentDto[]>([]);
+  const [activeTrafficJams, setActiveTrafficJams] = useState<TrafficHotspotBrief[]>([]);
   const lastCitizenMapRevRef = useRef<string | null>(null);
   const myLocationMarkerRef = useRef<mapboxgl.Marker | null>(null);
   const hasFittedTrackingBoundsRef = useRef<string | null>(null);
@@ -927,6 +931,7 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
   useEffect(() => {
     if (!user || user.role !== UserRole.Citizen || typeof incidentService.getCitizenMapIncidents !== 'function') {
       setPublicIncidents([]);
+      setActiveTrafficJams([]);
       lastCitizenMapRevRef.current = null;
       return;
     }
@@ -934,7 +939,12 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
     let cancelled = false;
     const loadPublicIncidents = async () => {
       try {
-        const first = await incidentService.getCitizenMapIncidents({ pageIndex: 1, pageSize: 200 });
+        const [first, jams] = await Promise.all([
+          incidentService.getCitizenMapIncidents({ pageIndex: 1, pageSize: 200 }),
+          typeof liveMapService.getActiveTrafficJams === 'function'
+            ? liveMapService.getActiveTrafficJams().catch(() => [] as TrafficHotspotBrief[])
+            : Promise.resolve([] as TrafficHotspotBrief[]),
+        ]);
         if (cancelled) return;
         const all = [...(first.items || [])];
         const total = first.totalCount ?? (first as any).total ?? all.length;
@@ -947,6 +957,7 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
           }
         }
         setPublicIncidents(all);
+        setActiveTrafficJams(jams);
       } catch {
         // Giữ nguyên danh sách hiện tại nếu rớt mạng tạm thời
       }
@@ -978,11 +989,17 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
     const handleFocusAlert = async (e: Event) => {
       const publicAlertId = (e as CustomEvent<{ publicAlertId?: string }>).detail?.publicAlertId;
       if (!publicAlertId) return;
-      const item = await incidentService.getCitizenMapIncidentByAlert?.(publicAlertId);
+      const [item, jams] = await Promise.all([
+        incidentService.getCitizenMapIncidentByAlert?.(publicAlertId),
+        typeof liveMapService.getActiveTrafficJams === 'function'
+          ? liveMapService.getActiveTrafficJams().catch(() => null)
+          : Promise.resolve(null),
+      ]);
       if (!item || cancelled) {
         void loadPublicIncidents();
         return;
       }
+      if (jams) setActiveTrafficJams(jams);
       setPublicIncidents((prev) => (prev.some((p) => p.id === item.id) ? prev : [item, ...prev]));
       mapRef.current?.flyTo({ center: [item.longitude, item.latitude], zoom: 15, essential: true, duration: 900 });
       setTimeout(() => {
@@ -1492,33 +1509,39 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
     visibleItems.forEach((item) => {
       const cat = getPublicCategory(item.eventType);
       const statusText = formatCitizenIncidentStatus(item.status);
-      const rawMsg = item.message || item.area || '';
-      const areaClean = item.area || rawMsg.replace(/^(?:An incident has been reported at|Có sự cố tại)\s+/i, '').replace(/\.$/, '');
-      const displayMsg =
-        i18n.language === 'en'
-          ? (/^Có sự cố tại /i.test(rawMsg) ? `An incident has been reported at ${areaClean}.` : rawMsg)
-          : (/^An incident has been reported at /i.test(rawMsg) ? `Có sự cố tại ${areaClean}.` : rawMsg);
+      const hasTrafficJam = hasActiveTrafficJamNear(item, activeTrafficJams);
+      const formatted = formatCitizenAreaAlert({
+        eventType: item.eventType,
+        area: item.area,
+        rawMessage: item.message,
+        lang: i18n.language === 'en' ? 'en' : 'vi',
+        hasTrafficJam,
+      });
+      const displayLocation = formatted.area || item.area || formatted.headline;
+      const trafficHtml = formatted.mapTrafficNote
+        ? `<div style="font-size:10px;font-weight:700;color:#B45309;background:#FFFBEB;border:1px solid #FDE68A;border-radius:6px;padding:3px 6px;margin-top:6px;line-height:1.35;">⚠️ ${formatted.mapTrafficNote}</div>`
+        : '';
       const popupHtml = `
-        <div style="font-family: system-ui, sans-serif; padding: 6px 8px; min-width: 185px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+        <div style="font-family: system-ui, sans-serif; padding: 6px 8px; min-width: 195px; max-width: 245px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;">
             <span style="font-size:10px;font-weight:800;color:#B45309;background:#FFFBEB;border:1px solid #FDE68A;padding:1px 6px;border-radius:4px;">
               ${typeLabels[cat]}
             </span>
             <span style="font-size:9px;font-weight:700;color:#475569;">${statusText.toUpperCase()}</span>
           </div>
-          <div style="font-size:11px;font-weight:700;color:#0F172A;line-height:1.35;">${displayMsg}</div>
-          <div style="font-size:10px;color:#64748B;margin-top:3px;">📍 ${item.area}</div>
+          <div style="font-size:11px;font-weight:700;color:#0F172A;line-height:1.35;">📍 ${displayLocation}</div>
+          ${trafficHtml}
         </div>
       `;
 
       const existing = publicIncidentMarkersRef.current.get(item.id);
       if (existing) {
         existing.setLngLat([item.longitude, item.latitude]);
-        existing.getElement().innerHTML = publicIncidentMarkerHtml(cat);
+        existing.getElement().innerHTML = publicIncidentMarkerHtml(cat, hasTrafficJam);
         existing.getPopup()?.setHTML(popupHtml);
       } else {
         const el = document.createElement('div');
-        el.innerHTML = publicIncidentMarkerHtml(cat);
+        el.innerHTML = publicIncidentMarkerHtml(cat, hasTrafficJam);
         el.addEventListener('click', () => {
           lastMarkerClickAtRef.current = Date.now();
         });
@@ -1530,7 +1553,7 @@ export const HeroRadarMap: React.FC<HeroRadarMapProps> = ({
         publicIncidentMarkersRef.current.set(item.id, marker);
       }
     });
-  }, [publicIncidents, myIncidentsKey, i18n.language]);
+  }, [publicIncidents, activeTrafficJams, myIncidentsKey, i18n.language]);
 
   const handleSetRadarLayer = (nextMode: 'satellite' | 'streets' | 'dark') => {
     if (nextMode === radarLayer) return;
