@@ -219,7 +219,7 @@ export const OperatorAlerts: React.FC = () => {
               <Icon className={`w-5 h-5 shrink-0 mt-0.5 ${meta.iconClassName}`} />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-bold">{alert.title}</p>
-                <p className={`text-xs mt-0.5 ${isDanger ? 'text-red-50' : 'text-slate-600'}`}>{alert.message}</p>
+                <p className={`text-xs mt-0.5 whitespace-pre-line ${isDanger ? 'text-red-50' : 'text-slate-600'}`}>{alert.message}</p>
                 {meta.action && (
                   <button
                     onClick={() => open(alert)}

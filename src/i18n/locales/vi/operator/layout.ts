@@ -167,7 +167,8 @@ export const layoutVi = {
     supplementTitle: 'Người báo bổ sung thông tin',
     supplementMessage: '{{incident}}: {{content}}',
     linkedReportTitle: 'Thêm người cùng báo một vụ',
-    linkedReportMessage: '{{incident}} — +{{added}} người (tổng {{total}} người báo)',
+    // Xuống dòng sau tên sự cố (thẻ hẹp, để tự gãy thì "— +1" rơi lẻ xuống dòng sau).
+    linkedReportMessage: '{{incident}}\n+{{added}} người (tổng {{total}} người báo)',
     supplementMediaOnly: '{{count}} ảnh / video mới',
     trafficEscalationTitle: 'Điểm nghẽn tê liệt chưa có đội giải tỏa',
     trafficEscalationMessage: '{{area}} — quá ngưỡng chờ, cần giao đội phân luồng.',

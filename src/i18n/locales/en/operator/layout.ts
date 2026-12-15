@@ -167,7 +167,7 @@ export const layoutEn: Messages<typeof layoutVi> = {
     supplementTitle: 'Reporter sent more information',
     supplementMessage: '{{incident}}: {{content}}',
     linkedReportTitle: 'More people reported the same incident',
-    linkedReportMessage: '{{incident}} — +{{added}} (total {{total}} reporters)',
+    linkedReportMessage: '{{incident}}\n+{{added}} (total {{total}} reporters)',
     supplementMediaOnly: '{{count}} new photo(s) / video(s)',
     trafficEscalationTitle: 'Gridlocked hotspot has no clearing team',
     trafficEscalationMessage: '{{area}} — past the wait threshold, assign a team to direct traffic.',
