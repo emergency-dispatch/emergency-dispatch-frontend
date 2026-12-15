@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -339,6 +339,7 @@ export const LinkedReportsPanel: React.FC<LinkedReportsPanelProps> = ({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [radiusMeters, setRadiusMeters] = useState<number | null>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
   // Khung so sánh ảnh: ảnh mở sẵn mỗi bên (bên Operator vừa bấm mở đúng ảnh đó, bên kia ảnh đầu).
   const [photoCompare, setPhotoCompare] = useState<{ left: number; right: number } | null>(null);
 
@@ -435,6 +436,18 @@ export const LinkedReportsPanel: React.FC<LinkedReportsPanelProps> = ({
   };
 
   const cmp = selected ? compareLinkedReport(parent, selected, radiusMeters) : null;
+  const selectedReportId = selected?.incidentId ?? null;
+  // Thẻ đang chọn nằm ngoài khung cuộn (bấm ‹ ›, tự sang báo cáo kế tiếp) → cuộn ngang tới, không cuộn cả trang.
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip || !selectedReportId) return;
+    const card = strip.querySelector<HTMLElement>(`[data-report-id="${selectedReportId}"]`);
+    if (!card) return;
+    const left = card.offsetLeft - strip.offsetLeft;
+    if (left < strip.scrollLeft || left + card.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollTo?.({ left: Math.max(0, left - 8), behavior: 'smooth' });
+    }
+  }, [selectedReportId]);
   // Popup hỏi lại chỉ mở khi báo cáo đang chọn vẫn còn gộp (Operator khác vừa xử lý → tự đóng, lỗi hiện ở đầu panel).
   const dialogOpen = !!pending && !!selected && pending.reportId === selected.incidentId && selected.status === 'Linked';
   const parentPhotos: Thumb[] = parent.media.map((m) => ({ url: m.url, video: m.type === 'video' }));
@@ -490,7 +503,12 @@ export const LinkedReportsPanel: React.FC<LinkedReportsPanelProps> = ({
         <>
           {/* Chọn báo cáo: mỗi thẻ tóm tắt khoảng cách / thời gian và có lệch không. */}
           {reports.length > 1 && (
-            <div className="flex flex-wrap gap-2" aria-label={t('incidents.linked.selectorLabel')}>
+            // Một hàng cuộn ngang: nhiều người báo cũng không đẩy phần đối chiếu xuống dưới.
+            <div
+              ref={stripRef}
+              className="flex gap-2 overflow-x-auto pb-1.5 -mb-1.5 snap-x"
+              aria-label={t('incidents.linked.selectorLabel')}
+            >
               {reports.map((report) => {
                 const isLinked = report.status === 'Linked';
                 const isSelected = report.incidentId === selected.incidentId;
@@ -504,10 +522,11 @@ export const LinkedReportsPanel: React.FC<LinkedReportsPanelProps> = ({
                 return (
                   <button
                     key={report.incidentId}
+                    data-report-id={report.incidentId}
                     type="button"
                     onClick={() => select(report.incidentId)}
                     aria-pressed={isSelected}
-                    className={`flex-1 min-w-[180px] max-w-[260px] text-left rounded-lg px-3 py-2 ${frame} ${isLinked ? '' : 'opacity-60'}`}
+                    className={`w-[200px] shrink-0 snap-start text-left rounded-lg px-3 py-2 ${frame} ${isLinked ? '' : 'opacity-60'}`}
                   >
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="text-xs font-semibold text-slate-900 truncate">
