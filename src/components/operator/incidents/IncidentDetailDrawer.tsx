@@ -434,7 +434,7 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
               <div className="p-5">
                 <LinkedReportsPanel
                   key={incident.id}
-                  parentIncidentId={incident.id}
+                  parent={incident}
                   linkedReportCount={incident.linkedReportCount}
                   readOnly={lockedByOther}
                   onUnlink={onUnlinkReport}
