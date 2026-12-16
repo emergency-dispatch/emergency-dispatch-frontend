@@ -34,6 +34,11 @@ interface PlanTeamGroupsProps {
    * Không truyền → như cũ (Hàng đợi): chỉ nhóm có tổ gợi ý, chức năng thiếu tổ gom một khung ở cuối.
    */
   renderSlot?: (unitType: string) => React.ReactNode;
+  /**
+   * Đặt một lần ngay trên dòng tổ gợi ý đầu tiên (sau tổ đã giao của nhóm đó); không nhóm nào có tổ gợi ý → cuối danh sách.
+   * Giao thêm ngoài BR-14: khung lý do + phạm vi tìm tổ nằm sát tổ sẽ giao, không bị tổ đã giao chen giữa.
+   */
+  rowsHeader?: React.ReactNode;
 }
 
 const toTarget = ({ team, option }: Row): TeamAssignTarget => ({
@@ -59,6 +64,7 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
   onAssign,
   onOpenIncident,
   renderSlot,
+  rowsHeader,
 }) => {
   const board = !!renderSlot;
   const { unitTypeLabel, assignmentsByIncident } = useDispatchStore();
@@ -147,12 +153,16 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
     </button>
   );
 
+  // Đang chọn tổ cho chức năng còn thiếu thì nhóm đã đủ thu gọn; giao thêm ngoài kế hoạch thì mở hết.
+  const isOpen = (item: PlanProgressItem) => !picking || item.missing > 0 || !!expanded[item.unitType];
+  const shownGroups = groups.filter(({ item, rows }) => board || rows.length > 0 || !shortageTypes.has(item.unitType));
+  const headerGroup = rowsHeader ? shownGroups.find(({ item, rows }) => isOpen(item) && rows.length > 0)?.item.unitType : undefined;
+
   return (
     <div className={board ? 'divide-y divide-slate-100' : 'space-y-3'}>
-      {groups.filter(({ item, rows }) => board || rows.length > 0 || !shortageTypes.has(item.unitType)).map(({ item, rows, limit, picks }) => {
+      {shownGroups.map(({ item, rows, limit, picks }) => {
         const done = item.missing === 0;
-        // Đang chọn tổ cho chức năng còn thiếu thì nhóm đã đủ thu gọn; giao thêm ngoài kế hoạch thì mở hết.
-        const open = !picking || !done || !!expanded[item.unitType];
+        const open = isOpen(item);
         const pickedIds = picks.map((row) => row.team.teamId);
         // Trạm mình đủ tổ thì tổ trạm khác thu gọn; đang chọn tổ trạm khác thì luôn mở.
         const supportRows = rows.filter((row) => row.team.isSupportUnit);
@@ -205,6 +215,7 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
                 onOpenIncident={onOpenIncident}
               />
             )}
+            {headerGroup === item.unitType && rowsHeader}
             {open &&
               rows.filter((row) => supportShown || !row.team.isSupportUnit).map((row) => {
                 const picked = pickedIds.includes(row.team.teamId);
@@ -252,6 +263,8 @@ export const PlanTeamGroups: React.FC<PlanTeamGroupsProps> = ({
           </section>
         );
       })}
+
+      {rowsHeader && !headerGroup && <div className={board ? 'py-2.5 last:pb-0' : undefined}>{rowsHeader}</div>}
 
       {extraTypes.map((type) => (
         <section key={type} aria-label={unitTypeLabel(type)} className="space-y-1.5">

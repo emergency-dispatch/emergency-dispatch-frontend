@@ -327,6 +327,48 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
       ) : null}
     </p>
   ) : null;
+  // Giao thêm ngoài BR-14 (ca đã đủ tổ): bắt buộc ghi lý do trước khi bấm giao.
+  const extraReasonBox = isFull && extraMode && !serving && selectedIncident && (
+    <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 space-y-1.5">
+      <p className="text-[11px] text-amber-800">
+        {t('liveMap.recommend.extraPrompt', { level: selectedIncident.severity, count: activeCount })}
+      </p>
+      <textarea
+        value={extraReason}
+        onChange={(e) => setExtraReason(e.target.value)}
+        rows={2}
+        placeholder={t('liveMap.recommend.extraPlaceholder')}
+        className="w-full rounded border border-amber-300 bg-white px-2 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-300"
+      />
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] text-amber-700">
+          {extraReasonValid
+            ? ''
+            : t('liveMap.recommend.minChars', {
+                min: OVERRIDE_REASON_MIN_LENGTH,
+                length: extraReason.trim().length,
+              })}
+        </span>
+        <button
+          onClick={() => {
+            setExtraMode(false);
+            setExtraReason('');
+          }}
+          className="text-[10px] font-bold text-slate-500 hover:text-slate-800"
+        >
+          {t('liveMap.recommend.cancelExtra')}
+        </button>
+      </div>
+    </div>
+  );
+  // Chế độ bảng: khung lý do + phạm vi tìm tổ dời xuống ngay trên tổ gợi ý (PlanTeamGroups `rowsHeader`) — đặt ở đầu thẻ thì
+  // tổ đã giao chen giữa khung lý do và tổ sẽ giao.
+  const boardExtraHeader = extraReasonBox ? (
+    <div className="space-y-1.5">
+      {extraReasonBox}
+      {radiusInfo}
+    </div>
+  ) : null;
   const vehicleById = new Map(vehicles.map((v) => [v.id, v]));
   const planTypes = new Set(boardGrouped && progress ? progress.items.map((item) => item.unitType) : []);
   const typeOfVehicle = (vehicleId: string) => vehicleById.get(vehicleId)?.unitType ?? null;
@@ -714,46 +756,13 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                     );
                   })}
                 </div>
-                {showSuggestions && radiusInfo}
+                {showSuggestions && !boardExtraHeader && radiusInfo}
               </div>
             )}
             <div className="px-3 pb-3 space-y-2.5">
               {showSuggestions && !boardGrouped && radiusInfo}
-                {isFull && extraMode && !serving && (
-                  <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 space-y-1.5 mb-1">
-                    <p className="text-[11px] text-amber-800">
-                      {t('liveMap.recommend.extraPrompt', { level: selectedIncident.severity, count: activeCount })}
-                    </p>
-                    <textarea
-                      value={extraReason}
-                      onChange={(e) => setExtraReason(e.target.value)}
-                      rows={2}
-                      placeholder={t('liveMap.recommend.extraPlaceholder')}
-                      className="w-full rounded border border-amber-300 bg-white px-2 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-300"
-                    />
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] text-amber-700">
-                        {extraReasonValid
-                          ? ''
-                          : t('liveMap.recommend.minChars', {
-                              min: OVERRIDE_REASON_MIN_LENGTH,
-                              length: extraReason.trim().length,
-                            })}
-                      </span>
-                      <button
-                        onClick={() => {
-                          setExtraMode(false);
-                          setExtraReason('');
-                        }}
-                        className="text-[10px] font-bold text-slate-500 hover:text-slate-800"
-                      >
-                        {t('liveMap.recommend.cancelExtra')}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {suggestionError && <p className="text-[11px] text-red-600">{suggestionError}</p>}
+              {extraMode && !boardGrouped && extraReasonBox}
+              {suggestionError && <p className="text-[11px] text-red-600">{suggestionError}</p>}
 
               {/* Đội từ chối / tổ đã giao không thuộc chức năng nào của kế hoạch (hoặc ca không có kế hoạch) → khối riêng. */}
               {(otherNotices.length > 0 || otherVehicleIds.length > 0) && (
@@ -779,6 +788,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                   assignBlocked={assignBlocked}
                   onAssign={assignTargets}
                   renderSlot={slotOf}
+                  rowsHeader={boardExtraHeader}
                 />
               )}
                 {showSuggestions && !grouped && teams.map((team, index) => {

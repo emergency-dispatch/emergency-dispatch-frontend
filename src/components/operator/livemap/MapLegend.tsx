@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, Info } from 'lucide-react';
 import { INCIDENT_CATEGORY_META } from '../../../data/incidentMock';
-import { DISPATCH_VEHICLE_TYPES, VEHICLE_STATUS_META } from '../../../data/liveMapMeta';
+import { DISPATCH_VEHICLE_TYPES, ROUTE_COLORS, VEHICLE_STATUS_META } from '../../../data/liveMapMeta';
 import type { IncidentCategory } from '../../../types/incident';
 import { MAP_VISIBLE_VEHICLE_STATUSES } from './mapIcons';
 import {
@@ -164,12 +164,15 @@ export const MapLegend: React.FC = () => {
               }
             />
           )}
-          {/* Tuyến theo đường bộ (backend tính): nét liền viền trắng — loại thường gặp. */}
+          {/* Tuyến theo đường bộ (backend tính): nét liền viền trắng, mỗi xe một màu (ROUTE_COLORS) → mẫu 3 màu đầu. */}
           <Item
             icon={
               <span
                 className="w-5 h-[4px] rounded-full shrink-0"
-                style={{ background: VEHICLE_STATUS_META.en_route.color, boxShadow: '0 0 0 1.5px #FFFFFF' }}
+                style={{
+                  background: `linear-gradient(90deg, ${ROUTE_COLORS[0]} 0 33%, ${ROUTE_COLORS[1]} 33% 66%, ${ROUTE_COLORS[3]} 66%)`,
+                  boxShadow: '0 0 0 1.5px #FFFFFF',
+                }}
               />
             }
             label={t('liveMap.legend.route')}
@@ -180,7 +183,7 @@ export const MapLegend: React.FC = () => {
               <span
                 className="w-5 h-[3px] rounded-full shrink-0"
                 style={{
-                  background: `repeating-linear-gradient(90deg, ${VEHICLE_STATUS_META.en_route.color} 0 5px, transparent 5px 8px)`,
+                  background: `repeating-linear-gradient(90deg, ${ROUTE_COLORS[0]} 0 5px, transparent 5px 8px)`,
                 }}
               />
             }

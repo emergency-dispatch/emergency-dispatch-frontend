@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import type mapboxgl from 'mapbox-gl';
 import type { GeoJSONSource } from 'mapbox-gl';
-import { VEHICLE_STATUS_META } from '../../../data/liveMapMeta';
+import { routeColorFor } from '../../../data/liveMapMeta';
 import type { DispatchRoute } from '../../../hooks/useDispatchRoutes';
 import type { VehiclePlacement } from './LiveMapView';
 
@@ -10,18 +10,6 @@ const LINE_LAYER_ID = 'dispatch-routes-line';
 const CASING_LAYER_ID = 'dispatch-routes-casing';
 // Tuyến ước lượng (máy chủ chỉ đường lỗi → chỉ là đoạn thẳng) vẽ nét đứt ở lớp riêng: line-dasharray không đổi theo feature.
 const DASHED_LAYER_ID = 'dispatch-routes-dashed';
-
-// Bảng màu tương phản cao để phân biệt từng tuyến khi nhiều xe cùng chạy trên Live Map.
-const ROUTE_PALETTE = [
-  '#2563EB', // blue
-  '#DC2626', // red
-  '#059669', // emerald
-  '#D97706', // amber
-  '#7C3AED', // violet
-  '#DB2777', // pink
-  '#0891B2', // cyan
-  '#EA580C', // orange
-];
 
 /**
  * Tọa độ đúng chỗ marker xe đang hiện. Xe đậu được dời theo pixel dưới ghim trạm → đổi pixel đó ra tọa độ ở mức
@@ -34,33 +22,59 @@ function markerCoordinate(map: mapboxgl.Map, place: VehiclePlacement): [number, 
   return [at.lng, at.lat];
 }
 
+// Nhiều tuyến đi chung một đoạn đường thì đè nhau → dời mỗi tuyến sang ngang thành các nét song song (line-offset, pixel).
+const ROUTE_GAP_PX = 4.5;
+// Nhiều tuyến: nét mảnh lại để bó song song không quá dày; viền trắng lót phía dưới tạo khe giữa các nét.
+const WIDTH = { single: 4.5, singleSelected: 6, multi: 3.5, multiSelected: 5 };
+const CASING_WIDTH = { single: 7, singleSelected: 9, multi: 6.5, multiSelected: 8 };
+
+const lineWidth = (multi: boolean, selected: boolean) =>
+  multi ? (selected ? WIDTH.multiSelected : WIDTH.multi) : selected ? WIDTH.singleSelected : WIDTH.single;
+const casingWidth = (multi: boolean, selected: boolean) =>
+  multi
+    ? selected
+      ? CASING_WIDTH.multiSelected
+      : CASING_WIDTH.multi
+    : selected
+      ? CASING_WIDTH.singleSelected
+      : CASING_WIDTH.single;
+
 const toFeatureCollection = (
   map: mapboxgl.Map,
   routes: DispatchRoute[],
   placements: Map<string, VehiclePlacement>,
-  selectedVehicleId: string | null
-) => ({
-  type: 'FeatureCollection' as const,
-  features: routes.map((route, index) => {
-    const place = placements.get(route.vehicleId);
-    const coordinates = place ? [markerCoordinate(map, place), ...route.coordinates] : route.coordinates;
-    const isSelected = route.vehicleId === selectedVehicleId;
-    const color =
-      routes.length > 1
-        ? ROUTE_PALETTE[index % ROUTE_PALETTE.length]
-        : VEHICLE_STATUS_META[route.status].color;
-    return {
-      type: 'Feature' as const,
-      properties: {
-        color,
-        selected: isSelected,
-        dimmed: selectedVehicleId !== null && !isSelected,
-        approximate: route.approximate,
-      },
-      geometry: { type: 'LineString' as const, coordinates },
-    };
-  }),
-});
+  selectedVehicleId: string | null,
+  focusVehicleIds: ReadonlySet<string> | null
+) => {
+  // Thứ tự "làn" theo mã xe (ổn định giữa các lần tải lại); 1 tuyến thì không dời.
+  const lanes = [...new Set(routes.map((r) => r.vehicleId))].sort();
+  const multi = lanes.length > 1;
+  return {
+    type: 'FeatureCollection' as const,
+    features: routes.map((route) => {
+      const place = placements.get(route.vehicleId);
+      const coordinates = place ? [markerCoordinate(map, place), ...route.coordinates] : route.coordinates;
+      const isSelected = route.vehicleId === selectedVehicleId;
+      // Chọn xe → mờ tuyến xe khác; chưa chọn xe mà đang mở một ca → mờ tuyến của ca khác.
+      const dimmed = selectedVehicleId !== null ? !isSelected : !!focusVehicleIds && !focusVehicleIds.has(route.vehicleId);
+      return {
+        type: 'Feature' as const,
+        properties: {
+          color: routeColorFor(route.vehicleId),
+          selected: isSelected,
+          dimmed,
+          offset: multi ? (lanes.indexOf(route.vehicleId) - (lanes.length - 1) / 2) * ROUTE_GAP_PX : 0,
+          width: lineWidth(multi, isSelected),
+          casingWidth: casingWidth(multi, isSelected),
+          // Xe đang chọn vẽ trên cùng.
+          sortKey: isSelected ? 1 : 0,
+          approximate: route.approximate,
+        },
+        geometry: { type: 'LineString' as const, coordinates },
+      };
+    }),
+  };
+};
 
 interface MapRouteLayerProps {
   map: mapboxgl.Map;
@@ -68,34 +82,49 @@ interface MapRouteLayerProps {
   /** Vị trí marker xe — để đường bắt đầu đúng tại chiếc xe được giao. */
   placements: Map<string, VehiclePlacement>;
   selectedVehicleId: string | null;
+  /** Xe của ca đang mở (Theo dõi ca → Chi tiết ca); null = không mở ca nào. */
+  focusVehicleIds?: ReadonlySet<string> | null;
 }
 
 /**
  * Lộ trình xe → hiện trường, vẽ bằng lớp GeoJSON nằm dưới các marker (marker là phần tử DOM).
- * Màu theo trạng thái xe; xe đang chọn được tô đậm. Bản đồ đổi lớp nền chỉ bật/tắt layer nên lớp này giữ nguyên.
+ * Mỗi xe một màu cố định (`routeColorFor`; trạng thái xe đã có chấm màu trên marker); xe đang chọn tô đậm, tuyến không thuộc
+ * xe / ca đang chọn làm mờ. Bản đồ đổi lớp nền chỉ bật/tắt layer nên lớp này giữ nguyên.
  */
-export const MapRouteLayer: React.FC<MapRouteLayerProps> = ({ map, routes, placements, selectedVehicleId }) => {
+export const MapRouteLayer: React.FC<MapRouteLayerProps> = ({
+  map,
+  routes,
+  placements,
+  selectedVehicleId,
+  focusVehicleIds = null,
+}) => {
   useEffect(() => {
     const ensureLayers = () => {
       if (map.getSource(SOURCE_ID)) return;
-      map.addSource(SOURCE_ID, { type: 'geojson', data: toFeatureCollection(map, [], placements, null) });
+      map.addSource(SOURCE_ID, { type: 'geojson', data: toFeatureCollection(map, [], placements, null, null) });
       map.addLayer({
         id: CASING_LAYER_ID,
         type: 'line',
         source: SOURCE_ID,
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        layout: { 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': ['get', 'sortKey'] },
         filter: ['!', ['get', 'approximate']],
-        paint: { 'line-color': '#FFFFFF', 'line-width': ['case', ['get', 'selected'], 9, 7], 'line-opacity': 0.9 },
+        paint: {
+          'line-color': '#FFFFFF',
+          'line-width': ['get', 'casingWidth'],
+          'line-offset': ['get', 'offset'],
+          'line-opacity': 0.9,
+        },
       });
       map.addLayer({
         id: LINE_LAYER_ID,
         type: 'line',
         source: SOURCE_ID,
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        layout: { 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': ['get', 'sortKey'] },
         filter: ['!', ['get', 'approximate']],
         paint: {
           'line-color': ['get', 'color'],
-          'line-width': ['case', ['get', 'selected'], 6, 4.5],
+          'line-width': ['get', 'width'],
+          'line-offset': ['get', 'offset'],
           'line-opacity': ['case', ['get', 'selected'], 1, ['get', 'dimmed'], 0.4, 0.9],
         },
       });
@@ -103,11 +132,12 @@ export const MapRouteLayer: React.FC<MapRouteLayerProps> = ({ map, routes, place
         id: DASHED_LAYER_ID,
         type: 'line',
         source: SOURCE_ID,
-        layout: { 'line-join': 'round', 'line-cap': 'butt' },
+        layout: { 'line-join': 'round', 'line-cap': 'butt', 'line-sort-key': ['get', 'sortKey'] },
         filter: ['==', ['get', 'approximate'], true],
         paint: {
           'line-color': ['get', 'color'],
-          'line-width': ['case', ['get', 'selected'], 5, 3.5],
+          'line-width': ['-', ['get', 'width'], 1],
+          'line-offset': ['get', 'offset'],
           'line-opacity': ['case', ['get', 'selected'], 1, ['get', 'dimmed'], 0.4, 0.85],
           'line-dasharray': [2, 1.5],
         },
@@ -116,7 +146,7 @@ export const MapRouteLayer: React.FC<MapRouteLayerProps> = ({ map, routes, place
 
     const update = () => {
       ensureLayers();
-      (map.getSource(SOURCE_ID) as GeoJSONSource).setData(toFeatureCollection(map, routes, placements, selectedVehicleId));
+      (map.getSource(SOURCE_ID) as GeoJSONSource).setData(toFeatureCollection(map, routes, placements, selectedVehicleId, focusVehicleIds));
     };
     // Độ dời pixel của xe đậu đổi ra tọa độ khác nhau theo mức zoom / góc xoay → tính lại điểm đầu khi các giá trị này đổi.
     const refreshStart = () => {
@@ -136,7 +166,7 @@ export const MapRouteLayer: React.FC<MapRouteLayerProps> = ({ map, routes, place
       map.off('rotate', refreshStart);
       map.off('pitch', refreshStart);
     };
-  }, [map, routes, placements, selectedVehicleId]);
+  }, [map, routes, placements, selectedVehicleId, focusVehicleIds]);
 
   // Gỡ lớp khi rời Live Map (bản đồ bị hủy thì lớp cũng mất theo).
   useEffect(

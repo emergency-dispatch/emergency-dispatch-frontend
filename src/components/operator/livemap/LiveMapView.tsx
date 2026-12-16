@@ -682,6 +682,11 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
         : [],
     [selectedIncident, vehiclesById, vehicles]
   );
+  // Tuyến của ca đang mở giữ rõ, ca khác mờ (MapRouteLayer). Tuyến chỉ có ở xe đang tới hiện trường nên lọc theo incidentId là đủ.
+  const routeFocusVehicleIds = useMemo(
+    () => (selectedIncidentId ? new Set(vehicles.filter((v) => v.incidentId === selectedIncidentId).map((v) => v.id)) : null),
+    [selectedIncidentId, vehicles]
+  );
   const trafficJamByUnit = useMemo(
     () => new Map(trafficJams.filter((j) => j.assignedUnitId).map((j) => [j.assignedUnitId!, j])),
     [trafficJams]
@@ -765,7 +770,13 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
 
           {/* Không vẽ vòng bán kính trạm: backend giao trạm theo quãng đường bộ (OSRM), bán kính không còn tác dụng. */}
           <MapServiceAreaLayer map={map} area={serviceArea} />
-          <MapRouteLayer map={map} routes={routes} placements={placements} selectedVehicleId={selectedVehicleId} />
+          <MapRouteLayer
+            map={map}
+            routes={routes}
+            placements={placements}
+            selectedVehicleId={selectedVehicleId}
+            focusVehicleIds={routeFocusVehicleIds}
+          />
 
           {stations.map((station) => {
             const isMine = station.id === user?.stationId;

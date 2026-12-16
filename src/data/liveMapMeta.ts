@@ -14,6 +14,20 @@ export const VEHICLE_STATUS_META: Record<VehicleStatus, { label: string; color: 
   unavailable: { label: 'Bảo trì', color: '#D97706' },
 };
 
+/**
+ * Màu tuyến xe trên Live Map — mỗi xe một màu cố định (theo mã xe, `routeColorFor`).
+ * Bỏ các màu đã có nghĩa trên bản đồ: đỏ (Cháy nổ / leo thang), cam (Tai nạn, ùn tắc chưa có đội), hổ phách (Bảo trì,
+ * nghi ùn tắc), tím (Chờ đội xác nhận), chàm (việc của AI).
+ */
+export const ROUTE_COLORS = ['#2563EB', '#0891B2', '#047857', '#DB2777', '#475569'] as const;
+
+/** Màu tuyến của một xe: băm mã xe → không đổi khi xe khác tới nơi / được điều thêm (khác tô theo thứ tự danh sách). */
+export function routeColorFor(vehicleId: string): string {
+  let hash = 0;
+  for (let i = 0; i < vehicleId.length; i++) hash = (hash * 31 + vehicleId.charCodeAt(i)) | 0;
+  return ROUTE_COLORS[Math.abs(hash) % ROUTE_COLORS.length];
+}
+
 // A shared shape covering both lucide-react icons and the hand-drawn FireTruckIcon
 // (lucide has no dedicated fire-truck glyph) so both plug into the same meta map.
 type VehicleTypeIconComponent = ComponentType<FireTruckIconProps>;

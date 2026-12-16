@@ -269,7 +269,7 @@ export const liveMapVi = {
     trafficJamAssigned: 'Ùn tắc · đang giải tỏa',
     serviceArea: 'Khu vực phục vụ',
     serviceAreaRadius: 'Khu vực phục vụ ({{km}} km)',
-    route: 'Tuyến xe đi',
+    route: 'Tuyến xe đi (mỗi xe một màu)',
     approximateRoute: 'Tuyến ước lượng',
   },
   gpsSim: {
