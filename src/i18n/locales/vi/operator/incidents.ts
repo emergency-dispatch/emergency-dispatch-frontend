@@ -564,6 +564,7 @@ export const incidentsVi = {
     summary: '3 AI bỏ phiếu: {{agree}}/{{total}} đồng ý.',
     none: 'Không có sự cố',
     upgrade: 'Cấp cao nhất trong các AI đồng ý là {{to}}, cao hơn {{from}} của TriageVL. Khi tự điều xe, AI dùng cấp cao hơn.',
+    otherModels: 'Mô hình khác (tham khảo, không bỏ phiếu)',
     status: {
       reference: 'AI chính',
       agree: 'Đồng ý',

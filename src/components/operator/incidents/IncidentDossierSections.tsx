@@ -399,6 +399,33 @@ export const AiInsightBlock: React.FC<{
   // không giúp Operator quyết định. Đã có người chốt (Xác nhận / Bác bỏ) thì hiện câu đó vì có ghi chú của Operator.
   const jamEvidence = jam?.reviewed ? jam.evidence?.trim() || null : null;
 
+  const votesToggle = tally && (
+    <button
+      type="button"
+      onClick={() => setShowVotes((v) => !v)}
+      aria-expanded={showVotes}
+      className={`inline-flex items-center gap-0.5 font-semibold rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
+        tally.agree > 1 ? 'text-emerald-700' : 'text-amber-700'
+      }`}
+    >
+      {t('incidents.aiVotes.title')}: {t('incidents.aiVotes.tally', tally)}
+      <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showVotes ? 'rotate-180' : ''}`} />
+    </button>
+  );
+  // Chỉ dùng khi ca không có phiếu (chế độ Single / ca cũ): có phiếu thì % đã gộp vào khối phiếu.
+  const probabilitiesToggle = (
+    <button
+      type="button"
+      onClick={() => setShowProbabilities((v) => !v)}
+      aria-expanded={showProbabilities}
+      className="inline-flex items-center gap-1 font-semibold text-indigo-700 rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+    >
+      <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+      {t('incidents.aiProbabilities.toggle')}
+      <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showProbabilities ? 'rotate-180' : ''}`} />
+    </button>
+  );
+
   return (
     <section aria-label={t('incidents.drawer.aiInsight')} className="border-l-2 border-indigo-400 pl-3.5 space-y-2">
       <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-indigo-900">
@@ -441,51 +468,23 @@ export const AiInsightBlock: React.FC<{
                 {t('incidents.drawer.suggestedShort')}
                 <SeverityBadge severity={verdict.severity ?? 1} unclassified={verdict.severity === null} />
               </span>
-              {tally && (
-                <button
-                  type="button"
-                  onClick={() => setShowVotes((v) => !v)}
-                  aria-expanded={showVotes}
-                  className={`inline-flex items-center gap-0.5 font-semibold rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
-                    tally.agree > 1 ? 'text-emerald-700' : 'text-amber-700'
-                  }`}
-                >
-                  {t('incidents.aiVotes.title')}: {t('incidents.aiVotes.tally', tally)}
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showVotes ? 'rotate-180' : ''}`} />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowProbabilities((v) => !v)}
-                aria-expanded={showProbabilities}
-                className="inline-flex items-center gap-1 font-semibold text-indigo-700 rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-              >
-                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-                {t('incidents.aiProbabilities.toggle')}
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showProbabilities ? 'rotate-180' : ''}`} />
-              </button>
+              {votesToggle}
+              {!tally && probabilitiesToggle}
             </div>
           ) : (
             // AI không thấy sự cố: không hiện % (con số lúc này là AI chắc "không có gì", dễ đọc nhầm).
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               <p className="text-sm font-semibold text-slate-700">{t('incidents.drawer.aiNoIncident')}</p>
-              <button
-                type="button"
-                onClick={() => setShowProbabilities((v) => !v)}
-                aria-expanded={showProbabilities}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-              >
-                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-                {t('incidents.aiProbabilities.toggle')}
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showProbabilities ? 'rotate-180' : ''}`} />
-              </button>
+              {tally ? votesToggle : probabilitiesToggle}
             </div>
           )}
 
-          {showVotes && <AiVotesPanel votes={incident.aiVotes} />}
-          {showProbabilities && (
-            <AiProbabilitiesPanel distributions={incident.aiModelProbabilities} />
-          )}
+          {/* Có phiếu → phân bố % nằm trong từng dòng phiếu; không có phiếu → khối phân bố riêng. */}
+          {tally
+            ? showVotes && (
+                <AiVotesPanel votes={incident.aiVotes} distributions={incident.aiModelProbabilities} />
+              )
+            : showProbabilities && <AiProbabilitiesPanel distributions={incident.aiModelProbabilities} />}
 
           {!verified && !aiCategory && incident.needsEventType && incident.category !== 'unknown' && (
             <p className="flex items-center gap-1.5 text-xs text-slate-500">

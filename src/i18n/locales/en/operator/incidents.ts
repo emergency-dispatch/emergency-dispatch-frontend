@@ -558,6 +558,7 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
     summary: '3-AI vote: {{agree}}/{{total}} agree.',
     none: 'No incident',
     upgrade: 'The highest level among the agreeing AIs is {{to}}, above the {{from}} given by TriageVL. When auto-dispatching, AI uses the higher level.',
+    otherModels: 'Other models (for reference, no vote)',
     status: {
       reference: 'Main AI',
       agree: 'Agrees',

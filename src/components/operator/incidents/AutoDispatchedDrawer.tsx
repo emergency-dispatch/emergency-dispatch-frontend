@@ -129,10 +129,12 @@ export const AutoDispatchedDrawer: React.FC<AutoDispatchedDrawerProps> = ({ inci
               />
               <AiVotesPanel
                 votes={incident.aiVotes}
+                distributions={incident.aiModelProbabilities}
                 hideHeader={votesAttached}
                 className={votesAttached ? 'rounded-t-none border-t-0 border-indigo-200' : 'mt-3'}
               />
-              {!incident.aiVotes?.some((v) => v.incidentTypeProbabilities) &&
+              {/* Có phiếu → % đã gộp vào từng dòng phiếu. */}
+              {!incident.aiVotes &&
                 incident.aiModelProbabilities.length > 0 && (
                   <AiProbabilitiesPanel
                     distributions={incident.aiModelProbabilities}
