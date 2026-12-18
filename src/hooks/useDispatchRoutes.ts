@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { incidentService } from '../services/incidentService';
+import { mapboxService } from '../services/mapboxService';
 import type { Incident } from '../types/incident';
 import type { Vehicle, VehicleStatus } from '../types/vehicle';
 
@@ -75,24 +76,50 @@ export function useDispatchRoutes(incidents: Incident[], vehicles: Vehicle[]): D
     const load = async () => {
       const results = await Promise.allSettled(incidentIds.map((id) => incidentService.getTracking(id)));
       if (cancelled) return;
-      setRoutes(
+      const resolved = await Promise.all(
         results.flatMap((result) => {
           if (result.status !== 'fulfilled' || !result.value.success) return [];
-          return (result.value.data.units ?? []).flatMap((unit) => {
+          const trackingData = result.value.data;
+          return (trackingData.units ?? []).map(async (unit): Promise<DispatchRoute | null> => {
             const status = statusById.get(unit.rescueUnitId);
-            if (!status || unit.routeTrajectory.length < 2) return [];
-            return [
-              {
-                id: unit.assignmentId,
-                vehicleId: unit.rescueUnitId,
-                status,
-                coordinates: unit.routeTrajectory.map((p) => [p.longitude, p.latitude] as [number, number]),
-                approximate: !!unit.isApproximateRoute,
-              },
-            ];
+            if (!status || unit.routeTrajectory.length < 2) return null;
+
+            const isApprox = !!unit.isApproximateRoute || unit.routeTrajectory.length <= 2;
+            if (isApprox) {
+              const first = unit.routeTrajectory[0];
+              const last = unit.routeTrajectory[unit.routeTrajectory.length - 1];
+              const fromLat = unit.vehicleLat || first.latitude;
+              const fromLng = unit.vehicleLng || first.longitude;
+              const toLat = trackingData.incidentLat || last.latitude;
+              const toLng = trackingData.incidentLng || last.longitude;
+              try {
+                const roadCoords = await mapboxService.getDrivingRoute(fromLat, fromLng, toLat, toLng);
+                if (roadCoords.length >= 2) {
+                  return {
+                    id: unit.assignmentId,
+                    vehicleId: unit.rescueUnitId,
+                    status,
+                    coordinates: roadCoords,
+                    approximate: false,
+                  };
+                }
+              } catch {
+                // Keep backend approximate line if both Mapbox and OSRM fail
+              }
+            }
+
+            return {
+              id: unit.assignmentId,
+              vehicleId: unit.rescueUnitId,
+              status,
+              coordinates: unit.routeTrajectory.map((p) => [p.longitude, p.latitude] as [number, number]),
+              approximate: !!unit.isApproximateRoute,
+            };
           });
         })
       );
+      if (cancelled) return;
+      setRoutes(resolved.filter((r): r is DispatchRoute => r !== null));
     };
 
     load();

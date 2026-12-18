@@ -482,10 +482,13 @@ export const mapboxService = {
             activeAvoid.length > 0
               ? `&exclude=${encodeURIComponent(activeAvoid.map((p) => `point(${p.longitude} ${p.latitude})`).join(','))}`
               : '';
-          const url =
+          const baseUrl =
             `https://api.mapbox.com/directions/v5/mapbox/driving/${fromLng},${fromLat};${toLng},${toLat}` +
-            `?geometries=geojson&overview=full${excludeParam}&access_token=${MAPBOX_ACCESS_TOKEN}`;
-          const res = await fetch(url);
+            `?geometries=geojson&overview=full&access_token=${MAPBOX_ACCESS_TOKEN}`;
+          let res = await fetch(`${baseUrl}${excludeParam}`);
+          if (excludeParam && res.status === 422) {
+            res = await fetch(baseUrl);
+          }
           if (res.status === 401 || res.status === 403) {
             isMapboxDirectionsDisabled = true;
           } else if (res.ok) {
@@ -501,19 +504,24 @@ export const mapboxService = {
         }
       }
 
-      try {
-        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson`;
-        const res = await fetch(osrmUrl);
-        if (res.ok) {
-          const data = await res.json();
-          const coords = data?.routes?.[0]?.geometry?.coordinates;
-          if (Array.isArray(coords) && coords.length >= 2) {
-            drivingRouteCache.set(cacheKey, { coords, ts: Date.now() });
-            return coords;
+      const osrmEndpoints = [
+        `https://router.project-osrm.org/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson`,
+        `https://routing.openstreetmap.de/routed-car/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson`,
+      ];
+      for (const osrmUrl of osrmEndpoints) {
+        try {
+          const res = await fetch(osrmUrl);
+          if (res.ok) {
+            const data = await res.json();
+            const coords = data?.routes?.[0]?.geometry?.coordinates;
+            if (Array.isArray(coords) && coords.length >= 2) {
+              drivingRouteCache.set(cacheKey, { coords, ts: Date.now() });
+              return coords;
+            }
           }
+        } catch {
+          // Try next OSRM endpoint
         }
-      } catch {
-        // Return empty when routing APIs fail
       }
       return [];
     })().finally(() => {

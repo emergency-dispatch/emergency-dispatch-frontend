@@ -15,11 +15,18 @@ const DASHED_LAYER_ID = 'dispatch-routes-dashed';
  * Tọa độ đúng chỗ marker xe đang hiện. Xe đậu được dời theo pixel dưới ghim trạm → đổi pixel đó ra tọa độ ở mức
  * zoom hiện tại để đường đi bắt đầu từ chính chiếc xe, không phải từ mũi ghim trạm.
  */
-function markerCoordinate(map: mapboxgl.Map, place: VehiclePlacement): [number, number] {
-  if (!place.offset) return [place.lng, place.lat];
-  const point = map.project([place.lng, place.lat]);
-  const at = map.unproject([point.x + place.offset[0], point.y + place.offset[1]]);
-  return [at.lng, at.lat];
+function markerCoordinate(map: mapboxgl.Map, place: VehiclePlacement): [number, number] | null {
+  if (!Number.isFinite(place.lng) || !Number.isFinite(place.lat)) return null;
+  if (!place.offset || !Number.isFinite(place.offset[0]) || !Number.isFinite(place.offset[1])) {
+    return [place.lng, place.lat];
+  }
+  try {
+    const point = map.project([place.lng, place.lat]);
+    const at = map.unproject([point.x + place.offset[0], point.y + place.offset[1]]);
+    return Number.isFinite(at.lng) && Number.isFinite(at.lat) ? [at.lng, at.lat] : [place.lng, place.lat];
+  } catch {
+    return [place.lng, place.lat];
+  }
 }
 
 // Nhiều tuyến đi chung một đoạn đường thì đè nhau → dời mỗi tuyến sang ngang thành các nét song song (line-offset, pixel).
@@ -51,13 +58,18 @@ const toFeatureCollection = (
   const multi = lanes.length > 1;
   return {
     type: 'FeatureCollection' as const,
-    features: routes.map((route) => {
+    features: routes.flatMap((route) => {
       const place = placements.get(route.vehicleId);
-      const coordinates = place ? [markerCoordinate(map, place), ...route.coordinates] : route.coordinates;
+      const startCoord = place ? markerCoordinate(map, place) : null;
+      const cleanCoords = route.coordinates.filter(
+        (c) => Array.isArray(c) && c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1])
+      );
+      const coordinates = startCoord ? [startCoord, ...cleanCoords] : cleanCoords;
+      if (coordinates.length < 2) return [];
       const isSelected = route.vehicleId === selectedVehicleId;
       // Chọn xe → mờ tuyến xe khác; chưa chọn xe mà đang mở một ca → mờ tuyến của ca khác.
       const dimmed = selectedVehicleId !== null ? !isSelected : !!focusVehicleIds && !focusVehicleIds.has(route.vehicleId);
-      return {
+      return [{
         type: 'Feature' as const,
         properties: {
           color: routeColorFor(route.vehicleId),
@@ -71,7 +83,7 @@ const toFeatureCollection = (
           approximate: route.approximate,
         },
         geometry: { type: 'LineString' as const, coordinates },
-      };
+      }];
     }),
   };
 };
