@@ -60,12 +60,17 @@ const toFeatureCollection = (
     type: 'FeatureCollection' as const,
     features: routes.flatMap((route) => {
       const place = placements.get(route.vehicleId);
-      const startCoord = place ? markerCoordinate(map, place) : null;
       const cleanCoords = route.coordinates.filter(
         (c) => Array.isArray(c) && c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1])
       );
+      if (cleanCoords.length < 2) return [];
+      // Chỉ nối từ marker xe khi marker nằm gần đầu tuyến (bù độ dời bãi đậu); tránh kẻ thẳng băng qua bản đồ nếu lệch tọa độ.
+      const nearStart =
+        place &&
+        Math.abs(place.lng - cleanCoords[0][0]) <= 0.005 &&
+        Math.abs(place.lat - cleanCoords[0][1]) <= 0.005;
+      const startCoord = nearStart ? markerCoordinate(map, place) : null;
       const coordinates = startCoord ? [startCoord, ...cleanCoords] : cleanCoords;
-      if (coordinates.length < 2) return [];
       const isSelected = route.vehicleId === selectedVehicleId;
       // Chọn xe → mờ tuyến xe khác; chưa chọn xe mà đang mở một ca → mờ tuyến của ca khác.
       const dimmed = selectedVehicleId !== null ? !isSelected : !!focusVehicleIds && !focusVehicleIds.has(route.vehicleId);

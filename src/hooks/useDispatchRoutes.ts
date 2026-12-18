@@ -71,7 +71,7 @@ export function useDispatchRoutes(incidents: Incident[], vehicles: Vehicle[]): D
       return;
     }
     let cancelled = false;
-    const statusById = new Map(movingVehicles.map((v) => [v.id, v.status]));
+    const vehicleById = new Map(movingVehicles.map((v) => [v.id, v]));
 
     const load = async () => {
       const results = await Promise.allSettled(incidentIds.map((id) => incidentService.getTracking(id)));
@@ -81,15 +81,19 @@ export function useDispatchRoutes(incidents: Incident[], vehicles: Vehicle[]): D
           if (result.status !== 'fulfilled' || !result.value.success) return [];
           const trackingData = result.value.data;
           return (trackingData.units ?? []).map(async (unit): Promise<DispatchRoute | null> => {
-            const status = statusById.get(unit.rescueUnitId);
-            if (!status || unit.routeTrajectory.length < 2) return null;
+            const vehicle = vehicleById.get(unit.rescueUnitId);
+            if (!vehicle || unit.routeTrajectory.length < 2) return null;
 
-            const isApprox = !!unit.isApproximateRoute || unit.routeTrajectory.length <= 2;
+            const first = unit.routeTrajectory[0];
+            const last = unit.routeTrajectory[unit.routeTrajectory.length - 1];
+            const mismatchWithMarker =
+              Number.isFinite(vehicle.lat) &&
+              Number.isFinite(vehicle.lng) &&
+              (Math.abs(vehicle.lat - first.latitude) > 0.003 || Math.abs(vehicle.lng - first.longitude) > 0.003);
+            const isApprox = !!unit.isApproximateRoute || unit.routeTrajectory.length <= 2 || mismatchWithMarker;
             if (isApprox) {
-              const first = unit.routeTrajectory[0];
-              const last = unit.routeTrajectory[unit.routeTrajectory.length - 1];
-              const fromLat = unit.vehicleLat || first.latitude;
-              const fromLng = unit.vehicleLng || first.longitude;
+              const fromLat = mismatchWithMarker ? vehicle.lat : unit.vehicleLat || first.latitude;
+              const fromLng = mismatchWithMarker ? vehicle.lng : unit.vehicleLng || first.longitude;
               const toLat = trackingData.incidentLat || last.latitude;
               const toLng = trackingData.incidentLng || last.longitude;
               try {
@@ -98,7 +102,7 @@ export function useDispatchRoutes(incidents: Incident[], vehicles: Vehicle[]): D
                   return {
                     id: unit.assignmentId,
                     vehicleId: unit.rescueUnitId,
-                    status,
+                    status: vehicle.status,
                     coordinates: roadCoords,
                     approximate: false,
                   };
@@ -111,7 +115,7 @@ export function useDispatchRoutes(incidents: Incident[], vehicles: Vehicle[]): D
             return {
               id: unit.assignmentId,
               vehicleId: unit.rescueUnitId,
-              status,
+              status: vehicle.status,
               coordinates: unit.routeTrajectory.map((p) => [p.longitude, p.latitude] as [number, number]),
               approximate: !!unit.isApproximateRoute,
             };
