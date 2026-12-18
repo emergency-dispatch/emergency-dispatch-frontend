@@ -261,7 +261,6 @@ export const StaffReportIncidentModal: React.FC<StaffReportIncidentModalProps> =
 
     setIsSubmitting(true);
     try {
-      staffAudioService.playPriorityBeep();
       const payload: ReportTrafficHotspotDto = {
         title: trafficTitle.trim(),
         description: trafficDescription.trim() || null,
@@ -298,7 +297,6 @@ export const StaffReportIncidentModal: React.FC<StaffReportIncidentModalProps> =
 
     setIsSubmitting(true);
     try {
-      staffAudioService.playPriorityBeep();
       const payload: FieldIncidentReportDto = {
         title: incidentTitle.trim() || `Sự cố phát hiện bởi tổ ${profile?.teamName || profile?.vehiclePlate || 'cứu hộ'}`,
         description: incidentDescription.trim() || undefined,

@@ -12,7 +12,6 @@ import {
   Loader2,
 } from 'lucide-react';
 import type { MissionStatus, StaffMission } from '../../types/staff';
-import { staffAudioService } from '../../services/staffAudioService';
 
 interface StaffStatusStepperProps {
   mission: StaffMission;
@@ -92,7 +91,6 @@ export const StaffStatusStepper: React.FC<StaffStatusStepperProps> = ({
 
     // Mục 26.2: Không bắt buộc OnScene trước - Cho phép nghiệm thu hoàn tất bất cứ lúc nào
     if (targetStatus === 'completed') {
-      staffAudioService.playSuccessChime();
       onOpenReportModal();
       return;
     }
@@ -105,7 +103,6 @@ export const StaffStatusStepper: React.FC<StaffStatusStepperProps> = ({
 
     setIsSubmittingStatus(true);
     try {
-      staffAudioService.playSuccessChime();
       if (targetStatus) {
         await onStatusChange(targetStatus);
       } else if (mission.status === 'accepted') {

@@ -112,7 +112,7 @@ export const StaffSignaturePad: React.FC<StaffSignaturePadProps> = ({
       <div className="flex items-center justify-between">
         <label className="text-xs font-mono-data font-bold uppercase text-slate-700 flex items-center gap-1.5">
           <PenTool className="w-3.5 h-3.5 text-red-600" />
-          Chữ Ký Số Của Chỉ Huy Hiện Trường / Người Bàn Giao
+          Chữ Ký Điện Tử Của Chỉ Huy Hiện Trường / Người Bàn Giao
         </label>
         {hasDrawn && (
           <button

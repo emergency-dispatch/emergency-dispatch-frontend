@@ -28,7 +28,6 @@ export const StaffQuickActionPanel: React.FC<StaffQuickActionPanelProps> = ({
   const [sentNotification, setSentNotification] = useState<string | null>(null);
 
   const handleTriggerBackup = (type: string) => {
-    staffAudioService.playPriorityBeep();
     setSentNotification(`Đã phát tín hiệu yêu cầu chi viện [${type}]. Vui lòng đồng thời liên hệ trực tiếp tổng đài 114 để được điều phối thêm xe.`);
     setActiveDialog(null);
     setTimeout(() => setSentNotification(null), 5000);
@@ -39,7 +38,6 @@ export const StaffQuickActionPanel: React.FC<StaffQuickActionPanelProps> = ({
       onOpenReportTraffic();
       return;
     }
-    staffAudioService.playPriorityBeep();
     setSentNotification('Đã ghi nhận báo cáo tình trạng ùn tắc giao thông trên tuyến đường hành quân.');
     setActiveDialog(null);
     setTimeout(() => setSentNotification(null), 5000);

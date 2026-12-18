@@ -75,7 +75,6 @@ export const StaffFieldRequestModal: React.FC<StaffFieldRequestModalProps> = ({
 
     setIsSubmitting(true);
     try {
-      staffAudioService.playPriorityBeep();
       const payload: CreateFieldRequestDto = {
         type: requestType,
         quantity: requestType === 'Backup' ? quantity : 0,

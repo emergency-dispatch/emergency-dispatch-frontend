@@ -351,7 +351,6 @@ export const StaffClosureReportModal: React.FC<StaffClosureReportModalProps> = (
       dispatchApprovalStatus: 'submitted',
     };
 
-    staffAudioService.playSuccessChime();
     onSubmitReport(report);
   };
 

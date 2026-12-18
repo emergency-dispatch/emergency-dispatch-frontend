@@ -67,7 +67,6 @@ export const StaffTrafficTaskCard: React.FC<StaffTrafficTaskCardProps> = ({
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      staffAudioService.playSuccessChime();
       const success = await onResolve(task.id, resolveNote.trim() || undefined);
       if (success) {
         setIsResolveModalOpen(false);

@@ -114,7 +114,6 @@ export const StaffReportTrafficModal: React.FC<StaffReportTrafficModalProps> = (
 
     setIsSubmitting(true);
     try {
-      staffAudioService.playPriorityBeep();
       const payload: ReportTrafficHotspotDto = {
         title: title.trim(),
         description: description.trim() || null,

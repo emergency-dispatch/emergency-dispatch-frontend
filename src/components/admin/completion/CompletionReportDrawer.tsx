@@ -39,7 +39,7 @@ const SafeSignatureImage: React.FC<{ src: string; alt: string }> = ({ src, alt }
     return (
       <div className="w-full h-full flex flex-col items-center justify-center bg-slate-50 text-slate-500 p-2 text-center select-none">
         <ShieldCheck className="w-5 h-5 text-emerald-600 mb-1" />
-        <span className="text-[11px] font-semibold text-slate-700">Chữ ký số xác nhận</span>
+        <span className="text-[11px] font-semibold text-slate-700">Chữ ký điện tử xác nhận</span>
         <span className="text-[9.5px] text-slate-400">Niêm phong hệ thống CAD</span>
       </div>
     );

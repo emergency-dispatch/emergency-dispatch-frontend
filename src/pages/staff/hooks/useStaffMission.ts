@@ -277,7 +277,6 @@ export const useStaffMission = ({
       try {
         const created = await fieldRequestService.create(activeMission.id, dto);
         setFieldRequests((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
-        staffAudioService.playSuccessChime();
         showToast(
           'success',
           'ĐÃ PHÁT TÍN HIỆU HIỆN TRƯỜNG',
@@ -309,7 +308,6 @@ export const useStaffMission = ({
       try {
         const updated = await fieldRequestService.cancel(requestId, note);
         setFieldRequests((prev) => prev.map((r) => (r.id === requestId ? updated : r)));
-        staffAudioService.playSuccessChime();
         showToast('info', 'ĐÃ HỦY YÊU CẦU', 'Đã hủy yêu cầu hỗ trợ hiện trường thành công.');
         return true;
       } catch (err: any) {
@@ -384,7 +382,6 @@ export const useStaffMission = ({
       try {
         await liveMapService.resolveTrafficJam(hotspotId, note);
         setActiveTrafficTask(null);
-        staffAudioService.playSuccessChime();
         showToast(
           'success',
           'ĐÃ GIẢI TỎA ĐIỂM NGHẼN',
@@ -404,7 +401,6 @@ export const useStaffMission = ({
     async (dto: ReportTrafficHotspotDto): Promise<boolean> => {
       try {
         await liveMapService.reportTrafficHotspot(dto);
-        staffAudioService.playSuccessChime();
         showToast(
           'success',
           'ĐÃ BÁO CÁO ĐIỂM NGHẼN GIAO THÔNG',
@@ -680,7 +676,6 @@ export const useStaffMission = ({
           throw new Error(res.message || 'Không thể tạo sự cố hiện trường.');
         }
 
-        staffAudioService.playSuccessChime();
         const assignmentDto = res.data.assignment;
         const mission = mapAssignmentDtoToMission(
           assignmentDto,
@@ -854,14 +849,12 @@ export const useStaffMission = ({
         });
 
         if (evt.action === 'Acknowledged') {
-          staffAudioService.playPriorityBeep();
           showToastRef.current(
             'info',
             'TỔNG ĐÀI ĐÃ TIẾP NHẬN YÊU CẦU',
             `Điều phối viên đã tiếp nhận yêu cầu ${req.type === 'Backup' ? 'chi viện' : 'hỗ trợ'} của tổ. Đang xử lý.`
           );
         } else if (evt.action === 'Fulfilled') {
-          staffAudioService.playSuccessChime();
           showToastRef.current(
             'success',
             'YÊU CẦU ĐÃ ĐƯỢC ĐÁP ỨNG',
@@ -903,7 +896,6 @@ export const useStaffMission = ({
               ...evt.hotspot,
               taskNotes: evt.notes || undefined,
             });
-            staffAudioService.playPriorityBeep();
             showToastRef.current(
               'warning',
               'NHIỆM VỤ GIẢI TỎA ĐIỂM NGHẼN (MỤC 20)',
@@ -948,7 +940,6 @@ export const useStaffMission = ({
           if (exists) return prev;
           return [supp, ...prev];
         });
-        staffAudioService.playPriorityBeep();
         showToastRef.current(
           'warning',
           'BỔ SUNG THÔNG TIN HIỆN TRƯỜNG (MỤC 21.4)',
@@ -968,7 +959,6 @@ export const useStaffMission = ({
       setActiveMission((prev) => {
         if (!prev || prev.incidentId !== incidentId) return prev;
         if (prev.severity !== nextSeverity) {
-          staffAudioService.playEmergencySiren();
           showToastRef.current(
             'warning',
             'ĐỔI MỨC ĐỘ SỰ CỐ',
@@ -1445,7 +1435,6 @@ export const useStaffMission = ({
           throw new Error(res.message || 'Lỗi khi nghiệm thu phân công.');
         }
 
-        staffAudioService.playSuccessChime();
         setIsReportModalOpen(false);
         resolvedAssignmentIdsRef.current.add(activeMission.id);
         setActiveMission(null);
@@ -1482,7 +1471,6 @@ export const useStaffMission = ({
         closureReport: report,
         completedAt: report.completedAt,
       };
-      staffAudioService.playSuccessChime();
       setIsReportModalOpen(false);
       resolvedAssignmentIdsRef.current.add(activeMission.id);
       setActiveMission(null);
