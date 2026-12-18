@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { incidentService } from '../services/incidentService';
 import { mapboxService } from '../services/mapboxService';
 import type { Incident } from '../types/incident';
-import type { Vehicle, VehicleStatus } from '../types/vehicle';
+import type { Station, Vehicle, VehicleStatus } from '../types/vehicle';
 
 /** Một lộ trình xe → hiện trường, tọa độ [lng, lat] theo chuẩn GeoJSON. */
 export interface DispatchRoute {
@@ -49,7 +49,7 @@ function trimPassedRoute(coordinates: [number, number][], lng: number, lat: numb
  * units[].routeTrajectory, backend tính bằng OSRM từ vị trí xe; xe chưa gửi GPS thì vị trí = trạm của xe).
  * Tải lại khi có xe đổi trạng thái hoặc được giao / hủy giao, và mỗi 30 giây.
  */
-export function useDispatchRoutes(incidents: Incident[], vehicles: Vehicle[]): DispatchRoute[] {
+export function useDispatchRoutes(incidents: Incident[], vehicles: Vehicle[], stations: Station[] = []): DispatchRoute[] {
   const [routes, setRoutes] = useState<DispatchRoute[]>([]);
 
   const movingVehicles = useMemo(
@@ -72,6 +72,7 @@ export function useDispatchRoutes(incidents: Incident[], vehicles: Vehicle[]): D
     }
     let cancelled = false;
     const vehicleById = new Map(movingVehicles.map((v) => [v.id, v]));
+    const stationById = new Map(stations.map((s) => [s.id, s]));
 
     const load = async () => {
       const results = await Promise.allSettled(incidentIds.map((id) => incidentService.getTracking(id)));
@@ -86,14 +87,18 @@ export function useDispatchRoutes(incidents: Incident[], vehicles: Vehicle[]): D
 
             const first = unit.routeTrajectory[0];
             const last = unit.routeTrajectory[unit.routeTrajectory.length - 1];
+            const station = stationById.get(vehicle.stationId);
+            // Khớp với computeVehiclePlacements: xe chưa gửi GPS thật đứng tại trạm, nên tuyến cũng phải xuất phát từ trạm.
+            const markerLat = !vehicle.hasLiveGps && station ? station.lat : vehicle.lat;
+            const markerLng = !vehicle.hasLiveGps && station ? station.lng : vehicle.lng;
             const mismatchWithMarker =
-              Number.isFinite(vehicle.lat) &&
-              Number.isFinite(vehicle.lng) &&
-              (Math.abs(vehicle.lat - first.latitude) > 0.003 || Math.abs(vehicle.lng - first.longitude) > 0.003);
+              Number.isFinite(markerLat) &&
+              Number.isFinite(markerLng) &&
+              (Math.abs(markerLat - first.latitude) > 0.003 || Math.abs(markerLng - first.longitude) > 0.003);
             const isApprox = !!unit.isApproximateRoute || unit.routeTrajectory.length <= 2 || mismatchWithMarker;
             if (isApprox) {
-              const fromLat = mismatchWithMarker ? vehicle.lat : unit.vehicleLat || first.latitude;
-              const fromLng = mismatchWithMarker ? vehicle.lng : unit.vehicleLng || first.longitude;
+              const fromLat = mismatchWithMarker ? markerLat : unit.vehicleLat || first.latitude;
+              const fromLng = mismatchWithMarker ? markerLng : unit.vehicleLng || first.longitude;
               const toLat = trackingData.incidentLat || last.latitude;
               const toLng = trackingData.incidentLng || last.longitude;
               try {
