@@ -160,6 +160,10 @@ body {
   font-family: 'Be Vietnam Pro', 'Inter', system-ui, sans-serif;
 }
 
+.cad-map .mapboxgl-popup {
+  z-index: 20;
+}
+
 .cad-map .mapboxgl-popup-content {
   background: #FFFFFF;
   color: #0F172A;
