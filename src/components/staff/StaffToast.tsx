@@ -67,7 +67,7 @@ export const StaffToastContainer: React.FC<StaffToastContainerProps> = ({ toasts
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed top-4 right-4 z-[10001] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none select-none">
+    <div className="fixed top-3 right-3 z-[10001] flex flex-col gap-1.5 w-72 max-w-[calc(100vw-1.5rem)] pointer-events-none select-none">
       {toasts.map((toast) => {
         const Icon = TOAST_ICONS[toast.type] || BellRing;
         const style = TOAST_STYLES[toast.type] || TOAST_STYLES.info;
@@ -75,25 +75,22 @@ export const StaffToastContainer: React.FC<StaffToastContainerProps> = ({ toasts
         return (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex items-start gap-3 p-3.5 rounded-2xl border-2 ${style.border} ${style.bg} shadow-xl backdrop-blur-md transition-all duration-300 animate-slideInRight`}
+            className={`pointer-events-auto flex items-start gap-2 px-2.5 py-2 rounded-xl border ${style.border} ${style.bg} shadow-md backdrop-blur-md transition-all duration-200 animate-slideInRight`}
           >
-            <div className={`p-2 rounded-xl ${style.badgeBg} ${style.iconColor} shrink-0 mt-0.5`}>
-              <Icon className="w-5 h-5 animate-pulse" />
+            <div className={`p-1 rounded-lg ${style.badgeBg} ${style.iconColor} shrink-0 mt-0.5`}>
+              <Icon className="w-3.5 h-3.5" />
             </div>
 
-            <div className="flex-1 min-w-0 pr-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className={`text-[10px] font-mono font-black uppercase tracking-wider ${style.badgeText}`}>
-                  {toast.type === 'warning' ? 'CẢNH BÁO KHẨN' : toast.type.toUpperCase()}
-                </span>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-1.5">
+                <h4 className="text-xs font-bold text-slate-900 leading-tight truncate">
+                  {toast.title}
+                </h4>
                 {toast.timestamp && (
-                  <span className="text-[10px] font-mono text-slate-400">{toast.timestamp}</span>
+                  <span className="text-[10px] font-mono text-slate-400 shrink-0">{toast.timestamp}</span>
                 )}
               </div>
-              <h4 className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5 leading-snug break-words">
-                {toast.title}
-              </h4>
-              <p className="text-xs text-slate-600 mt-1 leading-relaxed break-words">
+              <p className="text-[11px] text-slate-600 mt-0.5 leading-snug line-clamp-2 break-words">
                 {toast.message}
               </p>
             </div>
@@ -101,7 +98,7 @@ export const StaffToastContainer: React.FC<StaffToastContainerProps> = ({ toasts
             <button
               type="button"
               onClick={() => onDismiss(toast.id)}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0 cursor-pointer"
+              className="p-0.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0 cursor-pointer"
               aria-label="Đóng thông báo"
             >
               <X className="w-3.5 h-3.5" />

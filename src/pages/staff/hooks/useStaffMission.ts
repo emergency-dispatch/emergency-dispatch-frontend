@@ -140,13 +140,27 @@ export const useStaffMission = ({
 
   // Toast notification state
   const [toasts, setToasts] = useState<StaffToastMessage[]>([]);
+  const recentToastAtRef = useRef<Map<string, number>>(new Map());
+  const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const dismissToast = useCallback((id: string) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
   const showToast = useCallback((type: StaffToastType, title: string, message: string) => {
-    const id = `toast-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const key = `${type}:${title}:${message}`;
+    const now = Date.now();
+    const lastShown = recentToastAtRef.current.get(key);
+    // Chặn lặp lại thông báo cũ trong vòng 8 giây (SignalR echo / nhiều sự kiện cùng lúc).
+    if (lastShown && now - lastShown < 8000) return;
+    recentToastAtRef.current.set(key, now);
+
+    const id = `toast-${now}-${Math.random().toString(36).substring(2, 7)}`;
     const newToast: StaffToastMessage = {
       id,
       type,
@@ -155,11 +169,17 @@ export const useStaffMission = ({
       timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
     };
 
-    setToasts((prev) => [...prev.slice(-4), newToast]);
+    // Giữ tối đa 2 thông báo trên màn hình để không che bản đồ; thay thế nếu trùng nội dung đang hiển thị.
+    setToasts((prev) => [
+      ...prev.filter((t) => `${t.type}:${t.title}:${t.message}` !== key).slice(-1),
+      newToast,
+    ]);
 
-    setTimeout(() => {
+    const timer = setTimeout(() => {
+      toastTimersRef.current.delete(id);
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 5000);
+    }, 4000);
+    toastTimersRef.current.set(id, timer);
   }, []);
 
   const showToastRef = useRef(showToast);
@@ -768,20 +788,7 @@ export const useStaffMission = ({
       setIsAlertOpen(true);
       onNavigateTabRef.current?.('mission');
 
-      if (mapped.isAiDispatched) {
-        showToastRef.current(
-          'warning',
-          'LỆNH TỰ ĐIỀU ĐỘNG TỪ AI',
-          `Hệ thống AI tự động điều phối theo quy tắc khẩn cấp — Sự cố: ${assignmentDto.incidentTitle || 'Nhiệm vụ tác chiến'}`
-        );
-      } else {
-        showToastRef.current(
-          'warning',
-          'LỆNH ĐIỀU ĐỘNG TỔNG ĐÀI CAD',
-          `Điều phối: ${incDetails?.verifiedByName || 'Điều phối viên CAD'} — Sự cố: ${assignmentDto.incidentTitle || 'Nhiệm vụ tác chiến'}`
-        );
-      }
-
+      // Modal báo động toàn màn hình đã mở → không cần chồng thêm toast lớn lên trên.
       fetchMyAssignments(true);
       if (activeIncidentIdRef.current && isGuid(activeIncidentIdRef.current)) {
         fetchIncidentAssignments(activeIncidentIdRef.current);
@@ -791,15 +798,21 @@ export const useStaffMission = ({
     const unsubStatus = incidentHubService.onAssignmentStatus((updatedAssignment) => {
       if (updatedAssignment) {
         const nextStatus = updatedAssignment.status;
+        const plate = updatedAssignment.rescueUnit?.plateNumber;
+        const isOwnUnit =
+          !!vehicleIdRef.current && updatedAssignment.rescueUnitId === vehicleIdRef.current;
+
         if (nextStatus === 'Completed') {
           resolvedAssignmentIdsRef.current.add(updatedAssignment.id);
           setIsReportModalOpen(false);
           setActiveMission(null);
-          showToastRef.current(
-            'success',
-            'TỔ ĐÃ HOÀN TẤT NGHIỆM THU',
-            `Đồng đội trong tổ đã hoàn tất báo cáo và đóng ca nhiệm vụ (Xe ${updatedAssignment.rescueUnit?.plateNumber || ''}).`
-          );
+          if (!isOwnUnit) {
+            showToastRef.current(
+              'success',
+              'TỔ ĐÃ HOÀN TẤT NGHIỆM THU',
+              `Đồng đội đã hoàn tất và đóng ca${plate ? ` (Xe ${plate})` : ''}.`
+            );
+          }
         } else if (nextStatus === 'Accepted' || nextStatus === 'EnRoute' || nextStatus === 'OnScene') {
           // Tự động đóng modal báo động và tắt còi hú nếu một đồng đội khác trong tổ đã bấm nhận việc
           if (nextStatus === 'Accepted') {
@@ -807,16 +820,19 @@ export const useStaffMission = ({
             setIsAlertOpen(false);
             setPendingMission(null);
           }
-          const statusTextMap: Record<string, string> = {
-            Accepted: 'Đã tiếp nhận phân công',
-            EnRoute: 'Xe đang trên đường di chuyển',
-            OnScene: 'Đã tiếp cận hiện trường tác chiến',
-          };
-          showToastRef.current(
-            'info',
-            'ĐỒNG BỘ TIẾN ĐỘ TỔ TRỰC',
-            `Đồng đội đã cập nhật: ${statusTextMap[nextStatus] || nextStatus} (Xe ${updatedAssignment.rescueUnit?.plateNumber || ''}).`
-          );
+          // Chỉ báo khi đồng đội ở xe khác cập nhật (có biển số), tránh echo lại thao tác của chính mình hoặc `(Xe )`.
+          if (!isOwnUnit && plate) {
+            const statusTextMap: Record<string, string> = {
+              Accepted: 'Đã tiếp nhận phân công',
+              EnRoute: 'Đang di chuyển tới hiện trường',
+              OnScene: 'Đã tiếp cận hiện trường',
+            };
+            showToastRef.current(
+              'info',
+              'ĐỒNG BỘ TIẾN ĐỘ TỔ TRỰC',
+              `${statusTextMap[nextStatus] || nextStatus} (Xe ${plate}).`
+            );
+          }
         }
       }
       fetchMyAssignments(true);
@@ -944,18 +960,24 @@ export const useStaffMission = ({
     );
 
     // Cảnh báo đổi mức độ sự cố: Nếu Operator nâng/điều chỉnh mức độ (SignalR: ReceiveIncidentUpdate / ReceiveIncidentStatus)
+    const normalizeSeverity = (value: unknown): number | null => {
+      if (typeof value === 'number' && Number.isFinite(value)) return value;
+      const match = String(value ?? '').match(/(\d+)/);
+      return match ? Number(match[1]) : null;
+    };
     const handleSeverityChanged = (incidentId: string, newSeverity: any) => {
-      if (!incidentId || !newSeverity) return;
+      const nextSeverity = normalizeSeverity(newSeverity);
+      if (!incidentId || nextSeverity === null) return;
       setActiveMission((prev) => {
         if (!prev || prev.incidentId !== incidentId) return prev;
-        if (prev.severity !== newSeverity) {
+        if (prev.severity !== nextSeverity) {
           staffAudioService.playEmergencySiren();
           showToastRef.current(
             'warning',
-            'CẢNH BÁO: ĐỔI MỨC ĐỔ SỰ CỐ',
-            `Tổng đài CAD đã điều chỉnh mức độ sự cố: Cấp độ ${prev.severity} ➔ Cấp độ ${newSeverity}`
+            'ĐỔI MỨC ĐỘ SỰ CỐ',
+            `Tổng đài điều chỉnh mức độ: Cấp ${prev.severity} ➔ Cấp ${nextSeverity}`
           );
-          return { ...prev, severity: newSeverity };
+          return { ...prev, severity: nextSeverity };
         }
         return prev;
       });
