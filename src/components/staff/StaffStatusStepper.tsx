@@ -144,7 +144,7 @@ export const StaffStatusStepper: React.FC<StaffStatusStepperProps> = ({
       </div>
 
       {/* 4-Step Visual Progress Bar - Forward Only */}
-      <div className="grid grid-cols-4 gap-1.5 sm:gap-2 relative">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2 relative">
         {STEPS.map((step, idx) => {
           const Icon = step.icon;
           const isDone = idx < currentIndex;
