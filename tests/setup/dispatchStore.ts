@@ -52,6 +52,7 @@ export function makeDispatchStore(overrides: Partial<DispatchStore> = {}): Dispa
     releaseIncident: vi.fn(),
     createOperatorIncident: vi.fn(() => Promise.resolve({ ok: true, incidentId: 'new', dispatchSucceeded: null })),
     operatorNotesOf: vi.fn(() => null),
+    incidentGoneReason: vi.fn(() => null),
     revealReporterPhone: vi.fn(() => Promise.resolve('0981234567')),
     assignTeams: vi.fn(ok),
     cancelAssignment: vi.fn(ok),

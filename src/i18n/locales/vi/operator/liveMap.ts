@@ -71,7 +71,13 @@ export const liveMapVi = {
   },
   // Thẩm định ca chờ duyệt (drawer của Hàng đợi; key giữ tên cũ).
   triage: {
-    gone: 'Ca bạn đang mở không còn chờ thẩm định (đã hủy, đã gộp, AI đã tự điều phối hoặc đã có người xử lý).',
+    gone: 'Ca {{code}} không còn chờ thẩm định.',
+    goneAutoDispatched: 'AI đã tự điều phối ca {{code}}. Xem ở tab "AI đã điều phối".',
+    goneApproved: 'Ca {{code}} đã được duyệt và chuyển sang điều phối.',
+    goneCompleted: 'Ca {{code}} đã hoàn tất.',
+    goneCancelled: 'Ca {{code}} đã bị hủy.',
+    goneLinked: 'Ca {{code}} đã được gộp vào một sự cố khác (báo cáo trùng).',
+    goneTransferred: 'Ca {{code}} đã được chuyển sang trạm khác.',
     leaveTitle: 'Rời ca đang thẩm định?',
     leavePrompt: 'Bạn đang nhập dở (ghi chú, lý do hủy hoặc chuyển trạm…). Rời ca này thì nội dung chưa lưu sẽ mất.',
     leave: 'Rời ca',

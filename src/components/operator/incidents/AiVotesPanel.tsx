@@ -115,7 +115,9 @@ export const AiVotesPanel: React.FC<{
           <ul className="divide-y divide-slate-100">
             {otherModels.map((item) => (
               <li key={`${item.model}-${item.probabilitySource}`} className="px-3 py-2 space-y-1.5">
-                <span className="font-semibold text-slate-800 break-words">{aiVoteModelName(item.model)}</span>
+                <span title={item.probabilitySource || undefined} className="block font-semibold text-slate-800 break-words">
+                  {aiVoteModelName(item.model)}
+                </span>
                 <ProbabilityDistributionBars probabilities={item.incidentTypeProbabilities} />
               </li>
             ))}

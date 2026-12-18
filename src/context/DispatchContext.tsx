@@ -347,6 +347,9 @@ export interface AssignOptions {
 /** `notice`: câu backend trả khi thành công mà Operator cần biết hệ quả (VD thu hồi lượt cuối → sự cố tự đóng). */
 export type ActionResult = { ok: boolean; message?: string; notice?: string };
 
+/** Lý do một ca rời bảng (store gỡ DTO nên không còn trạng thái để xem) — để báo đúng trạng thái khi ca đang mở biến mất. */
+export type IncidentGoneReason = 'cancelled' | 'linked' | 'transferred';
+
 /** Kết quả Operator tự tạo sự cố: `errors` = lỗi kiểm tra từng trường backend trả kèm HTTP 400. */
 export type CreateIncidentResult =
   | { ok: true; incidentId: string; message?: string; dispatchSucceeded: boolean | null; dispatchMessage?: string | null }
@@ -489,6 +492,8 @@ interface DispatchContextValue {
   createOperatorIncident: (dto: CreateOperatorIncidentDto) => Promise<CreateIncidentResult>;
   /** Ghi chú của Operator: nội dung tin báo (ca Operator tạo) hoặc căn cứ lúc duyệt; null = không có. */
   operatorNotesOf: (id: string) => string | null;
+  /** Ca đã bị gỡ khỏi bảng vì hủy / gộp / chuyển trạm; null = không rõ (vẫn còn trên bảng hoặc mất qua lần tải lại). */
+  incidentGoneReason: (id: string) => IncidentGoneReason | null;
   /** Số điện thoại đầy đủ (backend ghi vết), null nếu thất bại. */
   revealReporterPhone: (id: string) => Promise<string | null>;
   /**
@@ -788,7 +793,16 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [highlight, pushOperatorAlert]);
 
+  // Ghi lý do khi gỡ ca khỏi bảng (DTO bị xóa nên sau đó không còn trạng thái để tra).
+  const goneReasonsRef = useRef<Map<string, IncidentGoneReason>>(new Map());
+  const incidentGoneReason = useCallback((id: string) => goneReasonsRef.current.get(id) ?? null, []);
+
   const upsertIncidents = useCallback((dtos: IncidentResponseDto[]) => {
+    dtos.forEach((dto) => {
+      if (dto.status === 'Cancelled') goneReasonsRef.current.set(dto.id, 'cancelled');
+      else if (dto.status === 'Linked') goneReasonsRef.current.set(dto.id, 'linked');
+      else goneReasonsRef.current.delete(dto.id);
+    });
     // Bản rút gọn luôn có linkedReportCount = 0 → không đem so (nếu không, bản đầy đủ kế tiếp bị báo nhầm "gộp thêm").
     trackLinkedCounts(dtos.filter((dto) => !isSlimIncidentDto(incidentDtosRef.current.get(dto.id), dto)));
     setIncidentDtos((prev) => {
@@ -1235,6 +1249,7 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return;
         }
         // Trạm cũ bỏ sự cố khỏi danh sách.
+        goneReasonsRef.current.set(evt.incidentId, 'transferred');
         removeIncident(evt.incidentId);
         pushOperatorAlert(
           {
@@ -2136,6 +2151,7 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         releaseIncident,
         createOperatorIncident,
         operatorNotesOf,
+        incidentGoneReason,
         revealReporterPhone,
         cancelAssignment,
         dismissResponseNotice,

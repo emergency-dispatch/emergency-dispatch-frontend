@@ -18,7 +18,7 @@ import { useTranslation } from '../i18n';
  * Rời ca (đóng drawer, mở ca khác qua thông báo) khi đang nhập dở thì hỏi lại (`requestLeave`).
  */
 export function useIncidentTriage({ onApproved }: { onApproved: (incidentId: string) => void }) {
-  const { incidents, stations, approveIncident, rejectIncident, transferIncident } = useDispatchStore();
+  const { incidents, stations, approveIncident, rejectIncident, transferIncident, incidentGoneReason } = useDispatchStore();
   const { t } = useTranslation();
   const [openId, setOpenId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -70,12 +70,34 @@ export function useIncidentTriage({ onApproved }: { onApproved: (incidentId: str
     action?.();
   };
 
+  // Mã ca lần cuối còn thấy: ca bị hủy / gộp / chuyển trạm thì store đã gỡ, không còn để lấy mã.
+  const lastCodeRef = useRef<{ id: string; code: string } | null>(null);
+  if (incident) lastCodeRef.current = { id: incident.id, code: incident.code };
+
+  /** Câu báo đúng trạng thái mới của ca (trước đây một câu liệt kê mọi khả năng). */
+  const goneMessage = (id: string) => {
+    const now = incidents.find((i) => i.id === id);
+    const code = now?.code || (lastCodeRef.current?.id === id ? lastCodeRef.current.code : '') || '—';
+    if (now?.status === 'approved') {
+      return now.autoDispatch?.state === 'Dispatched'
+        ? t('liveMap.triage.goneAutoDispatched', { code })
+        : t('liveMap.triage.goneApproved', { code });
+    }
+    if (now?.status === 'completed') return t('liveMap.triage.goneCompleted', { code });
+    const reason = incidentGoneReason(id);
+    if (reason === 'cancelled') return t('liveMap.triage.goneCancelled', { code });
+    if (reason === 'linked') return t('liveMap.triage.goneLinked', { code });
+    if (reason === 'transferred') return t('liveMap.triage.goneTransferred', { code });
+    return t('liveMap.triage.gone', { code });
+  };
+
   // Ca không còn chờ thẩm định (người dân hủy, người khác xử lý, bị gộp, AI điều) → đóng drawer, về danh sách.
   const vanished = !!openId && !incident;
   useEffect(() => {
     if (!vanished || submitting) return;
+    const message = goneMessage(openId!);
     moveTo(null);
-    showToast(t('liveMap.triage.gone'), { kind: 'info', long: true });
+    showToast(message, { kind: 'info', long: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vanished, submitting]);
 

@@ -93,16 +93,13 @@ export const AiProbabilitiesPanel: React.FC<{
         <ul className="divide-y divide-slate-100 text-xs">
           {valid.map((item) => (
             <li key={`${item.model}-${item.probabilitySource}`} className="px-3 py-2 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-800 min-w-0 break-words">
-                  {aiVoteModelName(item.model)}
-                </span>
-                {item.probabilitySource && (
-                  <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400 shrink-0">
-                    {item.probabilitySource}
-                  </span>
-                )}
-              </div>
+              {/* Nguồn tính % (VD logprob-label-sequence) là thuật ngữ kỹ thuật → chỉ để trong tooltip để tra cứu. */}
+              <span
+                title={item.probabilitySource || undefined}
+                className="block font-semibold text-slate-800 min-w-0 break-words"
+              >
+                {aiVoteModelName(item.model)}
+              </span>
               {item.incidentTypeProbabilities && (
                 <ProbabilityDistributionBars probabilities={item.incidentTypeProbabilities} />
               )}
