@@ -112,9 +112,9 @@ export const StaffStandbyView: React.FC<StaffStandbyViewProps> = ({
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Vị trí mặc định: Tọa độ trạm PCCC Khu Công nghệ cao TP.HCM hoặc vị trí kíp xe
-  const standbyLat = serviceArea?.centerLat || 10.8452;
-  const standbyLng = serviceArea?.centerLng || 106.7955;
+  // Vị trí trạm thực tế của Staff (khớp với bản đồ Operator), fallback về tâm vùng phục vụ nếu chưa tải xong trạm.
+  const standbyLat = profile.stationLat ?? serviceArea?.centerLat ?? 10.8452;
+  const standbyLng = profile.stationLng ?? serviceArea?.centerLng ?? 106.7955;
 
   const serviceAreaRef = React.useRef<ServiceAreaDto | null | undefined>(serviceArea);
   serviceAreaRef.current = serviceArea;
@@ -261,6 +261,16 @@ export const StaffStandbyView: React.FC<StaffStandbyViewProps> = ({
       mapRef.current = null;
     };
   }, []);
+
+  // Cập nhật vị trí marker & tâm bản đồ khi tải được tọa độ trạm thật của Staff
+  useEffect(() => {
+    if (stationMarkerRef.current) {
+      stationMarkerRef.current.setLngLat([standbyLng, standbyLat]);
+    }
+    if (mapRef.current) {
+      mapRef.current.jumpTo({ center: [standbyLng, standbyLat] });
+    }
+  }, [standbyLat, standbyLng]);
 
   // Cập nhật Service Area khi prop thay đổi
   useEffect(() => {

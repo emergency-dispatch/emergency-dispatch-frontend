@@ -3,6 +3,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { mockStaffProfile } from '../../../data/staffMock';
 import type { StaffProfile } from '../../../types/staff';
 import { userService } from '../../../services/userService';
+import { liveMapService } from '../../../services/liveMapService';
 
 export const useStaffProfile = () => {
   const { user, refreshProfile } = useAuth();
@@ -32,6 +33,8 @@ export const useStaffProfile = () => {
       let vehicleId: string | undefined;
       let teamName: string | undefined;
       let crewRole: string | undefined;
+      let stationLat: number | undefined;
+      let stationLng: number | undefined;
 
       try {
         const teamRes = await userService.getMyTeam();
@@ -47,6 +50,29 @@ export const useStaffProfile = () => {
         // Fallback
       }
 
+      const targetStationId = userData?.stationId || user?.stationId;
+      if (targetStationId) {
+        try {
+          const station = await liveMapService.getStation(targetStationId);
+          if (Number.isFinite(station?.latitude) && Number.isFinite(station?.longitude)) {
+            stationLat = station.latitude;
+            stationLng = station.longitude;
+          }
+        } catch {
+          // Fallback to stations list if single station endpoint fails
+          try {
+            const allStations = await liveMapService.getStations();
+            const matched = allStations.find((s) => s.id === targetStationId);
+            if (matched && Number.isFinite(matched.lat) && Number.isFinite(matched.lng)) {
+              stationLat = matched.lat;
+              stationLng = matched.lng;
+            }
+          } catch {
+            // Keep default fallback
+          }
+        }
+      }
+
       setProfile((prev) => ({
         ...prev,
         ...(userData ? {
@@ -60,6 +86,8 @@ export const useStaffProfile = () => {
             ? `ED-${userData.citizenIdNumber.slice(-4)}`
             : (userData.id ? `ED-${userData.id.slice(-4).toUpperCase()}` : prev.badgeNumber),
         } : {}),
+        stationLat: stationLat ?? prev.stationLat,
+        stationLng: stationLng ?? prev.stationLng,
         vehiclePlate: vehiclePlate || prev.vehiclePlate,
         vehicleId: vehicleId || prev.vehicleId,
         teamPlates: teamPlates.length > 0 ? teamPlates : prev.teamPlates,

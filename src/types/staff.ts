@@ -106,6 +106,8 @@ export interface StaffProfile {
   role: string;
   badgeNumber: string;
   stationName: string;
+  stationLat?: number;
+  stationLng?: number;
   vehiclePlate: string;
   vehicleType: VehicleType;
   teamName?: string;
@@ -138,6 +140,8 @@ export interface ShiftScheduleItem {
   startTime: string;
   endTime: string;
   stationName: string;
+  stationLat?: number;
+  stationLng?: number;
   vehiclePlate: string;
   role: string;
   teamMembers: {
