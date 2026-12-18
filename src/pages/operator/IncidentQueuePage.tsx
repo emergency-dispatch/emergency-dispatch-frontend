@@ -63,14 +63,18 @@ export const IncidentQueuePage: React.FC = () => {
   // Ca chờ người duyệt (bỏ ca AI đang phân tích / điều phối), cùng thứ tự tab "Cần bạn xử lý": leo thang trước, còn lại giữ
   // thứ tự ưu tiên của store — dùng cho nút "Ca tiếp theo" sau khi giao đủ tổ.
   const pendingTriage = usePendingTriage();
+  // Ca AI đang phân tích / điều phối (tab "AI đang phân tích").
+  const aiWorkingIds = useMemo(
+    () => new Set(pendingTriage.items.filter(isAiWorkingUnheld).map((item) => item.incident.id)),
+    [pendingTriage.items],
+  );
   const humanQueue = useMemo(() => {
-    const aiIds = new Set(pendingTriage.items.filter(isAiWorkingUnheld).map((item) => item.incident.id));
-    const human = pendingIncidents.filter((inc) => !aiIds.has(inc.id));
+    const human = pendingIncidents.filter((inc) => !aiWorkingIds.has(inc.id));
     return [
       ...human.filter((inc) => escalatedIncidentIds.has(inc.id)),
       ...human.filter((inc) => !escalatedIncidentIds.has(inc.id)),
     ];
-  }, [pendingIncidents, pendingTriage.items, escalatedIncidentIds]);
+  }, [pendingIncidents, aiWorkingIds, escalatedIncidentIds]);
   // §31.E: xem nhanh ca AI đã điều phối (drawer chỉ xem). Ca rời danh sách (hoàn tất / hủy) → tự đóng.
   const [previewId, setPreviewId] = useState<string | null>(null);
   // §31.E: ca AI đã tự điều phối, còn đang xử lý — tab giám sát "AI đã điều phối".
@@ -116,6 +120,9 @@ export const IncidentQueuePage: React.FC = () => {
     if (!openKey || openedFromState === openKey) return;
     if (!pendingIncidents.some((inc) => inc.id === openIncidentId)) return;
     setOpenedFromState(openKey);
+    // Tab danh sách theo đúng ca được mở: "Mở ca" ở dải AI / marker AI → ca AI đang làm nằm ở tab "AI đang phân tích",
+    // trước đây luôn giữ "Cần bạn xử lý" nên gạch chân sai tab.
+    setQueueTab(aiWorkingIds.has(openIncidentId!) ? 'ai' : 'human');
     setDrawerTab(requestedDrawerTab ? { id: openIncidentId!, tab: requestedDrawerTab } : null);
     handleSelect(openIncidentId!);
     // eslint-disable-next-line react-hooks/exhaustive-deps
