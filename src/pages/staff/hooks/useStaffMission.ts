@@ -11,7 +11,7 @@ import { staffAudioService } from '../../../services/staffAudioService';
 import { routingService, type RouteResult } from '../../../services/routingService';
 import { mediaService } from '../../../services/mediaService';
 import { liveMapService, type TrafficTaskEventDto, type ReportTrafficHotspotDto, type ServiceAreaDto } from '../../../services/liveMapService';
-import { DEFAULT_SERVICE_AREA, getCachedServiceArea, cacheServiceArea } from '../../../utils/serviceArea';
+import { DEFAULT_SERVICE_AREA, getCachedServiceArea, cacheServiceArea, haversineDistanceKm } from '../../../utils/serviceArea';
 import type { ActiveTrafficTask } from '../../../components/staff/StaffTrafficTaskCard';
 import type { FieldRequestDto, CreateFieldRequestDto, FieldRequestEventDto } from '../../../types/fieldRequest';
 import type { IncidentSupplementDto } from '../../../types/incident';
@@ -32,6 +32,10 @@ const STATUS_PRIORITY: Record<MissionStatus, number> = {
 };
 
 const COORD_EPSILON = 0.00003; // ~3 meters
+// Chặn GPS trình duyệt ở tỉnh khác (khi test trên máy tính) kéo xe lệch khỏi khu vực sự cố trên bản đồ Operator.
+const MAX_PLAUSIBLE_GPS_KM = 50;
+const isPlausibleGps = (lat: number, lng: number, refLat: number, refLng: number) =>
+  Number.isFinite(lat) && Number.isFinite(lng) && haversineDistanceKm(lat, lng, refLat, refLng) <= MAX_PLAUSIBLE_GPS_KM;
 
 const areCoordsClose = (lat1: number, lng1: number, lat2: number, lng2: number): boolean =>
   Math.abs(lat1 - lat2) <= COORD_EPSILON && Math.abs(lng1 - lng2) <= COORD_EPSILON;
@@ -444,17 +448,11 @@ export const useStaffMission = ({
             if (activeDto) {
               const incLat = activeDto.incidentLat || 10.8441;
               const incLng = activeDto.incidentLng || 106.8089;
-              if (!deviceCoordsRef.current) {
-                const pos = await getCurrentDevicePosition(2500);
-                if (pos?.coords) {
-                  deviceCoordsRef.current = {
-                    lat: pos.coords.latitude,
-                    lng: pos.coords.longitude,
-                  };
-                }
-              }
-              const vehLat = deviceCoordsRef.current?.lat ?? (activeDto.rescueUnit?.currentLat || incLat - 0.006);
-              const vehLng = deviceCoordsRef.current?.lng ?? (activeDto.rescueUnit?.currentLng || incLng - 0.006);
+              // Ưu tiên tọa độ xe từ backend (đồng bộ với Operator); chỉ fallback sang GPS thiết bị khi backend chưa có hoặc xe đang chạy gần khu vực sự cố.
+              const unitLat = activeDto.rescueUnit?.currentLat;
+              const unitLng = activeDto.rescueUnit?.currentLng;
+              const vehLat = unitLat || incLat - 0.006;
+              const vehLng = unitLng || incLng - 0.006;
 
               let incDetails: {
                 code?: string | null;
@@ -716,7 +714,7 @@ export const useStaffMission = ({
         );
 
         // Background sync assignments
-        fetchMyAssignments(true).catch(() => {});
+        fetchMyAssignments(true).catch(() => { });
         return true;
       } catch (err: any) {
         const msg = err?.response?.data?.message || err?.message || 'Không thể gửi báo cáo sự cố hiện trường.';
@@ -960,10 +958,9 @@ export const useStaffMission = ({
     );
 
     // Cảnh báo đổi mức độ sự cố: Nếu Operator nâng/điều chỉnh mức độ (SignalR: ReceiveIncidentUpdate / ReceiveIncidentStatus)
-    const normalizeSeverity = (value: unknown): number | null => {
-      if (typeof value === 'number' && Number.isFinite(value)) return value;
-      const match = String(value ?? '').match(/(\d+)/);
-      return match ? Number(match[1]) : null;
+    const normalizeSeverity = (value: unknown): 1 | 2 | 3 | null => {
+      const n = typeof value === 'number' ? value : Number(String(value ?? '').match(/(\d+)/)?.[1]);
+      return n === 1 || n === 2 || n === 3 ? n : null;
     };
     const handleSeverityChanged = (incidentId: string, newSeverity: any) => {
       const nextSeverity = normalizeSeverity(newSeverity);
@@ -1043,10 +1040,10 @@ export const useStaffMission = ({
     // Đăng ký nhóm sự cố trên SignalR để nhận tiến độ & tọa độ GPS realtime của các xe chi viện
     const subscribe = () => {
       if (incidentHubService.isConnected()) {
-        void incidentHubService.invoke('SubscribeIncident', incidentId).catch(() => {});
+        void incidentHubService.invoke('SubscribeIncident', incidentId).catch(() => { });
       }
       if (trackingHubService.isConnected()) {
-        void trackingHubService.invoke('SubscribeIncident', incidentId).catch(() => {});
+        void trackingHubService.invoke('SubscribeIncident', incidentId).catch(() => { });
       }
     };
     subscribe();
@@ -1061,17 +1058,24 @@ export const useStaffMission = ({
       incidentId?: string | null;
     }>(HubEvents.ReceiveRescueUnitLocation, (loc) => {
       if (!loc?.rescueUnitId || typeof loc.latitude !== 'number' || typeof loc.longitude !== 'number') return;
+      if (activeMissionRef.current?.vehicleId === loc.rescueUnitId) {
+        setActiveMission((prev) => {
+          if (!prev || prev.vehicleId !== loc.rescueUnitId) return prev;
+          if (areCoordsClose(prev.vehicleLat, prev.vehicleLng, loc.latitude!, loc.longitude!)) return prev;
+          return { ...prev, vehicleLat: loc.latitude!, vehicleLng: loc.longitude! };
+        });
+      }
       setIncidentAssignments((prev) =>
         prev.map((a) =>
           a.rescueUnitId === loc.rescueUnitId && a.rescueUnit
             ? {
-                ...a,
-                rescueUnit: {
-                  ...a.rescueUnit,
-                  currentLat: loc.latitude!,
-                  currentLng: loc.longitude!,
-                },
-              }
+              ...a,
+              rescueUnit: {
+                ...a.rescueUnit,
+                currentLat: loc.latitude!,
+                currentLng: loc.longitude!,
+              },
+            }
             : a
         )
       );
@@ -1082,10 +1086,10 @@ export const useStaffMission = ({
       unsubTrkReconnected();
       unsubUnitLocation();
       if (incidentHubService.isConnected()) {
-        void incidentHubService.invoke('UnsubscribeIncident', incidentId).catch(() => {});
+        void incidentHubService.invoke('UnsubscribeIncident', incidentId).catch(() => { });
       }
       if (trackingHubService.isConnected()) {
-        void trackingHubService.invoke('UnsubscribeIncident', incidentId).catch(() => {});
+        void trackingHubService.invoke('UnsubscribeIncident', incidentId).catch(() => { });
       }
     };
   }, [activeMission?.incidentId, fetchFieldRequests, fetchSupplements, fetchIncidentAssignments]);
@@ -1153,10 +1157,10 @@ export const useStaffMission = ({
   }, [activeMission?.incidentLat, activeMission?.incidentLng, activeMission?.vehicleLat, activeMission?.vehicleLng, activeMission?.incidentId]);
 
   // Truyền tọa độ GPS xe định kỳ 3–5 giây qua SignalR UpdateLocation / REST (Mục 4)
-  // Backend tự động gắn IncidentId từ lượt phân công đang hoạt động của xe.
+  // Chỉ gửi khi xe đã xuất phát / tại hiện trường (khớp với mobile & Operator) và bỏ qua GPS lệch quá 50km khi test trên máy tính.
   useEffect(() => {
     if (!activeMission || !activeMission.vehicleId || !isGuid(activeMission.vehicleId)) return;
-    if (activeMission.status === 'completed') return;
+    if (activeMission.status !== 'en_route' && activeMission.status !== 'on_scene') return;
 
     const unitId = activeMission.vehicleId;
     const missionStatus = activeMission.status;
@@ -1165,42 +1169,32 @@ export const useStaffMission = ({
 
     const sendGpsTelemetry = async () => {
       const current = activeMissionRef.current;
-      let lat = current?.vehicleLat;
-      let lng = current?.vehicleLng;
-
       const pos = await getCurrentDevicePosition(3000);
-      if (pos?.coords) {
-        const gpsLat = pos.coords.latitude;
-        const gpsLng = pos.coords.longitude;
-        lat = gpsLat;
-        lng = gpsLng;
-        heading = pos.coords.heading || 0;
-        speed = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : speed;
+      if (!pos?.coords || !current) return;
 
-        const prevDevice = deviceCoordsRef.current;
-        const hasMoved = !prevDevice || !areCoordsClose(prevDevice.lat, prevDevice.lng, gpsLat, gpsLng);
-        deviceCoordsRef.current = { lat: gpsLat, lng: gpsLng };
+      const gpsLat = pos.coords.latitude;
+      const gpsLng = pos.coords.longitude;
+      if (!isPlausibleGps(gpsLat, gpsLng, current.incidentLat, current.incidentLng)) return;
 
-        const needsInitialLock =
-          current &&
-          current.currentStepIndex === 0 &&
-          !areCoordsClose(current.vehicleLat, current.vehicleLng, gpsLat, gpsLng);
+      heading = pos.coords.heading || 0;
+      speed = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : speed;
 
-        if (hasMoved || needsInitialLock) {
-          setActiveMission((prev) => {
-            if (!prev || areCoordsClose(prev.vehicleLat, prev.vehicleLng, gpsLat, gpsLng)) return prev;
-            return {
-              ...prev,
-              vehicleLat: gpsLat,
-              vehicleLng: gpsLng,
-            };
-          });
-        }
+      const prevDevice = deviceCoordsRef.current;
+      const hasMoved = !prevDevice || !areCoordsClose(prevDevice.lat, prevDevice.lng, gpsLat, gpsLng);
+      deviceCoordsRef.current = { lat: gpsLat, lng: gpsLng };
+
+      if (hasMoved || !areCoordsClose(current.vehicleLat, current.vehicleLng, gpsLat, gpsLng)) {
+        setActiveMission((prev) => {
+          if (!prev || areCoordsClose(prev.vehicleLat, prev.vehicleLng, gpsLat, gpsLng)) return prev;
+          return {
+            ...prev,
+            vehicleLat: gpsLat,
+            vehicleLng: gpsLng,
+          };
+        });
       }
 
-      if (typeof lat === 'number' && typeof lng === 'number') {
-        await pushUnitLocation(unitId, lat, lng, heading, speed);
-      }
+      await pushUnitLocation(unitId, gpsLat, gpsLng, heading, speed);
     };
 
     sendGpsTelemetry();
@@ -1506,27 +1500,8 @@ export const useStaffMission = ({
     setIsSubmittingAccept(true);
     alertedAssignmentIdsRef.current.add(pendingMission.id);
 
-    const pos = await getCurrentDevicePosition(3000);
-    if (pos?.coords) {
-      deviceCoordsRef.current = {
-        lat: pos.coords.latitude,
-        lng: pos.coords.longitude,
-      };
-    }
-
-    const currentCoords = deviceCoordsRef.current;
-    const originChanged = Boolean(
-      currentCoords &&
-      !areCoordsClose(pendingMission.vehicleLat, pendingMission.vehicleLng, currentCoords.lat, currentCoords.lng)
-    );
-    const acceptedMission: StaffMission = currentCoords
-      ? {
-          ...pendingMission,
-          vehicleLat: currentCoords.lat,
-          vehicleLng: currentCoords.lng,
-          ...(originChanged ? { routePolyline: [], routeSteps: [] } : {}),
-        }
-      : pendingMission;
+    // Giữ nguyên vị trí xe theo backend/trạm khi mới nhận lệnh (chỉ gửi GPS khi bắt đầu xuất phát) để đồng bộ với Operator.
+    const acceptedMission = pendingMission;
 
     if (isGuid(pendingMission.id)) {
       try {
@@ -1534,15 +1509,6 @@ export const useStaffMission = ({
           status: 'Accepted',
           notes: 'Đội xe đã xác nhận tiếp nhận lệnh điều phối.',
         });
-        if (currentCoords && isGuid(acceptedMission.vehicleId)) {
-          void pushUnitLocation(
-            acceptedMission.vehicleId,
-            currentCoords.lat,
-            currentCoords.lng,
-            pos?.coords?.heading || 0,
-            pos?.coords?.speed ? Math.round(pos.coords.speed * 3.6) : 0
-          );
-        }
         setActiveMission(acceptedMission);
         showToast(
           'success',

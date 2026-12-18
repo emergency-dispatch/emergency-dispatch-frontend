@@ -4,7 +4,6 @@ import 'mapbox-gl/dist/mapbox-gl.css';
 import {
   Compass,
   ExternalLink,
-  Layers,
   LocateFixed,
   Maximize2,
   Minimize2,
@@ -88,7 +87,6 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
   const mapRef = useRef<mapboxgl.Map | null>(null);
 
   const [layerMode, setLayerMode] = useState<MapLayerMode>('satellite');
-  const [isLayerMenuOpen, setIsLayerMenuOpen] = useState<boolean>(false);
   const [is3DMode, setIs3DMode] = useState<boolean>(true);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [mapLoaded, setMapLoaded] = useState<boolean>(false);
@@ -1048,7 +1046,7 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
         <button
           type="button"
           onClick={handleRecenterVehicle}
-          className="p-2.5 rounded-xl bg-white/95 hover:bg-white border border-slate-200 text-red-600 shadow-lg backdrop-blur-md transition-all active:scale-95 cursor-pointer flex items-center justify-center"
+          className="p-2.5 rounded-xl bg-white/95 hover:bg-white border border-slate-200 text-slate-700 hover:text-slate-950 shadow-md backdrop-blur-md transition-all active:scale-95 cursor-pointer flex items-center justify-center"
           title="Định vị tâm xe (Recenter)"
         >
           <LocateFixed className="w-5 h-5" />
@@ -1058,7 +1056,7 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
         <button
           type="button"
           onClick={handleFitRoute}
-          className="p-2.5 rounded-xl bg-white/95 hover:bg-white border border-slate-200 text-slate-700 shadow-lg backdrop-blur-md transition-all active:scale-95 cursor-pointer flex items-center justify-center"
+          className="p-2.5 rounded-xl bg-white/95 hover:bg-white border border-slate-200 text-slate-700 hover:text-slate-950 shadow-md backdrop-blur-md transition-all active:scale-95 cursor-pointer flex items-center justify-center"
           title="Bao quát toàn bộ tuyến đường (Zoom Out)"
         >
           <Route className="w-5 h-5" />
@@ -1068,87 +1066,18 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
         <button
           type="button"
           onClick={handleToggle3D}
-          className={`p-2.5 rounded-xl border shadow-lg backdrop-blur-md transition-all active:scale-95 cursor-pointer flex items-center justify-center font-mono font-bold text-xs ${
+          className={`p-2.5 rounded-xl border shadow-md backdrop-blur-md transition-all active:scale-95 cursor-pointer flex items-center justify-center font-mono font-bold text-xs ${
             is3DMode
-              ? 'bg-red-600 text-white border-red-600 shadow-red-500/20'
+              ? 'bg-slate-900 text-white border-slate-900'
               : 'bg-white/95 hover:bg-white text-slate-700 border-slate-200'
           }`}
-          title={is3DMode ? 'Chuyển về 2D phẳng' : 'Bật góc nghiêng 3D tác chiến'}
+          title={is3DMode ? 'Chuyển về 2D phẳng' : 'Bật góc nghiêng 3D'}
         >
           <Compass className={`w-5 h-5 ${is3DMode ? 'rotate-45 text-white' : ''}`} />
         </button>
 
-        {/* Layer Mode Toggle (Satellite / Dark CAD / Streets) */}
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setIsLayerMenuOpen(!isLayerMenuOpen)}
-            className={`p-2.5 rounded-xl border shadow-lg backdrop-blur-md transition-all active:scale-95 cursor-pointer flex items-center justify-center ${
-              isLayerMenuOpen
-                ? 'bg-red-600 text-white border-red-600 shadow-red-500/20'
-                : 'bg-white/95 hover:bg-white border-slate-200 text-slate-700'
-            }`}
-            title="Đổi lớp bản đồ (Bấm để chọn)"
-          >
-            <Layers className="w-5 h-5" />
-          </button>
-
-          {/* Layer Flyout Menu on Click */}
-          {isLayerMenuOpen && (
-            <div className="absolute right-0 top-0 mt-12 w-48 bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-xl p-1.5 shadow-2xl flex flex-col gap-1 z-30 animate-fadeIn">
-              <button
-                type="button"
-                onClick={() => {
-                  handleSwitchLayer('dark');
-                  setIsLayerMenuOpen(false);
-                }}
-                className={`w-full px-2.5 py-2 rounded-lg text-left text-xs font-mono font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                  layerMode === 'dark'
-                    ? 'bg-red-600 text-white font-bold'
-                    : 'text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <span>🌙 CAD Tác chiến đêm</span>
-                {layerMode === 'dark' && <span className="w-2 h-2 rounded-full bg-white shadow-sm" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  handleSwitchLayer('satellite');
-                  setIsLayerMenuOpen(false);
-                }}
-                className={`w-full px-2.5 py-2 rounded-lg text-left text-xs font-mono font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                  layerMode === 'satellite'
-                    ? 'bg-red-600 text-white font-bold'
-                    : 'text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <span>🛰️ Vệ tinh thực tế</span>
-                {layerMode === 'satellite' && <span className="w-2 h-2 rounded-full bg-white shadow-sm" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  handleSwitchLayer('streets');
-                  setIsLayerMenuOpen(false);
-                }}
-                className={`w-full px-2.5 py-2 rounded-lg text-left text-xs font-mono font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                  layerMode === 'streets'
-                    ? 'bg-red-600 text-white font-bold'
-                    : 'text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <span>🗺️ Bản đồ đường bộ</span>
-                {layerMode === 'streets' && <span className="w-2 h-2 rounded-full bg-white shadow-sm" />}
-              </button>
-            </div>
-          )}
-        </div>
-
         {/* Zoom In / Zoom Out */}
-        <div className="flex flex-col rounded-xl overflow-hidden border border-slate-200 bg-white/95 shadow-lg backdrop-blur-md">
+        <div className="flex flex-col rounded-xl overflow-hidden border border-slate-200 bg-white/95 shadow-md backdrop-blur-md">
           <button
             type="button"
             onClick={handleZoomIn}
@@ -1171,12 +1100,12 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
         <button
           type="button"
           onClick={handleToggleFullscreen}
-          className={`p-2.5 rounded-xl border shadow-lg backdrop-blur-md transition-all active:scale-95 cursor-pointer flex items-center justify-center ${
+          className={`p-2.5 rounded-xl border shadow-md backdrop-blur-md transition-all active:scale-95 cursor-pointer flex items-center justify-center ${
             isFullscreen
-              ? 'bg-red-600 text-white border-red-600 shadow-red-500/30'
+              ? 'bg-slate-900 text-white border-slate-900'
               : 'bg-white/95 hover:bg-white border-slate-200 text-slate-700'
           }`}
-          title={isFullscreen ? 'Thu nhỏ bản đồ (Thoát toàn màn hình)' : 'Phóng to toàn màn hình & bao quát lộ trình'}
+          title={isFullscreen ? 'Thu nhỏ bản đồ (Thoát toàn màn hình)' : 'Phóng to toàn màn hình'}
         >
           {isFullscreen ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
         </button>
@@ -1185,7 +1114,7 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
         <button
           type="button"
           onClick={openGoogleMaps}
-          className="p-2.5 rounded-xl bg-red-600 hover:bg-red-700 border border-red-600 text-white shadow-lg shadow-red-600/30 transition-all active:scale-95 cursor-pointer flex items-center justify-center"
+          className="p-2.5 rounded-xl bg-white/95 hover:bg-white border border-slate-200 text-slate-700 hover:text-slate-950 shadow-md backdrop-blur-md transition-all active:scale-95 cursor-pointer flex items-center justify-center"
           title="Mở chỉ đường Google Maps ngoài"
         >
           <ExternalLink className="w-5 h-5" />
@@ -1194,14 +1123,14 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
 
       {/* Floating Top Header: Telemetry Card + Direct Map Style Switcher Pills (Desktop & Tablet) */}
       <div className="hidden sm:flex absolute top-4 left-4 right-16 sm:right-auto z-10 flex-wrap items-center gap-2 pointer-events-none">
-        <div className="bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-xl px-3 py-2 text-white shadow-xl pointer-events-auto flex items-center gap-3">
-          <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+        <div className="bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl px-3 py-2 text-slate-900 shadow-md pointer-events-auto flex items-center gap-2.5">
+          <div className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
           <div>
-            <div className="text-[10px] font-mono uppercase text-slate-400 leading-none">HỆ THỐNG ĐIỀU HƯỚNG TÁC CHIẾN</div>
-            <div className="text-xs font-mono font-bold text-red-400 mt-0.5 flex items-center gap-2">
+            <div className="text-[10px] font-mono uppercase text-slate-400 leading-none">ĐIỀU HƯỚNG</div>
+            <div className="text-xs font-mono font-bold text-slate-900 mt-0.5 flex items-center gap-1.5">
               <span>{mission.vehiclePlate}</span>
-              <span className="text-slate-500">•</span>
-              <span className="text-white" title={`Mã sự cố đầy đủ: ${mission.incidentId}`}>
+              <span className="text-slate-300">•</span>
+              <span className="text-slate-600" title={`Mã sự cố đầy đủ: ${mission.incidentId}`}>
                 {formatShortId(mission.incidentCode || mission.incidentId)}
               </span>
             </div>
@@ -1209,26 +1138,26 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
         </div>
 
         {mission.trafficJamsOnRoute && mission.trafficJamsOnRoute > 0 ? (
-          <div className="bg-amber-950/90 backdrop-blur-md border border-amber-500/60 rounded-xl px-3 py-1.5 text-amber-200 shadow-xl pointer-events-auto flex items-center gap-1.5 text-xs font-semibold">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>Tuyến đi qua điểm ùn tắc đã xác nhận</span>
+          <div className="bg-white/95 backdrop-blur-md border border-amber-300 rounded-xl px-3 py-1.5 text-amber-800 shadow-md pointer-events-auto flex items-center gap-1.5 text-xs font-semibold">
+            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+            <span>Tuyến đi qua điểm ùn tắc</span>
           </div>
         ) : mission.reroutedAroundTrafficJam ? (
-          <div className="bg-emerald-950/90 backdrop-blur-md border border-emerald-500/60 rounded-xl px-3 py-1.5 text-emerald-200 shadow-xl pointer-events-auto flex items-center gap-1.5 text-xs font-semibold">
-            <Route className="w-4 h-4 text-emerald-400 shrink-0" />
+          <div className="bg-white/95 backdrop-blur-md border border-emerald-300 rounded-xl px-3 py-1.5 text-emerald-800 shadow-md pointer-events-auto flex items-center gap-1.5 text-xs font-semibold">
+            <Route className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>Đã đổi tuyến tránh ùn tắc</span>
           </div>
         ) : null}
 
-        {/* Quick Map Style Switcher Pills (Direct 1-Click UI Change) */}
-        <div className="bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-xl p-0.5 sm:p-1 shadow-xl pointer-events-auto flex items-center gap-1">
+        {/* Quick Map Style Switcher Pills (Satellite / Streets) */}
+        <div className="bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl p-0.5 sm:p-1 shadow-md pointer-events-auto flex items-center gap-1">
           <button
             type="button"
             onClick={() => handleSwitchLayer('satellite')}
-            className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-[10px] sm:text-xs font-mono font-bold transition-all cursor-pointer ${
               layerMode === 'satellite'
-                ? 'bg-red-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
             }`}
             title="Đổi sang ảnh vệ tinh thực tế"
           >
@@ -1237,24 +1166,11 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
 
           <button
             type="button"
-            onClick={() => handleSwitchLayer('dark')}
-            className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-              layerMode === 'dark'
-                ? 'bg-red-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800'
-            }`}
-            title="Đổi sang giao diện CAD tác chiến ban đêm"
-          >
-            <span>CAD TỐI</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => handleSwitchLayer('streets')}
-            className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-[10px] sm:text-xs font-mono font-bold transition-all cursor-pointer ${
               layerMode === 'streets'
-                ? 'bg-red-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
             }`}
             title="Đổi sang bản đồ đường bộ giao thông"
           >
@@ -1275,26 +1191,22 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
                 });
               }
             }}
-            className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 border border-amber-300 text-slate-950 shadow-xl backdrop-blur-md text-xs font-mono font-bold flex items-center gap-1.5 pointer-events-auto cursor-pointer transition-all active:scale-95"
+            className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 shadow-md backdrop-blur-md text-xs font-mono font-bold flex items-center gap-1.5 pointer-events-auto cursor-pointer transition-all active:scale-95"
             title="Bấm để bay camera tới Điểm nghẽn giao thông cần giải tỏa"
           >
-            <Car className="w-3.5 h-3.5 text-slate-950 shrink-0" />
+            <Car className="w-3.5 h-3.5 text-amber-700 shrink-0" />
             <span className="max-w-[140px] truncate">KẸT XE: {activeTrafficTask.title}</span>
           </button>
         )}
       </div>
 
-      {/* Floating Bottom HUD Status Bar (Responsive, No-Overlap) */}
+      {/* Floating Bottom HUD Status Bar (Minimalist) */}
       <div className="hidden sm:flex absolute bottom-5 left-4 right-4 z-10 items-end justify-between pointer-events-none gap-2">
-        {/* Left: Telemetry & Station Geofence Status */}
+        {/* Left: Station Geofence Status */}
         <div className="flex flex-wrap items-center gap-2 pointer-events-auto max-w-[calc(100%-250px)]">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-800 backdrop-blur-md text-xs font-sans text-slate-200 shadow-xl">
-            <Radio className="w-3.5 h-3.5 text-red-500 animate-pulse shrink-0" />
-            <span className="font-bold text-white whitespace-nowrap">
-              TÍN HIỆU ĐỊNH VỊ TRỰC TUYẾN
-            </span>
-            <span className="text-slate-600">|</span>
-            <span className="text-emerald-400 font-bold whitespace-nowrap">KẾT NỐI VỆ TINH TỐT</span>
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/95 border border-slate-200 backdrop-blur-md text-xs font-sans text-slate-700 shadow-md">
+            <Radio className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span className="font-medium whitespace-nowrap">Định vị trực tuyến</span>
           </div>
 
           {geofenceInfo && (
@@ -1308,10 +1220,10 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
                   map.fitBounds(bounds, { padding: 45, duration: 800 });
                 }
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border backdrop-blur-md text-xs font-mono font-bold shadow-xl whitespace-nowrap cursor-pointer active:scale-95 transition-all ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border backdrop-blur-md text-xs font-mono font-semibold shadow-md whitespace-nowrap cursor-pointer active:scale-95 transition-all ${
                 geofenceInfo.isInside
-                  ? 'bg-blue-950/90 text-blue-200 border-blue-700/80 hover:bg-blue-900/90'
-                  : 'bg-amber-950/90 text-amber-200 border-amber-600 animate-pulse hover:bg-amber-900/90'
+                  ? 'bg-white/95 text-slate-700 border-slate-200 hover:bg-slate-50'
+                  : 'bg-amber-50/95 text-amber-900 border-amber-300 hover:bg-amber-100'
               }`}
               title={
                 geofenceInfo.hasPolygon
@@ -1319,8 +1231,8 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
                   : `Khoảng cách đến tâm trạm: ${geofenceInfo.distKm} km • Bán kính phục vụ: ${geofenceInfo.radiusKm} km (Bấm để xem trọn ranh giới)`
               }
             >
-              <Shield className={`w-3.5 h-3.5 shrink-0 ${geofenceInfo.isInside ? 'text-blue-400' : 'text-amber-400'}`} />
-              <span>{geofenceInfo.isInside ? 'TRONG RANH GIỚI TRẠM' : 'NGOÀI RANH GIỚI TRẠM'}</span>
+              <Shield className={`w-3.5 h-3.5 shrink-0 ${geofenceInfo.isInside ? 'text-slate-500' : 'text-amber-600'}`} />
+              <span>{geofenceInfo.isInside ? 'Trong ranh giới trạm' : 'Ngoài ranh giới trạm'}</span>
               <span className="text-[10px] text-slate-400 font-normal">
                 ({geofenceInfo.hasPolygon ? 'Đa giác' : `${geofenceInfo.radiusKm}km`})
               </span>
@@ -1329,12 +1241,11 @@ export const StaffNavigationMap: React.FC<StaffNavigationMapProps> = ({
         </div>
 
         {/* Right: Distance & ETA remaining pill */}
-        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-red-600/95 border border-red-500 text-white backdrop-blur-md text-xs font-mono font-bold shadow-xl shadow-red-600/25 pointer-events-auto shrink-0 whitespace-nowrap ml-auto">
-          <Clock className="w-3.5 h-3.5 text-red-100 shrink-0" />
-          <span>CÒN LẠI:</span>
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-800 text-white backdrop-blur-md text-xs font-mono font-bold shadow-md pointer-events-auto shrink-0 whitespace-nowrap ml-auto">
+          <Clock className="w-3.5 h-3.5 text-slate-300 shrink-0" />
           <span>{remainingMeters > 1000 ? `${(remainingMeters / 1000).toFixed(1)} km` : `${remainingMeters} m`}</span>
-          <span>•</span>
-          <span>~{Math.ceil(remainingSeconds / 60)} PHÚT</span>
+          <span className="text-slate-400">•</span>
+          <span>~{Math.ceil(remainingSeconds / 60)} phút</span>
         </div>
       </div>
     </div>
