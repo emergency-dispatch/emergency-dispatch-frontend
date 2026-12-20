@@ -10,6 +10,7 @@ import { DispatchIncidentList } from '../../components/operator/livemap/Dispatch
 import { DispatchRecommendPanel } from '../../components/operator/livemap/DispatchRecommendPanel';
 import { AssignedVehicleRow, CaseCompletionRow } from '../../components/operator/livemap/CaseAssignments';
 import { CaseTrafficSection } from '../../components/operator/livemap/CaseTrafficSection';
+import { FieldRequestCard } from '../../components/operator/livemap/FieldRequestSection';
 import { ReadyTeamsCard } from '../../components/operator/livemap/ReadyTeamsCard';
 import { countAttentionCases } from '../../components/operator/livemap/caseGroups';
 import { autoDispatchVerdictAt, needsOperator } from '../../components/operator/incidents/autoDispatchVerdict';
@@ -321,6 +322,13 @@ export const LiveMapPage: React.FC = () => {
 
   // Panel trái 2 tầng: ca đang chọn (đã duyệt / đã hoàn tất) → Chi tiết ca; còn lại → Danh sách ca.
   const selectedCase = selectedIncidentId ? incidentsById.get(selectedIncidentId) : undefined;
+  const caseFieldRequests = useMemo(
+    () =>
+      selectedIncidentId
+        ? fieldRequests.filter((r) => r.incidentId === selectedIncidentId && r.id !== servingRequest?.id)
+        : [],
+    [fieldRequests, selectedIncidentId, servingRequest]
+  );
   const showDetail = !!selectedCase && (selectedCase.status === 'approved' || selectedCase.status === 'completed');
   const ownAssignments = selectedCase ? assignmentsByIncident.get(selectedCase.id) : undefined;
   const completion = ownAssignments ? progressOf(groupCompletion(ownAssignments, teamByVehicle)) : null;
@@ -380,6 +388,19 @@ export const LiveMapPage: React.FC = () => {
                     </button>
                   </div>
                 )}
+                {/* §21.2: yêu cầu hiện trường của chính ca này (thông báo "Xem yêu cầu" mở thẳng tới đây) — cùng thẻ với
+                    danh sách: Tiếp nhận → Giao thêm tổ / Xử lý cách khác / Từ chối. Yêu cầu đang đáp ứng đã có khung riêng. */}
+                {caseFieldRequests.map((request) => (
+                  <FieldRequestCard
+                    key={request.id}
+                    request={request}
+                    highlighted={request.id === highlightFieldRequestId}
+                    canAssign={selectedCase.status === 'approved'}
+                    onServe={() => handleServeFieldRequest(request)}
+                    onSelectIncident={() => undefined}
+                    inCase
+                  />
+                ))}
                 {panelNotice && (
                   <div
                     role="status"

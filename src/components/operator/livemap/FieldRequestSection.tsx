@@ -4,24 +4,29 @@ import { useDispatchStore } from '../../../context/DispatchContext';
 import { OVERRIDE_REASON_MIN_LENGTH } from '../../../data/incidentMock';
 import type { FieldRequestDto } from '../../../types/fieldRequest';
 import { useTranslation } from '../../../i18n';
+import { useNow } from '../../../hooks/useNow';
 
 interface FieldRequestCardProps {
   request: FieldRequestDto;
-  now: number;
+  /** Mốc giờ của danh sách cha; bỏ trống (thẻ trong Chi tiết ca) → thẻ tự đếm, khỏi bắt cả trang render lại mỗi giây. */
+  now?: number;
   highlighted: boolean;
   /** Sự cố nằm trên bảng điều phối của trạm mình (trạm phụ trách) → được giao thêm xe theo yêu cầu. */
   canAssign: boolean;
   onServe: () => void;
   onSelectIncident: () => void;
+  /** Thẻ nằm trong Chi tiết ca của chính sự cố đó → bỏ tên sự cố (đã ở tiêu đề panel), chỉ giữ xe · người xin. */
+  inCase?: boolean;
 }
 
-const FieldRequestCard: React.FC<FieldRequestCardProps> = ({
+export const FieldRequestCard: React.FC<FieldRequestCardProps> = ({
   request,
   now,
   highlighted,
   canAssign,
   onServe,
   onSelectIncident,
+  inCase = false,
 }) => {
   const { acknowledgeFieldRequest, fulfillFieldRequest, declineFieldRequest } = useDispatchStore();
   const { t } = useTranslation();
@@ -31,6 +36,8 @@ const FieldRequestCard: React.FC<FieldRequestCardProps> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const tick = useNow(30_000);
+  const current = now ?? tick;
 
   useEffect(() => {
     if (highlighted) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -38,7 +45,7 @@ const FieldRequestCard: React.FC<FieldRequestCardProps> = ({
 
   const isBackup = request.type === 'Backup';
   const isEscalated = !!request.escalatedAt;
-  const ageMinutes = Math.max(0, Math.floor((now - new Date(request.createdAt).getTime()) / 60000));
+  const ageMinutes = Math.max(0, Math.floor((current - new Date(request.createdAt).getTime()) / 60000));
   const noteLength = note.trim().length;
   const declineValid = noteLength >= OVERRIDE_REASON_MIN_LENGTH;
 
@@ -100,12 +107,18 @@ const FieldRequestCard: React.FC<FieldRequestCardProps> = ({
         </div>
       )}
 
-      <button onClick={onSelectIncident} className="block w-full text-left">
-        <p className="text-xs font-semibold text-slate-900 truncate hover:underline">{request.incidentTitle}</p>
-        <p className="text-[10px] text-slate-500 truncate">
+      {inCase ? (
+        <p className="text-[11px] text-slate-600 truncate">
           {t('liveMap.fieldRequests.from', { plate: request.plateNumber ?? '—', name: request.requestedByName ?? '—' })}
         </p>
-      </button>
+      ) : (
+        <button onClick={onSelectIncident} className="block w-full text-left">
+          <p className="text-xs font-semibold text-slate-900 truncate hover:underline">{request.incidentTitle}</p>
+          <p className="text-[10px] text-slate-500 truncate">
+            {t('liveMap.fieldRequests.from', { plate: request.plateNumber ?? '—', name: request.requestedByName ?? '—' })}
+          </p>
+        </button>
+      )}
 
       {request.description && (
         <p className="text-[11px] text-slate-700 leading-snug whitespace-pre-line break-words">{request.description}</p>
