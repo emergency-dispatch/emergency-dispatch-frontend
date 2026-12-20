@@ -51,6 +51,7 @@ export const useStaffProfile = () => {
       }
 
       const targetStationId = userData?.stationId || user?.stationId;
+      const targetStationName = (userData?.stationName || user?.stationName || '').trim().toLowerCase();
       if (targetStationId) {
         try {
           const station = await liveMapService.getStation(targetStationId);
@@ -59,17 +60,21 @@ export const useStaffProfile = () => {
             stationLng = station.longitude;
           }
         } catch {
-          // Fallback to stations list if single station endpoint fails
-          try {
-            const allStations = await liveMapService.getStations();
-            const matched = allStations.find((s) => s.id === targetStationId);
-            if (matched && Number.isFinite(matched.lat) && Number.isFinite(matched.lng)) {
-              stationLat = matched.lat;
-              stationLng = matched.lng;
-            }
-          } catch {
-            // Keep default fallback
+          // Fallback to stations list below
+        }
+      }
+      if ((stationLat === undefined || stationLng === undefined) && (targetStationId || targetStationName)) {
+        try {
+          const allStations = await liveMapService.getStations();
+          const matched =
+            allStations.find((s) => targetStationId && s.id === targetStationId) ??
+            allStations.find((s) => targetStationName && s.name.trim().toLowerCase() === targetStationName);
+          if (matched && Number.isFinite(matched.lat) && Number.isFinite(matched.lng)) {
+            stationLat = matched.lat;
+            stationLng = matched.lng;
           }
+        } catch {
+          // Keep default fallback
         }
       }
 

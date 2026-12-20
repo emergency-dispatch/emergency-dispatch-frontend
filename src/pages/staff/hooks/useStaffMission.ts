@@ -495,13 +495,17 @@ export const useStaffMission = ({
                 routeRes = await routingService.calculateAssignmentRoute(activeDto.id, [vehLat, vehLng], [incLat, incLng]);
               }
 
-              const currentPlate = vehiclePlateRef.current || '51A-114.99';
-              const mapped = {
-                ...mapAssignmentDtoToMission(activeDto, currentPlate, routeRes, incDetails),
-                vehicleLat: vehLat,
-                vehicleLng: vehLng,
-              };
-              setActiveMission((prev) => {
+              // Chặn race condition: nếu nhiệm vụ vừa được nộp nghiệm thu trong lúc fetch đang chờ await, không nạp lại UI nhiệm vụ.
+              if (resolvedAssignmentIdsRef.current.has(activeDto.id)) {
+                setActiveMission(null);
+              } else {
+                const currentPlate = vehiclePlateRef.current || '51A-114.99';
+                const mapped = {
+                  ...mapAssignmentDtoToMission(activeDto, currentPlate, routeRes, incDetails),
+                  vehicleLat: vehLat,
+                  vehicleLng: vehLng,
+                };
+                setActiveMission((prev) => {
                 if (!prev) return mapped;
                 if (prev.id === mapped.id) {
                   const curPriority = STATUS_PRIORITY[prev.status] || 0;
@@ -566,6 +570,7 @@ export const useStaffMission = ({
                   'LỆNH ĐIỀU ĐỘNG TỔNG ĐÀI CAD',
                   `Điều phối: ${incDetails?.verifiedByName || 'Điều phối viên CAD'} - Sự cố: ${activeDto.incidentTitle || 'Nhiệm vụ tác chiến'}`
                 );
+              }
               }
             } else {
               setActiveMission(null);

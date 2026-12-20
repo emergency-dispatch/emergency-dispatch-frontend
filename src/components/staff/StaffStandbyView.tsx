@@ -272,13 +272,10 @@ export const StaffStandbyView: React.FC<StaffStandbyViewProps> = ({
     }
   }, [standbyLat, standbyLng]);
 
-  // Cập nhật Service Area khi prop thay đổi
+  // Cập nhật Service Area khi prop thay đổi (không ghi đè vị trí marker trạm thật về tâm serviceArea)
   useEffect(() => {
     if (mapRef.current) {
       setupServiceAreaLayer(mapRef.current, serviceArea);
-    }
-    if (stationMarkerRef.current && serviceArea?.centerLat && serviceArea?.centerLng) {
-      stationMarkerRef.current.setLngLat([serviceArea.centerLng, serviceArea.centerLat]);
     }
   }, [serviceArea, setupServiceAreaLayer]);
 
