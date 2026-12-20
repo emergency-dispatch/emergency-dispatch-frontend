@@ -159,10 +159,12 @@ export const LoginPage: React.FC = () => {
         },
       });
 
-      google.accounts.id.prompt((notification: { isNotDisplayed: () => boolean; getNotDisplayedReason: () => string }) => {
+      google.accounts.id.prompt((notification: { isNotDisplayed: () => boolean; getNotDisplayedReason: () => string; isSkippedMoment?: () => boolean; getSkippedReason?: () => string }) => {
         if (notification.isNotDisplayed()) {
           setIsLoading(false);
-          setErrorMsg(`Không thể mở cửa sổ Google: ${notification.getNotDisplayedReason()}`);
+          setErrorMsg(`Không thể mở cửa sổ Google (${notification.getNotDisplayedReason()}). Vui lòng tắt trình chặn quảng cáo/cookie bên thứ 3 hoặc tải lại trang.`);
+        } else if (notification.isSkippedMoment?.()) {
+          setIsLoading(false);
         }
       });
     } catch (err) {
