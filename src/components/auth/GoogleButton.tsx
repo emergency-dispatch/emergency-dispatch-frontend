@@ -45,6 +45,7 @@ export const GoogleButton: React.FC<GoogleButtonProps> = ({
           google.accounts.id.initialize({
             client_id: clientId,
             auto_select: false,
+            use_fedcm_for_button: true,
             callback: (response: { credential?: string }) => {
               if (response?.credential) {
                 onSuccessRef.current?.(response.credential);
