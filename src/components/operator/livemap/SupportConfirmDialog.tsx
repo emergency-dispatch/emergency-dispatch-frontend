@@ -70,7 +70,7 @@ export const SupportConfirmDialog: React.FC<SupportConfirmDialogProps> = ({ rows
             autoFocus
             className="px-3 py-2 rounded-md border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
           >
-            {t('liveMap.offPlan.cancel')}
+            {t('liveMap.support.cancel')}
           </button>
           <button onClick={onConfirm} className="px-3 py-2 rounded-md bg-red-600 hover:bg-red-500 text-white text-xs font-bold">
             {totalCount > 1

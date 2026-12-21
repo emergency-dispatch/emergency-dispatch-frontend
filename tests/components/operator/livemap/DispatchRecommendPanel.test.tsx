@@ -148,7 +148,7 @@ describe('DispatchRecommendPanel', () => {
     await userEvent.click(within(card('Tổ Bạn')).getByRole('button', { name: t('liveMap.support.assign') }));
     let dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent(t('liveMap.support.confirmTitle', { station: 'Trạm Bạn' }));
-    await userEvent.click(within(dialog).getByRole('button', { name: t('liveMap.offPlan.cancel') }));
+    await userEvent.click(within(dialog).getByRole('button', { name: t('liveMap.support.cancel') }));
     expect(p.onAssign).not.toHaveBeenCalled();
 
     await userEvent.click(within(card('Tổ Bạn')).getByRole('button', { name: t('liveMap.support.assign') }));

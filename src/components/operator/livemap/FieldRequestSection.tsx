@@ -266,9 +266,10 @@ export const FieldRequestSection: React.FC<FieldRequestSectionProps> = ({
           <Radio className="w-3.5 h-3.5" />
           {t('liveMap.fieldRequests.title')}
           <span className="px-1.5 rounded-full bg-orange-600 text-[10px] text-white font-mono-data">{fieldRequests.length}</span>
+          {/* Số quá hạn ghi bằng chữ: hai huy hiệu số cạnh nhau (tổng + quá hạn) dễ đọc thành lặp số. */}
           {overdueCount > 0 && (
-            <span className="px-1.5 rounded-full bg-red-600 text-[10px] text-white font-mono-data animate-pulse">
-              {overdueCount}
+            <span className="text-[10px] font-semibold text-red-600">
+              {t('liveMap.fieldRequests.overdueCount', { count: overdueCount })}
             </span>
           )}
         </span>

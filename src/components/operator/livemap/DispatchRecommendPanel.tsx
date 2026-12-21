@@ -109,6 +109,8 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
   const [extraReason, setExtraReason] = useState('');
   // Tổ đã tick ở thẻ "Giao thêm tổ" (giao một lệnh cho tất cả).
   const [extraSelection, setExtraSelection] = useState<string[]>([]);
+  // Tổ khác chức năng (mục "Tổ khác đang sẵn sàng") tick trong thẻ "Giao thêm tổ": dùng chung lý do + lệnh của thẻ.
+  const [extraOffPlan, setExtraOffPlan] = useState<TeamAssignTarget[]>([]);
   // Ca đã có xe, không ai từ chối: gợi ý xe chỉ mở khi Operator bấm "Giao thêm xe".
   const [recommendOpen, setRecommendOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -139,6 +141,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
     setExtraMode(false);
     setExtraReason('');
     setExtraSelection([]);
+    setExtraOffPlan([]);
     setRecommendOpen(false);
     setHistoryOpen(false);
     setLinkedOpen(false);
@@ -290,7 +293,8 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
   };
 
   const extraPicked = extraSelection.filter((id) => teams.some((team) => team.teamId === id));
-  const pickedIds = serving ? selectedForRequest : extraPicked;
+  // Thẻ "Giao thêm tổ" đếm cả tổ khác chức năng đã tick (danh sách riêng, không nằm trong `teams`).
+  const pickedIds = serving ? selectedForRequest : [...extraPicked, ...extraOffPlan.map((target) => target.teamId)];
   const pickLimit = serving ? pickMax : Infinity;
   const pickBusy = serving ? requestBusy : !!assigningTeamId;
   const togglePick = (teamId: string) => {
@@ -300,14 +304,22 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
     }
     setExtraSelection((prev) => (prev.includes(teamId) ? prev.filter((id) => id !== teamId) : [...prev, teamId]));
   };
+  // Mỗi tổ một chức năng trong một sự cố → tick chức năng khác của cùng tổ thì thay, tick lại thì bỏ.
+  const toggleOffPlan = (target: TeamAssignTarget) =>
+    setExtraOffPlan((prev) => {
+      const same = prev.find((p) => p.teamId === target.teamId);
+      const rest = prev.filter((p) => p.teamId !== target.teamId);
+      return same?.unitType === target.unitType ? rest : [...rest, target];
+    });
   const exitExtra = () => {
     setExtraMode(false);
     setExtraReason('');
     setExtraSelection([]);
+    setExtraOffPlan([]);
   };
   const handleExtraAssign = async () => {
-    if (!extraFocus || !extraReasonValid || extraPicked.length === 0) return;
-    const targets = teams.filter((team) => extraPicked.includes(team.teamId)).map(targetOf);
+    if (!extraFocus || !extraReasonValid || pickedIds.length === 0) return;
+    const targets = [...teams.filter((team) => extraPicked.includes(team.teamId)).map(targetOf), ...extraOffPlan];
     if (await assignTargets(targets)) exitExtra();
   };
   const assignOptions: AssignOptions | undefined =
@@ -1035,6 +1047,9 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                     onAssign={(target, reason) =>
                       onAssign([target], algorithm, { notes: reason, ...(isFull ? { allowExtraUnits: true } : {}) })
                     }
+                    pick={
+                      extraFocus ? { picked: extraOffPlan, onToggle: toggleOffPlan, disabled: pickBusy } : undefined
+                    }
                   />
                 )}
                 {extraFocus && showSuggestions && !suggestionLoading && !!suggestion && teams.length === 0 && (
@@ -1049,7 +1064,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                     }`}
                   >
                     <span className="text-[10px] font-semibold text-slate-600">
-                      {showSuggestions && teams.length > 0
+                      {showSuggestions && (teams.length > 0 || pickedIds.length > 0)
                         ? serving
                           ? t('liveMap.fieldRequests.selected', { count: pickedIds.length, max: pickMax })
                           : pickedIds.length > 0 && !extraReasonValid
@@ -1066,7 +1081,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                       >
                         {serving ? t('liveMap.fieldRequests.cancelServe') : t('liveMap.recommend.extraBack')}
                       </button>
-                      {showSuggestions && teams.length > 0 && (
+                      {showSuggestions && (teams.length > 0 || pickedIds.length > 0) && (
                         <button
                           onClick={serving ? handleServeRequest : handleExtraAssign}
                           disabled={pickBusy || pickedIds.length === 0 || (extraFocus && !extraReasonValid)}

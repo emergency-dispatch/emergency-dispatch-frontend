@@ -129,7 +129,7 @@ describe('QueueDispatchDrawer – bước "Điều xe" sau khi duyệt (FR-OP-04
     await userEvent.click(within(teamCard('Tổ Bạn')).getByRole('button', { name: t('liveMap.recommend.assign') }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent(t('liveMap.support.confirmTitle', { station: 'Trạm Bạn' }));
-    await userEvent.click(within(dialog).getByRole('button', { name: t('liveMap.offPlan.cancel') }));
+    await userEvent.click(within(dialog).getByRole('button', { name: t('liveMap.support.cancel') }));
     expect(mockStore.current.assignTeams).not.toHaveBeenCalled();
   });
 

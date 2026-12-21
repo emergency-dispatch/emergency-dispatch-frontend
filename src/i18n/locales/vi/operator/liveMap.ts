@@ -373,6 +373,7 @@ export const liveMapVi = {
     from: '{{plate}} · {{name}}',
     age: '{{count}} phút trước',
     overdue: 'Quá hạn chờ',
+    overdueCount: '· {{count}} quá hạn',
     acknowledged: 'Đã tiếp nhận',
     otherStation: 'Sự cố trạm khác — xe trạm mình đang hỗ trợ.',
     acknowledge: 'Tiếp nhận',
@@ -414,6 +415,7 @@ export const liveMapVi = {
     confirmTitle: 'Điều tổ của {{station}}?',
     confirm: 'Điều hỗ trợ',
     confirmMany: 'Điều phối {{count}} tổ',
+    cancel: 'Quay lại',
   },
   offPlan: {
     title: 'Tổ khác đang sẵn sàng ({{count}})',

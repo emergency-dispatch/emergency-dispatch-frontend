@@ -23,6 +23,11 @@ interface OffPlanTeamsProps {
   refreshKey: string;
   assigningTeamId: string | null;
   onAssign: (target: TeamAssignTarget, reason: string) => Promise<boolean>;
+  /**
+   * Thẻ "Giao thêm tổ" đang mở: lý do đã nhập một lần ở đầu thẻ và lệnh gửi ở chân thẻ → dòng chỉ còn ô Chọn,
+   * không hỏi lý do riêng (backend chỉ lưu một `notes` cho cả lệnh).
+   */
+  pick?: { picked: TeamAssignTarget[]; onToggle: (target: TeamAssignTarget) => void; disabled: boolean };
 }
 
 /**
@@ -39,6 +44,7 @@ export const OffPlanTeams: React.FC<OffPlanTeamsProps> = ({
   refreshKey,
   assigningTeamId,
   onAssign,
+  pick,
 }) => {
   const { vehicles, unitTypeLabel } = useDispatchStore();
   const { user } = useAuth();
@@ -122,6 +128,43 @@ export const OffPlanTeams: React.FC<OffPlanTeamsProps> = ({
             const editing = draft?.key === key;
             const reason = editing ? draft.reason : '';
             const reasonValid = reason.trim().length >= OVERRIDE_REASON_MIN_LENGTH;
+            const warning = hasPlan
+              ? t('liveMap.offPlan.warning', { plan: planText, type: unitTypeLabel(option.unitType) })
+              : t('liveMap.offPlan.warningNoPlan', { type: unitTypeLabel(option.unitType) });
+            if (pick) {
+              const target = { teamId: team.teamId, teamName: team.teamName, unitType: option.unitType };
+              const picked = pick.picked.some((p) => p.teamId === team.teamId && p.unitType === option.unitType);
+              return (
+                <div key={key} className="space-y-1">
+                  <RecommendedTeamRow
+                    team={team}
+                    option={option}
+                    algorithm={algorithm}
+                    picked={picked}
+                    onToggle={pick.disabled ? undefined : () => pick.onToggle(target)}
+                    action={
+                      <label className="flex items-center gap-1 px-2 py-1.5 rounded-md border border-orange-200 bg-white text-[10px] font-bold text-orange-700 shrink-0 cursor-pointer has-[:disabled]:opacity-50 has-[:disabled]:cursor-not-allowed">
+                        <input
+                          type="checkbox"
+                          checked={picked}
+                          onChange={() => pick.onToggle(target)}
+                          disabled={pick.disabled}
+                          className="accent-orange-600"
+                        />
+                        {t('liveMap.fieldRequests.select')}
+                      </label>
+                    }
+                  />
+                  {/* Chọn tổ khác chức năng → nhắc bằng chữ để lý do ở đầu thẻ nêu luôn vì sao (không hỏi lý do thứ hai). */}
+                  {picked && (
+                    <p className="flex items-start gap-1 px-1 text-[11px] text-amber-800">
+                      <AlertTriangle className="w-3 h-3 mt-px shrink-0" />
+                      {warning}
+                    </p>
+                  )}
+                </div>
+              );
+            }
             return (
               <div key={key} className="space-y-1.5">
                 <RecommendedTeamRow
@@ -143,9 +186,7 @@ export const OffPlanTeams: React.FC<OffPlanTeamsProps> = ({
                   <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 space-y-1.5">
                     <p className="flex items-start gap-1.5 text-[11px] font-semibold text-amber-900 leading-snug">
                       <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" />
-                      {hasPlan
-                        ? t('liveMap.offPlan.warning', { plan: planText, type: unitTypeLabel(option.unitType) })
-                        : t('liveMap.offPlan.warningNoPlan', { type: unitTypeLabel(option.unitType) })}
+                      {warning}
                     </p>
                     {planShort && !isFull && (
                       <p className="text-[11px] text-amber-800">{t('liveMap.offPlan.usesSlot', { max: maxVehicles })}</p>

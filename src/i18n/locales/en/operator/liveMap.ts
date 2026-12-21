@@ -368,6 +368,7 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     from: '{{plate}} · {{name}}',
     age: '{{count}} min ago',
     overdue: 'Overdue',
+    overdueCount: '· {{count}} overdue',
     acknowledged: 'Acknowledged',
     otherStation: "Another station's incident — your station's vehicle is supporting it.",
     acknowledge: 'Acknowledge',
@@ -407,6 +408,7 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     confirmTitle: 'Dispatch a team from {{station}}?',
     confirm: 'Dispatch support',
     confirmMany: 'Dispatch {{count}} teams',
+    cancel: 'Back',
   },
   offPlan: {
     title: 'Other ready teams ({{count}})',
