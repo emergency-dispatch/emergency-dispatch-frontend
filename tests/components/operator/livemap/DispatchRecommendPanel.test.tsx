@@ -175,8 +175,12 @@ describe('DispatchRecommendPanel', () => {
     expect(rec).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: new RegExp(t('liveMap.recommend.addExtra')) }));
     expect(await screen.findByText('Tổ Alpha')).toBeInTheDocument();
-    const assign = within(card('Tổ Bravo')).getByRole('button', { name: t('liveMap.recommend.assign') });
+    // Thẻ tập trung "Giao thêm tổ": tick ô Chọn rồi bấm nút đáy "Điều phối N tổ".
+    expect(screen.getByText(t('liveMap.recommend.extraTitle', { level: 1 }))).toBeInTheDocument();
+    await userEvent.click(within(card('Tổ Bravo')).getByRole('checkbox'));
+    const assign = screen.getByRole('button', { name: t('liveMap.fieldRequests.assignSelected', { count: 1 }) });
     expect(assign).toBeDisabled();
+    expect(screen.getByText(t('liveMap.recommend.extraNeedReason'))).toBeInTheDocument();
     expect(screen.getByText(t('liveMap.recommend.minChars', { min: 5, length: 0 }))).toBeInTheDocument();
     // Biên 4 ký tự (TC_DSP_006): vẫn khóa, hiện bộ đếm "(4/5)".
     const reason = screen.getByPlaceholderText(t('liveMap.recommend.extraPlaceholder'));

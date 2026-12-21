@@ -277,7 +277,8 @@ describe('IncidentQueuePage', () => {
     await openDrawer();
     mockStore.current = makeDispatchStore({ ...mockStore.current, incidents: [pending({ status: 'approved' })] });
     rerender(tree());
-    await expectToast(t('liveMap.triage.gone'));
+    // Báo đúng trạng thái mới của ca (đã duyệt), không còn câu chung chung.
+    await expectToast(t('liveMap.triage.goneApproved', { code: 'SC-261201-0001' }));
     expect(screen.queryByRole('complementary', { name: t('incidents.drawer.kicker') })).not.toBeInTheDocument();
   });
 

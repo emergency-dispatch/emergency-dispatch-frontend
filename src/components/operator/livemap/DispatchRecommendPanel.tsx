@@ -95,6 +95,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
     vehicleLimitFor,
     vehicles,
     dismissResponseNotice,
+    fieldRequests,
   } = useDispatchStore();
   // Tổ đã chọn / lỗi gắn với id yêu cầu → đổi yêu cầu là tự bỏ, không cần effect reset.
   const [requestSelection, setRequestSelection] = useState<{ requestId: string; ids: string[] }>({ requestId: '', ids: [] });
@@ -106,6 +107,8 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
   // Cấp 1–2 đã đủ 1 tổ: backend cho giao thêm khi có lý do ≥ 5 ký tự.
   const [extraMode, setExtraMode] = useState(false);
   const [extraReason, setExtraReason] = useState('');
+  // Tổ đã tick ở thẻ "Giao thêm tổ" (giao một lệnh cho tất cả).
+  const [extraSelection, setExtraSelection] = useState<string[]>([]);
   // Ca đã có xe, không ai từ chối: gợi ý xe chỉ mở khi Operator bấm "Giao thêm xe".
   const [recommendOpen, setRecommendOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -135,6 +138,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
   useEffect(() => {
     setExtraMode(false);
     setExtraReason('');
+    setExtraSelection([]);
     setRecommendOpen(false);
     setHistoryOpen(false);
     setLinkedOpen(false);
@@ -174,6 +178,13 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
   const canAddExtra = isFull && !isCompleted && !!selectedIncident && selectedIncident.severity !== 3;
   const extraReasonValid = extraReason.trim().length >= OVERRIDE_REASON_MIN_LENGTH;
   const serving = !!fieldRequest && !!selectedIncident && !isCompleted;
+  // Ca đã đủ tổ, Operator bấm "Giao thêm tổ" → thẻ tập trung thay thẻ kế hoạch (như thẻ đáp ứng chi viện): lý do → tick
+  // tổ → "Điều phối N tổ". Hai chế độ dùng chung danh sách tổ có ô Chọn (`picking`).
+  const extraFocus = extraMode && canAddExtra && !serving;
+  const picking = serving || extraFocus;
+  // Đội đang xin chi viện mà Operator giao thêm theo kế hoạch → yêu cầu vẫn treo; nhắc dùng nút ở thẻ yêu cầu.
+  const hasOpenBackup =
+    !!selectedIncident && fieldRequests.some((r) => r.incidentId === selectedIncident.id && r.type === 'Backup');
   // Cấp 3 không vượt được 5 xe kể cả theo yêu cầu chi viện; Cấp 1–2 giao đủ số xe đội xin.
   const level3Remaining = selectedIncident?.severity === 3 ? Math.max(0, maxVehicles - activeCount) : Infinity;
   const pickMax = fieldRequest ? Math.min(fieldRequest.quantity, level3Remaining) : 0;
@@ -277,11 +288,33 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
     showToast(t('liveMap.fieldRequests.served'));
     onExitFieldRequest?.();
   };
+
+  const extraPicked = extraSelection.filter((id) => teams.some((team) => team.teamId === id));
+  const pickedIds = serving ? selectedForRequest : extraPicked;
+  const pickLimit = serving ? pickMax : Infinity;
+  const pickBusy = serving ? requestBusy : !!assigningTeamId;
+  const togglePick = (teamId: string) => {
+    if (serving) {
+      toggleRequestTeam(teamId);
+      return;
+    }
+    setExtraSelection((prev) => (prev.includes(teamId) ? prev.filter((id) => id !== teamId) : [...prev, teamId]));
+  };
+  const exitExtra = () => {
+    setExtraMode(false);
+    setExtraReason('');
+    setExtraSelection([]);
+  };
+  const handleExtraAssign = async () => {
+    if (!extraFocus || !extraReasonValid || extraPicked.length === 0) return;
+    const targets = teams.filter((team) => extraPicked.includes(team.teamId)).map(targetOf);
+    if (await assignTargets(targets)) exitExtra();
+  };
   const assignOptions: AssignOptions | undefined =
     isFull && extraMode ? { allowExtraUnits: true, notes: extraReason.trim() } : undefined;
   const assignBlocked = isFull && extraMode && !extraReasonValid;
   // Có kế hoạch → chia nhóm theo chức năng, giao nhiều tổ một lệnh; đáp ứng chi viện giữ danh sách chọn riêng.
-  const grouped = !serving && !!progress && progress.items.length > 0;
+  const grouped = !picking && !!progress && progress.items.length > 0;
   // Bảng lực lượng chia theo kế hoạch cả khi không gợi ý (ca đủ tổ / đã đóng) để thấy tổ nào lấp chức năng nào.
   const boardGrouped = grouped;
   const boardTitle =
@@ -328,7 +361,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
     </p>
   ) : null;
   // Giao thêm ngoài BR-14 (ca đã đủ tổ): bắt buộc ghi lý do trước khi bấm giao.
-  const extraReasonBox = isFull && extraMode && !serving && selectedIncident && (
+  const extraReasonBox = isFull && extraMode && !picking && selectedIncident && (
     <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 space-y-1.5">
       <p className="text-[11px] text-amber-800">
         {t('liveMap.recommend.extraPrompt', { level: selectedIncident.severity, count: activeCount })}
@@ -373,6 +406,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
   const planTypes = new Set(boardGrouped && progress ? progress.items.map((item) => item.unitType) : []);
   const typeOfVehicle = (vehicleId: string) => vehicleById.get(vehicleId)?.unitType ?? null;
   const assignedIds = selectedIncident?.assignedVehicleIds ?? [];
+  const activeVehicleIds = assignedIds.filter((id) => !selectedIncident?.reportedVehicleIds.includes(id));
   const notices = selectedIncident?.responseNotices ?? [];
   const inPlan = (vehicleId: string) => {
     const type = typeOfVehicle(vehicleId);
@@ -662,8 +696,20 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
           </div>
         ) : (
           <section
-            aria-label={serving ? t('liveMap.fieldRequests.serveTitle') : boardTitle}
-            className={`rounded-xl border bg-white ${serving ? 'border-orange-300 ring-1 ring-orange-200' : 'border-slate-200'}`}
+            aria-label={
+              serving
+                ? t('liveMap.fieldRequests.serveTitle')
+                : extraFocus
+                  ? t('liveMap.recommend.extraTitle', { level: selectedIncident.severity })
+                  : boardTitle
+            }
+            className={`rounded-xl border bg-white ${
+              serving
+                ? 'border-orange-300 ring-1 ring-orange-200'
+                : extraFocus
+                  ? 'border-amber-300 ring-1 ring-amber-200'
+                  : 'border-slate-200'
+            }`}
           >
             {/* Đáp ứng chi viện: cả thẻ là yêu cầu — đầu thẻ ai xin gì, giữa danh sách tổ, đáy nút Thôi / Điều phối. */}
             {serving && fieldRequest ? (
@@ -699,6 +745,49 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                       {t('liveMap.fieldRequests.level3Remaining', { max: maxVehicles, count: pickMax })}
                     </p>
                   )
+                )}
+              </div>
+            ) : extraFocus ? (
+              // Giao thêm tổ (ca đã đủ tổ): đầu thẻ = ca đang có gì + lý do bắt buộc; tổ đã giao rút gọn một dòng.
+              <div className="rounded-t-xl border-b border-amber-200 bg-amber-50 px-3 pt-3 pb-2.5 space-y-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                  <h3 className="flex items-center gap-1.5 text-[13px] font-bold text-amber-900">
+                    <Plus className="w-4 h-4 shrink-0" />
+                    {t('liveMap.recommend.extraTitle', { level: selectedIncident.severity })}
+                  </h3>
+                  {showSuggestions && <div className="ml-auto">{algorithmToggle}</div>}
+                </div>
+                <p className="text-[11px] text-slate-600">
+                  {t('liveMap.recommend.extraCurrent', {
+                    count: Math.max(0, activeCount),
+                    max: maxVehicles,
+                    teams:
+                      activeVehicleIds
+                        .map((id) => teamByVehicle.get(id)?.name ?? vehicleById.get(id)?.plate ?? '—')
+                        .join(', ') || '—',
+                  })}
+                </p>
+                {hasOpenBackup && (
+                  <p className="text-[11px] text-orange-700">{t('liveMap.recommend.extraFieldRequestHint')}</p>
+                )}
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-semibold text-amber-900">{t('liveMap.recommend.extraReasonLabel')}</span>
+                  <textarea
+                    value={extraReason}
+                    onChange={(e) => setExtraReason(e.target.value)}
+                    rows={2}
+                    autoFocus
+                    placeholder={t('liveMap.recommend.extraPlaceholder')}
+                    className="w-full rounded border border-amber-300 bg-white px-2 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-300"
+                  />
+                </label>
+                {!extraReasonValid && (
+                  <p className="text-[10px] text-amber-700">
+                    {t('liveMap.recommend.minChars', {
+                      min: OVERRIDE_REASON_MIN_LENGTH,
+                      length: extraReason.trim().length,
+                    })}
+                  </p>
                 )}
               </div>
             ) : (
@@ -759,14 +848,14 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                 {showSuggestions && !boardExtraHeader && radiusInfo}
               </div>
             )}
-            <div className={`px-3 pb-3 space-y-2.5 ${serving ? 'pt-2.5' : ''}`}>
+            <div className={`px-3 pb-3 space-y-2.5 ${picking ? 'pt-2.5' : ''}`}>
               {showSuggestions && !boardGrouped && radiusInfo}
               {extraMode && !boardGrouped && extraReasonBox}
               {suggestionError && <p className="text-[11px] text-red-600">{suggestionError}</p>}
 
               {/* Đội từ chối / tổ đã giao không thuộc chức năng nào của kế hoạch (hoặc ca không có kế hoạch) → khối riêng. */}
               {/* Đang đáp ứng chi viện: chỉ còn việc chọn tổ cho yêu cầu — tổ đã giao hiện lại khi thôi / giao xong. */}
-              {!serving && (otherNotices.length > 0 || otherVehicleIds.length > 0) && (
+              {!picking && (otherNotices.length > 0 || otherVehicleIds.length > 0) && (
                 <div className="space-y-1.5">
                   {boardGrouped && otherVehicleIds.length > 0 && (
                     <h4 className="text-xs font-semibold text-slate-800">{t('liveMap.board.otherAssigned')}</h4>
@@ -795,7 +884,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                 {showSuggestions && !grouped && teams.map((team, index) => {
                   const option = optionOf(team);
                   const isAssigning = assigningTeamId === team.teamId;
-                  const isPicked = selectedForRequest.includes(team.teamId);
+                  const isPicked = pickedIds.includes(team.teamId);
                   const members = teamByVehicle.get(option.vehicleId)?.members;
                   const leader = members?.find((m) => m.crewRole === 'commander');
                   const distanceLabel = (
@@ -811,13 +900,13 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                       key={team.teamId}
                       // Đáp ứng chi viện: bấm thẻ = chọn tổ (ô chọn / nút chức năng bên trong xử lý riêng).
                       onClick={
-                        serving && !requestBusy && (isPicked || selectedForRequest.length < pickMax)
+                        picking && !pickBusy && (isPicked || pickedIds.length < pickLimit)
                           ? (e) => {
-                              if (!(e.target as HTMLElement).closest('button, label, input')) toggleRequestTeam(team.teamId);
+                              if (!(e.target as HTMLElement).closest('button, label, input')) togglePick(team.teamId);
                             }
                           : undefined
                       }
-                      className={`flex items-center gap-2 border rounded-lg px-2.5 py-2 transition-colors ${serving ? 'cursor-pointer ' : ''}${
+                      className={`flex items-center gap-2 border rounded-lg px-2.5 py-2 transition-colors ${picking ? 'cursor-pointer ' : ''}${
                         isPicked
                           ? 'border-orange-300 bg-orange-50'
                           : 'bg-white border-slate-200 hover:border-red-200 hover:bg-red-50/30'
@@ -854,13 +943,13 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                         />
                         <GpsFarNote option={option} />
                       </div>
-                      {serving ? (
+                      {picking ? (
                         <label className="flex items-center gap-1 px-2 py-1.5 rounded-md border border-orange-200 bg-white text-[10px] font-bold text-orange-700 shrink-0 cursor-pointer has-[:disabled]:opacity-50 has-[:disabled]:cursor-not-allowed">
                           <input
                             type="checkbox"
                             checked={isPicked}
-                            onChange={() => toggleRequestTeam(team.teamId)}
-                            disabled={requestBusy || (!isPicked && selectedForRequest.length >= pickMax)}
+                            onChange={() => togglePick(team.teamId)}
+                            disabled={pickBusy || (!isPicked && pickedIds.length >= pickLimit)}
                             className="accent-orange-600"
                           />
                           {t('liveMap.fieldRequests.select')}
@@ -927,6 +1016,9 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                       {t('liveMap.recommend.addExtra')}
                     </button>
                   )}
+                  {hasOpenBackup && !isCompleted && (canAddExtra || !isFull) && (
+                    <p className="text-[11px] text-orange-700">{t('liveMap.recommend.extraFieldRequestHint')}</p>
+                  )}
                 </div>
               )}
                 {showSuggestions && suggestion && progress && !serving && (
@@ -945,31 +1037,43 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                     }
                   />
                 )}
+                {extraFocus && showSuggestions && !suggestionLoading && !!suggestion && teams.length === 0 && (
+                  <p className="text-[11px] text-slate-500">{t('liveMap.recommend.extraNone')}</p>
+                )}
                 {serving && requestErrorMessage && <p className="text-[11px] text-red-600">{requestErrorMessage}</p>}
-                {serving && (
-                  <div className="sticky bottom-0 -mx-3 -mb-3 px-3 py-2 rounded-b-xl bg-white/95 border-t border-orange-200 flex flex-wrap items-center justify-between gap-2">
+                {/* Đáy dính dùng chung cho đáp ứng chi viện và giao thêm tổ: số tổ đã chọn · Quay lại · Điều phối N tổ. */}
+                {picking && (
+                  <div
+                    className={`sticky bottom-0 -mx-3 -mb-3 px-3 py-2 rounded-b-xl bg-white/95 border-t flex flex-wrap items-center justify-between gap-2 ${
+                      serving ? 'border-orange-200' : 'border-amber-200'
+                    }`}
+                  >
                     <span className="text-[10px] font-semibold text-slate-600">
                       {showSuggestions && teams.length > 0
-                        ? t('liveMap.fieldRequests.selected', { count: selectedForRequest.length, max: pickMax })
+                        ? serving
+                          ? t('liveMap.fieldRequests.selected', { count: pickedIds.length, max: pickMax })
+                          : pickedIds.length > 0 && !extraReasonValid
+                            ? t('liveMap.recommend.extraNeedReason')
+                            : t('liveMap.recommend.extraSelected', { count: pickedIds.length })
                         : null}
                     </span>
                     <div className="flex items-center gap-2">
                       <button
-                        onClick={onExitFieldRequest}
-                        disabled={requestBusy}
-                        title={t('liveMap.fieldRequests.cancelServeTitle')}
+                        onClick={serving ? onExitFieldRequest : exitExtra}
+                        disabled={pickBusy}
+                        title={serving ? t('liveMap.fieldRequests.cancelServeTitle') : undefined}
                         className="px-2 py-1.5 rounded-md text-[11px] font-bold text-slate-500 hover:text-slate-800 hover:bg-slate-50 disabled:opacity-50"
                       >
-                        {t('liveMap.fieldRequests.cancelServe')}
+                        {serving ? t('liveMap.fieldRequests.cancelServe') : t('liveMap.recommend.extraBack')}
                       </button>
                       {showSuggestions && teams.length > 0 && (
                         <button
-                          onClick={handleServeRequest}
-                          disabled={requestBusy || selectedForRequest.length === 0}
+                          onClick={serving ? handleServeRequest : handleExtraAssign}
+                          disabled={pickBusy || pickedIds.length === 0 || (extraFocus && !extraReasonValid)}
                           className="flex items-center gap-1 px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold transition-colors disabled:opacity-50"
                         >
-                          {requestBusy && <Loader2 className="w-3 h-3 animate-spin" />}
-                          {t('liveMap.fieldRequests.assignSelected', { count: selectedForRequest.length })}
+                          {pickBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                          {t('liveMap.fieldRequests.assignSelected', { count: pickedIds.length })}
                         </button>
                       )}
                     </div>
