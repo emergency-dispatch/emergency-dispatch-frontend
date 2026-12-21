@@ -293,8 +293,10 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
   };
 
   const extraPicked = extraSelection.filter((id) => teams.some((team) => team.teamId === id));
+  // Tổ khác chức năng đã tick; gợi ý tải lại mà tổ đó sang danh sách gợi ý thì bỏ ở đây để không gửi trùng một tổ.
+  const offPlanPicked = extraOffPlan.filter((target) => !teams.some((team) => team.teamId === target.teamId));
   // Thẻ "Giao thêm tổ" đếm cả tổ khác chức năng đã tick (danh sách riêng, không nằm trong `teams`).
-  const pickedIds = serving ? selectedForRequest : [...extraPicked, ...extraOffPlan.map((target) => target.teamId)];
+  const pickedIds = serving ? selectedForRequest : [...extraPicked, ...offPlanPicked.map((target) => target.teamId)];
   const pickLimit = serving ? pickMax : Infinity;
   const pickBusy = serving ? requestBusy : !!assigningTeamId;
   const togglePick = (teamId: string) => {
@@ -319,7 +321,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
   };
   const handleExtraAssign = async () => {
     if (!extraFocus || !extraReasonValid || pickedIds.length === 0) return;
-    const targets = [...teams.filter((team) => extraPicked.includes(team.teamId)).map(targetOf), ...extraOffPlan];
+    const targets = [...teams.filter((team) => extraPicked.includes(team.teamId)).map(targetOf), ...offPlanPicked];
     if (await assignTargets(targets)) exitExtra();
   };
   const assignOptions: AssignOptions | undefined =
@@ -723,7 +725,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                   : 'border-slate-200'
             }`}
           >
-            {/* Đáp ứng chi viện: cả thẻ là yêu cầu — đầu thẻ ai xin gì, giữa danh sách tổ, đáy nút Thôi / Điều phối. */}
+            {/* Đáp ứng chi viện: cả thẻ là yêu cầu — đầu thẻ ai xin gì, giữa danh sách tổ, đáy nút Quay lại / Điều phối. */}
             {serving && fieldRequest ? (
               <div className="rounded-t-xl border-b border-orange-200 bg-orange-50 px-3 pt-3 pb-2.5 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
@@ -1048,7 +1050,7 @@ export const DispatchRecommendPanel: React.FC<DispatchRecommendPanelProps> = ({
                       onAssign([target], algorithm, { notes: reason, ...(isFull ? { allowExtraUnits: true } : {}) })
                     }
                     pick={
-                      extraFocus ? { picked: extraOffPlan, onToggle: toggleOffPlan, disabled: pickBusy } : undefined
+                      extraFocus ? { picked: offPlanPicked, onToggle: toggleOffPlan, disabled: pickBusy } : undefined
                     }
                   />
                 )}

@@ -134,7 +134,7 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     extraPrompt: 'This Level {{level}} incident already has {{count}} team(s). Give a reason for the extra team (saved with the dispatch order):',
     extraPlaceholder: 'E.g. Several victims, another ambulance team is needed…',
     minChars: 'At least {{min}} characters ({{length}}/{{min}}).',
-    cancelExtra: 'Never mind, no extra team',
+    cancelExtra: 'No extra team',
     extraTitle: 'Extra teams · beyond the Level {{level}} plan',
     extraCurrent: 'Currently {{count}}/{{max}} team(s): {{teams}}',
     extraReasonLabel: 'Reason for extra teams (required, saved with the dispatch order)',

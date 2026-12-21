@@ -134,7 +134,7 @@ export const liveMapVi = {
     extraPrompt: 'Sự cố Cấp {{level}} đã có {{count}} tổ. Ghi lý do giao thêm (lưu kèm lệnh điều):',
     extraPlaceholder: 'Vd: Có nhiều nạn nhân, cần thêm tổ cấp cứu…',
     minChars: 'Tối thiểu {{min}} ký tự ({{length}}/{{min}}).',
-    cancelExtra: 'Thôi, không giao thêm',
+    cancelExtra: 'Không giao thêm',
     // Thẻ tập trung "Giao thêm tổ" (ca đã đủ tổ theo kế hoạch).
     extraTitle: 'Giao thêm tổ · vượt kế hoạch Cấp {{level}}',
     extraCurrent: 'Đang có {{count}}/{{max}} tổ: {{teams}}',
@@ -428,7 +428,7 @@ export const liveMapVi = {
     usesSlot: 'Kế hoạch chưa đủ: tổ này sẽ chiếm 1 trong {{max}} chỗ của sự cố.',
     reasonPlaceholder: 'Lý do giao ngoài kế hoạch…',
     confirm: 'Xác nhận điều phối',
-    cancel: 'Thôi',
+    cancel: 'Hủy',
   },
   // Bảng "Lực lượng theo kế hoạch" ở Chi tiết ca (Live Map).
   board: {
