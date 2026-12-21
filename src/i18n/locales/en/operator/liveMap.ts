@@ -385,7 +385,9 @@ export const liveMapEn: Messages<typeof liveMapVi> = {
     selected: '{{count}}/{{max}} team(s) selected',
     select: 'Select',
     assignSelected: 'Dispatch {{count}} team(s)',
-    cancelServe: 'Never mind, not for this request',
+    // Chỉ đóng phần chọn tổ (yêu cầu vẫn mở) — không phải từ chối / hủy yêu cầu.
+    cancelServe: 'Back',
+    cancelServeTitle: 'Close team selection without assigning. The request stays open — handle it from the request card (Assign teams / Handled otherwise / Decline).',
     level3Full: 'This Level 3 incident already has {{max}} teams — no more can be assigned. Decline the request with a reason or withdraw a team.',
     level3Remaining: 'Level 3 allows at most {{max}} teams — only {{count}} more can be assigned.',
     served: 'Vehicles assigned and the backup request fulfilled.',

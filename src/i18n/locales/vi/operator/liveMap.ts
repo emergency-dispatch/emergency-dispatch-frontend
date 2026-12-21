@@ -390,7 +390,9 @@ export const liveMapVi = {
     selected: 'Đã chọn {{count}}/{{max}} tổ',
     select: 'Chọn',
     assignSelected: 'Điều phối {{count}} tổ',
-    cancelServe: 'Thôi, không giao theo yêu cầu',
+    // Chỉ đóng phần chọn tổ (yêu cầu vẫn mở) — không phải từ chối / hủy yêu cầu.
+    cancelServe: 'Quay lại',
+    cancelServeTitle: 'Đóng phần chọn tổ, chưa giao. Yêu cầu vẫn mở — xử lý tiếp ở thẻ yêu cầu (Giao thêm tổ / Xử lý cách khác / Từ chối).',
     level3Full: 'Sự cố Cấp 3 đã đủ {{max}} tổ — không giao thêm được. Từ chối yêu cầu kèm lý do hoặc rút bớt tổ.',
     level3Remaining: 'Cấp 3 tối đa {{max}} tổ — chỉ còn giao được {{count}} tổ.',
     served: 'Đã giao xe và đáp ứng yêu cầu chi viện.',
