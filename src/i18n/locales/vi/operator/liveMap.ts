@@ -307,17 +307,29 @@ export const liveMapVi = {
   },
   // §20/§24: điểm ùn tắc — giao / rút đội giải tỏa, leo thang khi tê liệt chưa có đội.
   traffic: {
-    // Phần "Phân luồng ùn tắc" ở panel Chi tiết ca (cùng khối giao xe với popup điểm ùn tắc trên bản đồ).
+    // Phần "Ùn tắc giao thông" ở panel Chi tiết ca (cùng khối với popup điểm ùn tắc trên bản đồ).
     caseSection: {
+      summary: {
+        suspected: 'AI nghi có ùn tắc',
+        none: 'AI không nghi ùn tắc',
+      },
+      hint: {
+        suspected: 'AI nghi có ùn tắc tại hiện trường, chưa ai xác nhận. Có ùn tắc thì hệ thống tạo điểm ùn tắc để các xe đi tuyến tránh.',
+        none: 'AI không nghi có ùn tắc. Nếu hiện trường có ùn tắc, bấm báo để tạo điểm ùn tắc cho các xe đi tuyến tránh.',
+      },
+      confirm: 'Có ùn tắc',
+      dismiss: 'Đường thông',
+      report: 'Báo có ùn tắc',
+      reviewFailed: 'Không lưu được thẩm định ùn tắc.',
       summaryNoPoint: 'Chưa có điểm ùn tắc',
       summaryAssigned: 'Xe {{plate}} đang giải tỏa',
-      title: 'Phân luồng ùn tắc',
+      title: 'Ùn tắc giao thông',
       noPoint: 'Ca đã xác nhận ùn tắc nhưng chưa có điểm ùn tắc trên bản đồ (chưa tạo hoặc đã hết hạn).',
       create: 'Tạo điểm ùn tắc',
       createFailed: 'Không tạo được điểm ùn tắc.',
       closed: 'Ca đã hoàn tất — không cần tạo điểm ùn tắc.',
     },
-    statusActive: 'Chưa có đội',
+    statusActive: 'Đang ùn tắc',
     statusAssigned: 'Đang giải tỏa',
     overdue: 'Quá hạn',
     level: 'Mức kẹt',

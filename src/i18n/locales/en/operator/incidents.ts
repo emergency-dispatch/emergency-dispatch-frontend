@@ -131,7 +131,7 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
     noEvidenceHint: 'AI saw no signs — press it if you see congestion',
     noAiHint: 'AI could not assess — leaving it unpressed means the road is clear',
     aiFlaggedHint: 'AI suspects congestion — leaving it unpressed means the road is clear',
-    createHotspot: 'Add a traffic jam point to the map to assign a vehicle to direct traffic',
+    createHotspot: 'Add a traffic jam point to the map so vehicles take a detour',
     createHotspotHint: 'Shown on the Live Map for {{minutes}} minutes; skipped if a traffic jam point already exists within {{radius}} m.',
   },
   engine: {

@@ -173,7 +173,7 @@ export const layoutVi = {
     trafficEscalationTitle: 'Điểm nghẽn tê liệt chưa có đội giải tỏa',
     trafficEscalationMessage: '{{area}} — quá ngưỡng chờ, cần giao đội phân luồng.',
     trafficJamCreatedTitle: 'Đã tạo điểm ùn tắc trên bản đồ',
-    trafficJamCreatedMessage: '{{incident}}: mở điểm ùn tắc để giao xe phân luồng.',
+    trafficJamCreatedMessage: '{{incident}}: các xe sẽ đi tuyến tránh, điểm tự ẩn sau 60 phút.',
     trafficJamExistsTitle: 'Đã có điểm ùn tắc gần sự cố',
     trafficJamExistsMessage: '{{incident}}: điểm ùn tắc cách {{distance}} m đang mở, không tạo thêm.',
     trafficJamCreateFailedTitle: 'Chưa tạo được điểm ùn tắc',

@@ -122,7 +122,7 @@ const KIND_META: Record<
     iconClassName: 'text-emerald-600',
     action: 'viewOnMap',
   },
-  // Duyệt ca có xác nhận ùn tắc → mở điểm ùn tắc trên Live Map để giao xe phân luồng; tạo lỗi chỉ báo (giữ tới khi đóng).
+  // Duyệt ca có xác nhận ùn tắc → báo đã tạo điểm ùn tắc (nút mở điểm trên Live Map); tạo lỗi chỉ báo (giữ tới khi đóng).
   traffic_jam_created: {
     icon: TrafficCone,
     className: 'border-orange-300 bg-white text-slate-800',

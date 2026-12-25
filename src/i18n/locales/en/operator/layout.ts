@@ -172,7 +172,7 @@ export const layoutEn: Messages<typeof layoutVi> = {
     trafficEscalationTitle: 'Gridlocked hotspot has no clearing team',
     trafficEscalationMessage: '{{area}} — past the wait threshold, assign a team to direct traffic.',
     trafficJamCreatedTitle: 'Traffic jam point added to the map',
-    trafficJamCreatedMessage: '{{incident}}: open the traffic jam point to assign a vehicle to direct traffic.',
+    trafficJamCreatedMessage: '{{incident}}: vehicles will take a detour; the point hides after 60 minutes.',
     trafficJamExistsTitle: 'A traffic jam point already exists nearby',
     trafficJamExistsMessage: '{{incident}}: an open traffic jam point is {{distance}} m away, so no new one was added.',
     trafficJamCreateFailedTitle: 'Traffic jam point not added',

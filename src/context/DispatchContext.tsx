@@ -1403,21 +1403,11 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       incidentHubService.on<TrafficTaskEventDto>(HubEvents.ReceiveTrafficTaskAssigned, (evt) =>
         applyTrafficHotspot(evt.hotspot)
       ),
-      // §24: điểm Blocked chưa có đội quá ngưỡng → bíp + cảnh báo đỏ (giữ tới khi đóng hoặc đã giao đội).
-      incidentHubService.on<TrafficHotspotResponseDto>(HubEvents.ReceiveTrafficHotspotEscalation, (dto) => {
-        applyTrafficHotspot(dto);
-        staffAudioService.playPriorityBeep();
-        setOperatorAlerts((prev) => prev.filter((a) => a.trafficJamId !== dto.id));
-        pushOperatorAlert({
-          kind: 'traffic_escalation',
-          incidentId: dto.id,
-          trafficJamId: dto.id,
-          title: i18n.t('layout.operatorAlerts.trafficEscalationTitle'),
-          message: i18n.t('layout.operatorAlerts.trafficEscalationMessage', {
-            area: dto.locationAddress || dto.title,
-          }),
-        });
-      }),
+      // §24: backend leo thang điểm Blocked "chưa có đội" — FE không giao đội giải tỏa nữa (25/12) nên chỉ cập nhật điểm,
+      // không bíp / không bật thẻ cảnh báo.
+      incidentHubService.on<TrafficHotspotResponseDto>(HubEvents.ReceiveTrafficHotspotEscalation, (dto) =>
+        applyTrafficHotspot(dto)
+      ),
       trackingHubService.on<UnitLocationMessage>(HubEvents.ReceiveRescueUnitLocation, (msg) =>
         setPositions((prev) =>
           new Map(prev).set(msg.rescueUnitId, {
@@ -1705,7 +1695,8 @@ export const DispatchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           title: i18n.t('layout.operatorAlerts.trafficJamCreatedTitle'),
           message: i18n.t('layout.operatorAlerts.trafficJamCreatedMessage', { incident: incidentLabel }),
         },
-        undefined,
+        // Chỉ báo cho biết (xe tự đi tuyến tránh, không còn giao đội) → tự tắt.
+        INFO_ALERT_MS,
         true
       );
     } catch (err) {

@@ -103,7 +103,6 @@ export const MapLegend: React.FC = () => {
           ))}
           {/* Ùn tắc đứng cạnh loại sự cố: Operator tìm ở cùng nhóm với các marker sự cố trên bản đồ. */}
           <Item icon={<MarkerIcon html={legendTrafficJamIconHtml('active', 16)} />} label={t('liveMap.legend.trafficJam')} />
-          <Item icon={<MarkerIcon html={legendTrafficJamIconHtml('assigned', 16)} />} label={t('liveMap.legend.trafficJamAssigned')} />
         </div>
         {/* Cấp độ = số cung sáng quanh lõi marker sự cố (Cấp 1 = 1 cung … Cấp 3 = 3 cung). */}
         <div className="flex items-center gap-2.5 mt-1.5 text-[11px] text-slate-700">

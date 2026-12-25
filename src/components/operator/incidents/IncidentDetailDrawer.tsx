@@ -253,15 +253,17 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
   const noPhoto = incident.media.length === 0;
   const showTrafficJam = !incident.aiPending || noPhoto;
   const trafficJamView = incident.trafficJam ?? NO_TRAFFIC_EVIDENCE;
-  // Chỉ còn nút "Có ùn tắc": không bấm = đường thông. AI đã nêu nghi ngờ (chưa ai chốt) mà Operator không bấm → duyệt gửi
-  // Dismissed để cờ ùn tắc khớp quyết định; AI không thấy dấu hiệu / không có kết quả → không gửi gì.
+  // Chỉ còn nút "Có ùn tắc": không bấm = đường thông. AI nghi ùn tắc (chưa ai chốt) mà Operator không bấm → duyệt gửi
+  // Dismissed để cờ ùn tắc khớp quyết định; AI không nghi → không gửi gì. "Nghi" = Suspected (kể cả chỉ Qwen-VL thấy khi YOLO
+  // lỗi) / Disputed; Unverified = không mô hình nào thấy dấu hiệu (mô hình còn lại lỗi) → coi như không nghi, như NoEvidence.
   const aiFlaggedJam =
     !!incident.trafficJam &&
     !incident.trafficJam.reviewed &&
-    (['Suspected', 'Disputed', 'Unverified'] as const).some((st) => st === incident.trafficJam?.status);
+    (['Suspected', 'Disputed'] as const).some((st) => st === incident.trafficJam?.status);
+  const aiUnverifiedJam = !incident.trafficJam?.reviewed && incident.trafficJam?.status === 'Unverified';
   const trafficJamHint = aiFlaggedJam
     ? t('incidents.traffic.aiFlaggedHint')
-    : incident.trafficJam
+    : incident.trafficJam && !aiUnverifiedJam
       ? undefined
       : noPhoto || incident.aiFailed
         ? t('incidents.traffic.noAiHint')

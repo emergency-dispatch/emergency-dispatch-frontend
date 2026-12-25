@@ -21,7 +21,6 @@ import { MapMarker } from './MapMarker';
 import { AiWorkingMarkers } from './AiWorkingMarkers';
 import { TrafficJamPopup } from './TrafficJamPopup';
 import { useDispatchStore, type ActionResult } from '../../../context/DispatchContext';
-import type { RescueUnitResponseDto } from '../../../types/rescueUnit';
 import { MapRouteLayer } from './MapRouteLayer';
 import { MapServiceAreaLayer } from './MapServiceAreaLayer';
 import type { ServiceAreaDto } from '../../../services/liveMapService';
@@ -520,12 +519,7 @@ interface LiveMapViewProps {
   stations?: Station[];
   trafficJams?: TrafficJamReport[];
   onResolveTrafficJam?: (id: string, note?: string) => Promise<ActionResult>;
-  /** §20: giao / rút xe giải tỏa điểm ùn tắc. */
-  onAssignTrafficJam?: (id: string, rescueUnitId: string, notes?: string) => Promise<ActionResult>;
-  onUnassignTrafficJam?: (id: string, reason: string) => Promise<ActionResult>;
-  /** Xe Sẵn sàng của trạm mình để giao giải tỏa (gồm PolicePatrol). */
-  trafficAssignableUnits?: RescueUnitResponseDto[];
-  /** Bay tới + mở popup điểm ùn tắc (bấm cảnh báo leo thang §24); `key` đổi mỗi lần yêu cầu. */
+  /** Bay tới + mở popup điểm ùn tắc (bấm thẻ "Đã tạo điểm ùn tắc"); `key` đổi mỗi lần yêu cầu. */
   focusTrafficJam?: { id: string; key: number } | null;
   /** Lộ trình xe đang tới hiện trường. */
   routes?: DispatchRoute[];
@@ -549,9 +543,6 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
   stations = [],
   trafficJams = [],
   onResolveTrafficJam,
-  onAssignTrafficJam,
-  onUnassignTrafficJam,
-  trafficAssignableUnits = [],
   focusTrafficJam = null,
   routes = [],
   serviceArea = null,
@@ -829,7 +820,7 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
               map={map}
               lat={jam.lat}
               lng={jam.lng}
-              html={glowTrafficJamMarkerHtml(jam.status, !!jam.escalatedAt)}
+              html={glowTrafficJamMarkerHtml('active')}
               offset={jamsOnIncident.has(jam.id) ? JAM_BADGE_OFFSET : undefined}
               zIndex={jamsOnIncident.has(jam.id) ? INCIDENT_Z_INDEX + 1 : undefined}
               popupOffset={20}
@@ -838,9 +829,6 @@ export const LiveMapView: React.FC<LiveMapViewProps> = ({
               <TrafficJamPopup
                 jam={jam}
                 myStationId={user?.stationId ?? null}
-                assignableUnits={trafficAssignableUnits}
-                onAssign={onAssignTrafficJam}
-                onUnassign={onUnassignTrafficJam}
                 onResolve={onResolveTrafficJam}
               />
             </MapMarker>

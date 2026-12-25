@@ -65,9 +65,6 @@ export const LiveMapPage: React.FC = () => {
     stations,
     trafficJams,
     resolveTrafficJam,
-    assignTrafficJam,
-    unassignTrafficJam,
-    trafficAssignableUnits,
     assignTeams,
     cancelAssignment,
     rejectIncident,
@@ -491,9 +488,6 @@ export const LiveMapPage: React.FC = () => {
           stations={stations}
           trafficJams={trafficJams}
           onResolveTrafficJam={resolveTrafficJam}
-          onAssignTrafficJam={assignTrafficJam}
-          onUnassignTrafficJam={unassignTrafficJam}
-          trafficAssignableUnits={trafficAssignableUnits}
           focusTrafficJam={focusTrafficJam}
           routes={routes}
           vehiclesById={vehiclesById}

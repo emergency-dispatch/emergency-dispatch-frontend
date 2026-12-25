@@ -132,7 +132,7 @@ export const incidentsVi = {
     noAiHint: 'AI chưa đánh giá được — không bấm nghĩa là đường thông',
     // AI nêu nghi ngờ mà Operator không bấm → duyệt sẽ lưu "đường thông" (bác bỏ cảnh báo của AI).
     aiFlaggedHint: 'AI nghi có ùn tắc — không bấm nghĩa là đường thông',
-    createHotspot: 'Tạo điểm ùn tắc trên bản đồ để giao xe phân luồng',
+    createHotspot: 'Tạo điểm ùn tắc trên bản đồ để các xe đi tuyến tránh',
     createHotspotHint: 'Hiện {{minutes}} phút trên Live Map; không tạo thêm nếu đã có điểm ùn tắc trong {{radius}} m.',
   },
   engine: {
