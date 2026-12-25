@@ -29,6 +29,7 @@ export const citizenSosEn: Messages<typeof citizenSosVi> = {
   gpsUnlocated: 'UNLOCATED',
   searchAddressPlaceholder: 'Enter address, street name, or specific landmark...',
   btnSearch: 'Search',
+  searchNotFoundHint: 'Exact address not found. Try a shorter street name or tap directly on the map.',
   mapTip: '* Tip: You can enter an address above or tap/drag the red pin on the map.',
   reporterNameLabel: 'Reporter Name (Optional)',
   reporterPhoneLabel: 'Emergency Callback Phone',

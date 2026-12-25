@@ -26,6 +26,7 @@ export const citizenSosVi = {
   gpsUnlocated: 'CHƯA ĐỊNH VỊ',
   searchAddressPlaceholder: 'Nhập địa chỉ, số nhà, tên đường hoặc địa điểm cụ thể...',
   btnSearch: 'Tìm',
+  searchNotFoundHint: 'Không tìm thấy vị trí chính xác. Hãy rút gọn tên đường hoặc chạm ghim trực tiếp trên bản đồ.',
   mapTip: '* Mẹo: Bạn có thể nhập địa chỉ ở trên hoặc click trực tiếp / kéo ghim đỏ trên bản đồ để xác định vị trí.',
   reporterNameLabel: 'Họ tên người báo (Tùy chọn)',
   reporterPhoneLabel: 'Số điện thoại gọi lại khẩn cấp',

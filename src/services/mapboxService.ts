@@ -350,9 +350,26 @@ export const mapboxService = {
    * 1. Tra cứu nhanh danh mục 63 tỉnh/thành Việt Nam (100% offline, chuẩn xác tức thì)
    * 2. Thử Mapbox Geocoding & OpenStreetMap Nominatim tiếng Việt
    */
-  async forwardGeocode(query: string): Promise<{ lat: number; lng: number; address: string } | null> {
+  async forwardGeocode(
+    query: string,
+    signal?: AbortSignal
+  ): Promise<{ lat: number; lng: number; address: string } | null> {
     const trimmed = query.trim();
-    if (!trimmed) return null;
+    if (!trimmed || signal?.aborted) return null;
+
+    const fetchTimed = async (url: string, timeoutMs = 4500) => {
+      const local = new AbortController();
+      if (signal?.aborted) local.abort();
+      const onParentAbort = () => local.abort();
+      signal?.addEventListener('abort', onParentAbort, { once: true });
+      const timer = setTimeout(() => local.abort(), timeoutMs);
+      try {
+        return await fetch(url, { signal: local.signal });
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onParentAbort);
+      }
+    };
 
     // Normalizer không dấu để tra cứu tỉnh thành phố Việt Nam
     const norm = trimmed
@@ -376,10 +393,10 @@ export const mapboxService = {
     }
 
     // 2. Thử Mapbox Geocoding nếu token hợp lệ và chưa bị cấm/lỗi
-    if (MAPBOX_ACCESS_TOKEN && !MAPBOX_ACCESS_TOKEN.includes('dummy') && !isMapboxGeocodeDisabled) {
+    if (MAPBOX_ACCESS_TOKEN && !MAPBOX_ACCESS_TOKEN.includes('dummy') && !isMapboxGeocodeDisabled && !signal?.aborted) {
       try {
         const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(trimmed)}.json?access_token=${MAPBOX_ACCESS_TOKEN}&country=VN&language=vi`;
-        const res = await fetch(url);
+        const res = await fetchTimed(url);
         if (res.status === 401 || res.status === 403) {
           isMapboxGeocodeDisabled = true;
           try {
@@ -399,47 +416,51 @@ export const mapboxService = {
             };
           }
         }
-      } catch (err) {
-        // Fallback to OSM
+      } catch {
+        // Fallback to Photon
       }
     }
 
     // 3. Fallback: Photon OSM (CORS thân thiện trên Vercel, hỗ trợ tốt địa danh/tòa nhà lẫn đường)
-    try {
-      const phUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(trimmed)}&lat=10.8441&lon=106.8089&limit=3`;
-      const res = await fetch(phUrl);
-      if (res.ok) {
-        const data = await res.json();
-        const vnFeat = (data?.features || []).find(
-          (f: any) => !f?.properties?.countrycode || String(f.properties.countrycode).toUpperCase() === 'VN'
-        );
-        if (vnFeat?.geometry?.coordinates?.length >= 2) {
-          const p = vnFeat.properties || {};
-          const [lng, lat] = vnFeat.geometry.coordinates;
-          const label = [p.name, p.street, p.district || p.county, p.city || p.state].filter(Boolean).join(', ');
-          return { lat, lng, address: label || trimmed };
+    if (!signal?.aborted) {
+      try {
+        const phUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(trimmed)}&lat=10.8441&lon=106.8089&limit=3`;
+        const res = await fetchTimed(phUrl, 4000);
+        if (res.ok) {
+          const data = await res.json();
+          const vnFeat = (data?.features || []).find(
+            (f: any) => !f?.properties?.countrycode || String(f.properties.countrycode).toUpperCase() === 'VN'
+          );
+          if (vnFeat?.geometry?.coordinates?.length >= 2) {
+            const p = vnFeat.properties || {};
+            const [lng, lat] = vnFeat.geometry.coordinates;
+            const label = [p.name, p.street, p.district || p.county, p.city || p.state].filter(Boolean).join(', ');
+            return { lat, lng, address: label || trimmed };
+          }
         }
+      } catch {
+        // Fallback to Nominatim below
       }
-    } catch {
-      // Fallback to Nominatim below
     }
 
     // 4. Fallback: OpenStreetMap Nominatim chuẩn tiếng Việt (Không truyền custom User-Agent trong browser)
-    try {
-      const osmUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(trimmed)}&format=json&countrycodes=vn&limit=1&accept-language=vi`;
-      const res = await fetch(osmUrl);
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
-          return {
-            lat: parseFloat(data[0].lat),
-            lng: parseFloat(data[0].lon),
-            address: data[0].display_name || trimmed,
-          };
+    if (!signal?.aborted) {
+      try {
+        const osmUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(trimmed)}&format=json&countrycodes=vn&limit=1&accept-language=vi`;
+        const res = await fetchTimed(osmUrl);
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) {
+            return {
+              lat: parseFloat(data[0].lat),
+              lng: parseFloat(data[0].lon),
+              address: data[0].display_name || trimmed,
+            };
+          }
         }
+      } catch {
+        // Ignore
       }
-    } catch {
-      // Ignore
     }
 
     return null;

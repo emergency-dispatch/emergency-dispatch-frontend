@@ -124,7 +124,10 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
   const [locationAddress, setLocationAddress] = useState<string>(DEFAULT_COORDS.address);
   const [gpsStatus, setGpsStatus] = useState<'locating' | 'locked' | 'default'>('locating');
   const [isSearchingLocation, setIsSearchingLocation] = useState<boolean>(false);
+  const [searchFeedback, setSearchFeedback] = useState<string>('');
   const isAddressManuallyEditedRef = useRef<boolean>(false);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const autoSuggestAbortRef = useRef<AbortController | null>(null);
   const [addressSuggestions, setAddressSuggestions] = useState<AddressSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
   const [isSearchingSuggestions, setIsSearchingSuggestions] = useState<boolean>(false);
@@ -431,6 +434,23 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
     }
   }, [isOpen, user]);
 
+  // Hủy tìm kiếm địa chỉ đang treo nếu đóng modal hoặc unmount
+  useEffect(() => {
+    if (!isOpen) {
+      searchAbortRef.current?.abort();
+      searchAbortRef.current = null;
+      autoSuggestAbortRef.current?.abort();
+      autoSuggestAbortRef.current = null;
+      setIsSearchingLocation(false);
+      setIsSearchingSuggestions(false);
+      setSearchFeedback('');
+    }
+    return () => {
+      searchAbortRef.current?.abort();
+      autoSuggestAbortRef.current?.abort();
+    };
+  }, [isOpen]);
+
   // Gợi ý địa chỉ tự động khi người dùng tự tay gõ vào ô tìm kiếm
   useEffect(() => {
     if (!isAddressManuallyEditedRef.current || !locationAddress.trim() || locationAddress.trim().length < 3) {
@@ -440,6 +460,7 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
     }
 
     const controller = new AbortController();
+    autoSuggestAbortRef.current = controller;
     const timer = setTimeout(() => {
       setIsSearchingSuggestions(true);
       searchCitizenAddress(locationAddress.trim(), controller.signal, { allowNominatim: false })
@@ -458,6 +479,7 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
     return () => {
       clearTimeout(timer);
       controller.abort();
+      if (autoSuggestAbortRef.current === controller) autoSuggestAbortRef.current = null;
     };
   }, [locationAddress]);
 
@@ -491,22 +513,38 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
   if (!isOpen) return null;
 
   const handlePickSuggestion = (s: AddressSuggestion) => {
+    searchAbortRef.current?.abort();
+    searchAbortRef.current = null;
     isAddressManuallyEditedRef.current = false;
     setLocationAddress(s.label);
     setLatitude(s.lat);
     setLongitude(s.lng);
     setGpsStatus('locked');
+    setSearchFeedback('');
+    setIsSearchingLocation(false);
     setShowSuggestions(false);
     setAddressSuggestions([]);
   };
 
   const handleSearchLocation = async () => {
-    if (!locationAddress.trim()) return;
+    const trimmed = locationAddress.trim();
+    if (!trimmed) return;
+
+    // Hủy mọi yêu cầu autocomplete / tìm kiếm cũ để không chồng chéo request & không bao giờ kẹt spinner
+    autoSuggestAbortRef.current?.abort();
+    autoSuggestAbortRef.current = null;
+    searchAbortRef.current?.abort();
+
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+    const hardTimeout = setTimeout(() => controller.abort(), 8000);
+
+    setIsSearchingSuggestions(false);
     setIsSearchingLocation(true);
+    setSearchFeedback('');
     setShowSuggestions(false);
     try {
-      const controller = new AbortController();
-      const hits = await searchCitizenAddress(locationAddress.trim(), controller.signal).catch(() => []);
+      const hits = await searchCitizenAddress(trimmed, controller.signal, { allowNominatim: true }).catch(() => []);
       if (hits.length > 0) {
         setLatitude(hits[0].lat);
         setLongitude(hits[0].lng);
@@ -515,18 +553,32 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
         isAddressManuallyEditedRef.current = false;
         return;
       }
-      const res = await mapboxService.forwardGeocode(locationAddress);
-      if (res) {
-        setLatitude(res.lat);
-        setLongitude(res.lng);
-        setLocationAddress(res.address);
-        setGpsStatus('locked');
-        isAddressManuallyEditedRef.current = false;
+      // Chỉ dùng từ điển tỉnh/thành nhanh khi chuỗi không phải địa chỉ chi tiết nhiều dấu phẩy (tránh nhảy nhầm về tâm TP)
+      if (!controller.signal.aborted && !trimmed.includes(',')) {
+        const res = await mapboxService.forwardGeocode(trimmed, controller.signal);
+        if (res) {
+          setLatitude(res.lat);
+          setLongitude(res.lng);
+          setLocationAddress(res.address);
+          setGpsStatus('locked');
+          isAddressManuallyEditedRef.current = false;
+          return;
+        }
+      }
+      if (searchAbortRef.current === controller) {
+        setSearchFeedback(t('citizen.sos.searchNotFoundHint'));
       }
     } catch (err) {
       console.warn('Lỗi tìm kiếm địa chỉ:', err);
+      if (searchAbortRef.current === controller) {
+        setSearchFeedback(t('citizen.sos.searchNotFoundHint'));
+      }
     } finally {
-      setIsSearchingLocation(false);
+      clearTimeout(hardTimeout);
+      if (searchAbortRef.current === controller) {
+        searchAbortRef.current = null;
+        setIsSearchingLocation(false);
+      }
     }
   };
 
@@ -584,8 +636,12 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
     let finalLat = latitude;
     let finalLng = longitude;
     if (isAddressManuallyEditedRef.current && locationAddress.trim() && !locationAddress.startsWith('Không lấy được vị trí')) {
+      const geoCtrl = new AbortController();
+      const geoTimer = setTimeout(() => geoCtrl.abort(), 4500);
       try {
-        const geo = await mapboxService.forwardGeocode(locationAddress.trim());
+        const trimmedAddr = locationAddress.trim();
+        const hits = await searchCitizenAddress(trimmedAddr, geoCtrl.signal, { allowNominatim: true }).catch(() => []);
+        const geo = hits[0] ?? (await mapboxService.forwardGeocode(trimmedAddr, geoCtrl.signal));
         if (geo) {
           finalLat = geo.lat;
           finalLng = geo.lng;
@@ -595,6 +651,8 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
         }
       } catch {
         // Ignore geocode failure
+      } finally {
+        clearTimeout(geoTimer);
       }
     }
 
@@ -893,6 +951,7 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
                           onChange={(e) => {
                             setLocationAddress(e.target.value);
                             isAddressManuallyEditedRef.current = true;
+                            setSearchFeedback('');
                             setShowSuggestions(true);
                           }}
                           onFocus={() => {
@@ -949,6 +1008,9 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
                         <span>{t('citizen.sos.btnSearch')}</span>
                       </button>
                     </div>
+                    {searchFeedback && (
+                      <p className="text-[11px] text-amber-700 font-medium leading-snug">{searchFeedback}</p>
+                    )}
                   </div>
 
                   {/* Interactive Mapbox Map - Responsive Height on Mobile Web */}
@@ -962,6 +1024,7 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
                         setLongitude(lng);
                         setGpsStatus('locked');
                         isAddressManuallyEditedRef.current = false;
+                        setSearchFeedback('');
                         setShowSuggestions(false);
                         if (addr) setLocationAddress(addr);
                       }}

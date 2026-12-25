@@ -14,6 +14,7 @@ import {
 } from '@/services/admin/adminSettingsService';
 import { reportAdminService } from '@/services/admin/reportAdminService';
 import {
+  resetCitizenSearchCache,
   searchAddress,
   searchAddressInArea,
   searchCitizenAddress,
@@ -219,6 +220,7 @@ describe('geocodeService', () => {
   const fetchMock = vi.fn();
   beforeEach(() => {
     fetchMock.mockReset();
+    resetCitizenSearchCache();
     vi.stubGlobal('fetch', fetchMock);
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -321,6 +323,43 @@ describe('geocodeService', () => {
     );
     const res = await searchCitizenAddress('Hẻm 192 Đường Man Thiện', new AbortController().signal, { allowNominatim: false });
     expect(res.map((r) => r.label)).toContain('Hẻm 192 Đường Man Thiện, Tăng Nhơn Phú A');
+  });
+
+  it('searchCitizenAddress: dán địa chỉ đầy đủ khi đang gõ (allowNominatim=false) KHÔNG gọi Nominatim; bấm Tìm tự rút gọn mã bưu chính & giải mã tọa độ trực tiếp', async () => {
+    // 1. Tọa độ dán trực tiếp → trả ngay không gọi mạng
+    const coordRes = await searchCitizenAddress('10.8441, 106.8089', new AbortController().signal, { allowNominatim: false });
+    expect(coordRes).toEqual([{ label: '10.84410, 106.80890', lat: 10.8441, lng: 106.8089 }]);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // 2. Dán địa chỉ copy nhiều dấu phẩy khi đang gõ → tuyệt đối không gọi Nominatim
+    fetchMock.mockImplementation(() => json({ features: [] }));
+    await searchCitizenAddress('Đường N3, Long Thạnh Mỹ, 71200, Tăng Nhơn Phú, TP.HCM, Việt Nam', new AbortController().signal, { allowNominatim: false });
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('nominatim'))).toBe(false);
+    // Chuỗi gửi sang Photon đã bỏ mã bưu chính 71200
+    expect(String(fetchMock.mock.calls[0][0])).not.toContain('71200');
+
+    // 3. Bấm Tìm (allowNominatim=true) → chạy song song kể cả khi 1 nguồn lỗi, và tự rút gọn tầng giữa nếu cần
+    fetchMock.mockReset();
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('photon') && decodeURIComponent(url).includes('Đường N3, Long Thạnh Mỹ, Thành phố Hồ Chí Minh')) {
+        return json({
+          features: [
+            {
+              geometry: { coordinates: [106.8089, 10.8441] },
+              properties: { countrycode: 'VN', name: 'Đường N3', district: 'Long Thạnh Mỹ', city: 'TP.HCM' },
+            },
+          ],
+        });
+      }
+      if (url.includes('nominatim')) return Promise.reject(new Error('timeout'));
+      return json({ features: [] });
+    });
+    const hits = await searchCitizenAddress(
+      'Đường N3, Long Thạnh Mỹ, 71200, Tăng Nhơn Phú, Thành phố Hồ Chí Minh, Việt Nam',
+      new AbortController().signal,
+      { allowNominatim: true },
+    );
+    expect(hits[0]).toMatchObject({ lat: 10.8441, lng: 106.8089 });
   });
 
   describe('searchAddressInArea', () => {

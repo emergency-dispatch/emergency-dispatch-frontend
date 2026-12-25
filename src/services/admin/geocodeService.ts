@@ -9,23 +9,49 @@ export interface AddressSuggestion {
 }
 
 const LIMIT = 5;
+const GEOCODE_TIMEOUT_MS = 4500;
+const NOMINATIM_COOLDOWN_MS = 30_000;
+let nominatimBlockedUntil = 0;
+
+/** Gọi fetch kèm timeout cứng để các nguồn geocoding ngoài (Photon/Nominatim/Mapbox) không bao giờ treo vô hạn. */
+async function fetchWithTimeout(
+  url: string,
+  signal?: AbortSignal,
+  timeoutMs = GEOCODE_TIMEOUT_MS
+): Promise<Response> {
+  const local = new AbortController();
+  if (signal?.aborted) local.abort();
+  const onParentAbort = () => local.abort();
+  signal?.addEventListener('abort', onParentAbort, { once: true });
+  const timer = setTimeout(() => local.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: local.signal });
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onParentAbort);
+  }
+}
 
 async function searchMapbox(query: string, signal?: AbortSignal): Promise<AddressSuggestion[]> {
   // proximity: ưu tiên kết quả gần Khu Công nghệ cao.
   const url =
     `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json` +
     `?access_token=${MAPBOX_ACCESS_TOKEN}&country=VN&language=vi&limit=${LIMIT}&proximity=${MAP_CENTER[1]},${MAP_CENTER[0]}`;
-  const res = await fetch(url, { signal });
+  const res = await fetchWithTimeout(url, signal);
   if (!res.ok) throw new Error(`Mapbox ${res.status}`);
   const data = (await res.json()) as { features?: { place_name: string; center: [number, number] }[] };
   return (data.features ?? []).map((f) => ({ label: f.place_name, lng: f.center[0], lat: f.center[1] }));
 }
 
 export async function searchNominatim(query: string, signal?: AbortSignal): Promise<AddressSuggestion[]> {
+  if (Date.now() < nominatimBlockedUntil) return [];
   const url =
     `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}` +
     `&format=json&countrycodes=vn&accept-language=vi&limit=${LIMIT}`;
-  const res = await fetch(url, { signal });
+  const res = await fetchWithTimeout(url, signal);
+  if (res.status === 429) {
+    nominatimBlockedUntil = Date.now() + NOMINATIM_COOLDOWN_MS;
+  }
   if (!res.ok) throw new Error(`Nominatim ${res.status}`);
   const data = (await res.json()) as { display_name: string; lat: string; lon: string }[];
   return data.map((d) => ({ label: d.display_name, lat: Number(d.lat), lng: Number(d.lon) }));
@@ -48,7 +74,7 @@ export async function searchAdministrativeBoundaries(
   const url =
     `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}` +
     `&format=jsonv2&polygon_geojson=1&countrycodes=vn&accept-language=vi&limit=${LIMIT}`;
-  const res = await fetch(url, { signal });
+  const res = await fetchWithTimeout(url, signal, 6000);
   if (!res.ok) throw new Error(`Nominatim ${res.status}`);
   const data = (await res.json()) as {
     display_name: string;
@@ -168,7 +194,7 @@ async function searchMapboxPlaces(query: string, area: SearchArea | undefined, s
     `https://api.mapbox.com/search/searchbox/v1/forward?q=${encodeURIComponent(query)}` +
     `&access_token=${MAPBOX_ACCESS_TOKEN}&country=vn&language=vi&limit=${LIMIT}` +
     `${bboxParam}&proximity=${proxLng},${proxLat}`;
-  const res = await fetch(url, { signal });
+  const res = await fetchWithTimeout(url, signal);
   if (!res.ok) throw new Error(`Mapbox Search Box ${res.status}`);
   const data = (await res.json()) as {
     features?: {
@@ -203,11 +229,47 @@ export async function searchPlaces(query: string, signal?: AbortSignal): Promise
 const citizenSearchCache = new Map<string, { items: AddressSuggestion[]; ts: number }>();
 const CITIZEN_CACHE_TTL_MS = 120_000;
 
+/** Xóa cache tìm kiếm Citizen (dùng trong test hoặc khi cần reset trạng thái rate-limit). */
+export function resetCitizenSearchCache(): void {
+  citizenSearchCache.clear();
+  nominatimBlockedUntil = 0;
+}
+
+/** Nhận diện nhanh tọa độ dán trực tiếp kiểu "10.8441, 106.8089". */
+function parseDirectCoords(raw: string): AddressSuggestion | null {
+  const m = raw.match(/^\s*(-?\d{1,2}\.\d{3,})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,})\s*$/);
+  if (!m) return null;
+  const lat = Number(m[1]);
+  const lng = Number(m[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { label: `${lat.toFixed(5)}, ${lng.toFixed(5)}`, lat, lng };
+}
+
+/** Làm gọn địa chỉ copy đầy đủ (bỏ mã bưu chính 5-6 số và "Việt Nam") để Photon/Mapbox nhận diện chính xác hơn. */
+function simplifyCopiedAddress(raw: string): { cleaned: string; shortened: string | null } {
+  const cleaned = raw
+    .replace(/,?\s*\b\d{5,6}\b/g, '')
+    .replace(/,?\s*(việt nam|vietnam)\s*$/i, '')
+    .replace(/\s*,\s*,+/g, ',')
+    .replace(/^\s*,\s*|\s*,\s*$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const parts = cleaned.split(',').map((p) => p.trim()).filter(Boolean);
+  const shortened =
+    parts.length >= 4
+      ? `${parts[0]}, ${parts[1]}, ${parts[parts.length - 1]}`
+      : parts.length === 3
+        ? `${parts[0]}, ${parts[parts.length - 1]}`
+        : null;
+  return { cleaned: cleaned || raw, shortened };
+}
+
 async function searchPhoton(query: string, signal?: AbortSignal): Promise<AddressSuggestion[]> {
   const url =
     `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}` +
     `&lat=${MAP_CENTER[0]}&lon=${MAP_CENTER[1]}&limit=${LIMIT + 2}`;
-  const res = await fetch(url, { signal });
+  const res = await fetchWithTimeout(url, signal, 4000);
   if (!res.ok) throw new Error(`Photon ${res.status}`);
   const data = (await res.json()) as {
     features?: Array<{
@@ -242,8 +304,10 @@ async function searchPhoton(query: string, signal?: AbortSignal): Promise<Addres
 
 /**
  * Tìm địa chỉ / địa điểm cho Citizen SOS (trên Vercel dùng được cả tên đường lẫn tòa nhà/trường/công ty):
- * - Ưu tiên Photon (hỗ trợ autocomplete HTTPS/CORS + ưu tiên gần SHTP) + Mapbox Search Box (nếu token cho phép).
- * - Có cache 2 phút và chỉ fallback Nominatim khi 2 nguồn trên không có kết quả (hoặc bấm nút tìm) để tránh 429 trên Vercel.
+ * - Mỗi nguồn đều có timeout cứng (≤ 4.5s) để tránh treo spinner khi nhiều trình duyệt test cùng lúc hoặc OSM chậm.
+ * - Khi đang gõ (`allowNominatim: false`): TUYỆT ĐỐI chỉ gọi Photon + Mapbox để không kích hoạt rate-limit 429 của Nominatim.
+ * - Khi bấm nút Tìm (`allowNominatim: true`) với địa chỉ copy đầy đủ (có dấu phẩy): chạy song song Photon + Mapbox + Nominatim
+ *   và thử lại chuỗi rút gọn (bỏ mã bưu chính / tầng trung gian) nếu chưa có kết quả.
  */
 export async function searchCitizenAddress(
   query: string,
@@ -253,55 +317,80 @@ export async function searchCitizenAddress(
   const trimmed = query.trim();
   if (!trimmed) return [];
 
+  const directCoord = parseDirectCoords(trimmed);
+  if (directCoord) return [directCoord];
+
   const allowNominatimFallback = options?.allowNominatim ?? true;
-  const cacheKey = `${trimmed.toLowerCase()}|${allowNominatimFallback ? 1 : 0}`;
-  const cached = citizenSearchCache.get(cacheKey);
+  const normalizedKey = trimmed.toLowerCase();
+  const cacheKey = `${normalizedKey}|${allowNominatimFallback ? 1 : 0}`;
+  const cached = citizenSearchCache.get(cacheKey) ?? citizenSearchCache.get(`${normalizedKey}|1`);
   if (cached && Date.now() - cached.ts < CITIZEN_CACHE_TTL_MS) {
     return cached.items;
   }
 
   const isMapboxDisabled =
     typeof window !== 'undefined' && sessionStorage.getItem('resq_mapbox_geocode_disabled') === 'true';
-
-  const tasks: Promise<AddressSuggestion[]>[] = [
-    searchPhoton(trimmed, signal).catch((err: any) => {
-      if (signal?.aborted) throw err;
-      return [];
-    }),
-  ];
-
-  if (MAPBOX_ACCESS_TOKEN && !MAPBOX_ACCESS_TOKEN.includes('dummy') && !isMapboxDisabled) {
-    tasks.push(
-      searchMapboxPlaces(trimmed, undefined, signal).catch((err: any) => {
-        if (signal?.aborted) throw err;
-        if (err?.message?.includes('401') || err?.message?.includes('403')) {
-          try { sessionStorage.setItem('resq_mapbox_geocode_disabled', 'true'); } catch { }
-        }
-        return [];
-      })
-    );
-  }
-
-  const settled = await Promise.allSettled(tasks);
-  let merged = settled
-    .filter((r): r is PromiseFulfilledResult<AddressSuggestion[]> => r.status === 'fulfilled')
-    .reduce<AddressSuggestion[]>((acc, r) => mergeSuggestions(acc, r.value), []);
-
-  // Khi dán địa chỉ dài (nhiều dấu phẩy / mã bưu chính từ reverse-geocode) mà Photon chỉ trả về POI chung không khớp phần đầu (VD: "Đường D18"),
-  // tự fallback sang Nominatim ngay cả lúc gợi ý tự động vì Nominatim giải mã chuẩn chuỗi reverse-geocode của chính nó.
-  const firstPart = trimmed.split(',')[0].trim().toLowerCase();
-  const hasRelevantHit =
-    firstPart.length >= 3 &&
-    merged.some((m) => m.label.toLowerCase().includes(firstPart));
+  const canUseMapbox = Boolean(MAPBOX_ACCESS_TOKEN && !MAPBOX_ACCESS_TOKEN.includes('dummy') && !isMapboxDisabled);
+  const { cleaned, shortened } = simplifyCopiedAddress(trimmed);
+  const firstPart = cleaned.split(',')[0].trim().toLowerCase();
   const looksLikeFullCopiedAddress = trimmed.includes(',') && firstPart.length >= 3;
 
-  if (((merged.length === 0 && allowNominatimFallback) || (!hasRelevantHit && looksLikeFullCopiedAddress)) && !signal?.aborted) {
-    try {
-      const nom = await searchNominatim(trimmed, signal);
-      // Đặt kết quả Nominatim lên trước khi chuỗi copy đầy đủ khớp chính xác hơn Photon
-      merged = !hasRelevantHit && nom.length > 0 ? mergeSuggestions(nom, merged) : mergeSuggestions(merged, nom);
-    } catch (err: any) {
+  const safeMapbox = (q: string) =>
+    searchMapboxPlaces(q, undefined, signal).catch((err: any) => {
       if (signal?.aborted) throw err;
+      if (err?.message?.includes('401') || err?.message?.includes('403')) {
+        try { sessionStorage.setItem('resq_mapbox_geocode_disabled', 'true'); } catch { }
+      }
+      return [] as AddressSuggestion[];
+    });
+
+  const safePhoton = (q: string) =>
+    searchPhoton(q, signal).catch((err: any) => {
+      if (signal?.aborted) throw err;
+      return [] as AddressSuggestion[];
+    });
+
+  const safeNominatim = (q: string) =>
+    searchNominatim(q, signal).catch((err: any) => {
+      if (signal?.aborted) throw err;
+      return [] as AddressSuggestion[];
+    });
+
+  const runParallelProviders = async (qPrimary: string, includeNominatim: boolean): Promise<AddressSuggestion[]> => {
+    const tasks: Promise<AddressSuggestion[]>[] = [safePhoton(qPrimary)];
+    if (canUseMapbox) tasks.push(safeMapbox(qPrimary));
+    if (includeNominatim) tasks.push(safeNominatim(qPrimary));
+
+    const settled = await Promise.allSettled(tasks);
+    if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    const lists = settled
+      .filter((r): r is PromiseFulfilledResult<AddressSuggestion[]> => r.status === 'fulfilled')
+      .map((r) => r.value);
+
+    // Ưu tiên kết quả khớp phần đầu (tên đường / địa danh) lên trước khi copy địa chỉ dài.
+    const all = lists.reduce<AddressSuggestion[]>((acc, list) => mergeSuggestions(acc, list), []);
+    if (!looksLikeFullCopiedAddress || all.length <= 1) return all;
+    return [
+      ...all.filter((item) => item.label.toLowerCase().includes(firstPart)),
+      ...all.filter((item) => !item.label.toLowerCase().includes(firstPart)),
+    ];
+  };
+
+  // Địa chỉ copy đầy đủ + bấm Tìm → chạy song song cả Nominatim ngay từ lượt 1 để không phải đợi nối tiếp.
+  const runNominatimUpfront = allowNominatimFallback && looksLikeFullCopiedAddress;
+  let merged = await runParallelProviders(cleaned, runNominatimUpfront);
+
+  const hasRelevantHit =
+    firstPart.length >= 3 && merged.some((m) => m.label.toLowerCase().includes(firstPart));
+
+  if (!signal?.aborted && allowNominatimFallback) {
+    if (merged.length === 0 && !runNominatimUpfront) {
+      const nom = await safeNominatim(cleaned);
+      merged = mergeSuggestions(merged, nom);
+    } else if ((!hasRelevantHit || merged.length === 0) && shortened && shortened !== cleaned) {
+      // Thử 1 lượt rút gọn (VD bỏ mã bưu chính / tên phường trung gian vừa sáp nhập) bằng Photon + Mapbox song song.
+      const retryHits = await runParallelProviders(shortened, false);
+      merged = !hasRelevantHit && retryHits.length > 0 ? mergeSuggestions(retryHits, merged) : mergeSuggestions(merged, retryHits);
     }
   }
 
@@ -318,7 +407,7 @@ async function searchNominatimInArea(query: string, area: SearchArea, signal?: A
     `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}` +
     `&format=json&countrycodes=vn&accept-language=vi&limit=${LIMIT}` +
     `&viewbox=${minLng},${maxLat},${maxLng},${minLat}&bounded=1`;
-  const res = await fetch(url, { signal });
+  const res = await fetchWithTimeout(url, signal);
   if (!res.ok) throw new Error(`Nominatim ${res.status}`);
   const data = (await res.json()) as { display_name: string; lat: string; lon: string }[];
   return data.map((d) => ({ label: d.display_name, lat: Number(d.lat), lng: Number(d.lon) }));
