@@ -7,8 +7,9 @@ import type { Incident, TrafficJamDecision, TrafficJamReport } from '../../../ty
 import { useTranslation } from '../../../i18n';
 import { TrafficJamPopup } from './TrafficJamPopup';
 
-// Điểm ùn tắc coi là của ca khi tiêu đề có mã SC của ca (điểm tạo lúc duyệt) hoặc nằm sát vị trí sự cố.
+// Điểm ùn tắc coi là của ca khi tiêu đề có mã SC của ca (điểm tạo lúc duyệt) hoặc nằm sát vị trí sự cố mà không ghi mã ca nào.
 const SAME_PLACE_M = 60;
+const INCIDENT_CODE_PATTERN = /SC-\d+-\d+/;
 
 /** Điểm ùn tắc của ca — backend chưa trả mã sự cố gốc (`sourceIncidentId` không nhận khi báo cáo) nên đối chiếu mã / khoảng cách. */
 function findIncidentTrafficJam(incident: Incident, jams: TrafficJamReport[]): TrafficJamReport | null {
@@ -16,6 +17,9 @@ function findIncidentTrafficJam(incident: Incident, jams: TrafficJamReport[]): T
   if (byCode) return byCode;
   return (
     jams
+      // Điểm ghi mã ca khác (VD ca trước cùng chỗ, điểm còn tới 60 phút) → không nhận, nếu không ca mới hiện "Đang ùn tắc" dù
+      // chưa ai chốt và mất nút báo ùn tắc.
+      .filter((jam) => !INCIDENT_CODE_PATTERN.test(`${jam.area} ${jam.note}`))
       .map((jam) => ({ jam, m: haversineDistanceKm(incident.lat, incident.lng, jam.lat, jam.lng) * 1000 }))
       .filter((n) => n.m <= SAME_PLACE_M)
       .sort((a, b) => a.m - b.m)[0]?.jam ?? null
