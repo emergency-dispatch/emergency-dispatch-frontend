@@ -79,7 +79,7 @@ const PANEL_POSITION = 'bottom-4 left-[18.5rem]';
 
 export const GpsSimulatorPanel: React.FC<GpsSimulatorPanelProps> = ({ vehicles, stations = [], myStationId = null }) => {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<SimMode>('scene');
   const [vehicleId, setVehicleId] = useState('');
   const [speedKmh, setSpeedKmh] = useState(40);
