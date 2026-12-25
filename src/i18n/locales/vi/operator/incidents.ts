@@ -128,12 +128,9 @@ export const incidentsVi = {
     dismissShort: 'Đường thông',
     decisionGroup: 'Thẩm định ùn tắc',
     savedOnApprove: 'Sẽ lưu "{{decision}}" khi bạn bấm Duyệt lên bản đồ. Bấm lại để bỏ chọn.',
-    noEvidenceHint: 'AI không thấy dấu hiệu — bấm nếu bạn thấy có ùn tắc',
-    noAiHint: 'AI chưa đánh giá được — không bấm nghĩa là đường thông',
-    // AI nêu nghi ngờ mà Operator không bấm → duyệt sẽ lưu "đường thông" (bác bỏ cảnh báo của AI).
-    aiFlaggedHint: 'AI nghi có ùn tắc — không bấm nghĩa là đường thông',
-    createHotspot: 'Tạo điểm ùn tắc trên bản đồ để các xe đi tuyến tránh',
-    createHotspotHint: 'Hiện {{minutes}} phút trên Live Map; không tạo thêm nếu đã có điểm ùn tắc trong {{radius}} m.',
+    noEvidenceHint: 'AI không nghi ùn tắc',
+    // AI nghi mà Operator không bấm "Có ùn tắc" → duyệt sẽ lưu "đường thông" (bác bỏ cảnh báo của AI).
+    aiFlaggedHint: 'AI nghi có ùn tắc',
   },
   engine: {
     label: 'Mô hình AI',

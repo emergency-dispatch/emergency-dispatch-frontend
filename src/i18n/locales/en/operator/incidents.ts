@@ -128,11 +128,9 @@ export const incidentsEn: Messages<typeof incidentsVi> = {
     dismissShort: 'Clear',
     decisionGroup: 'Congestion review',
     savedOnApprove: '"{{decision}}" will be saved when you click Approve to map. Click again to clear.',
-    noEvidenceHint: 'AI saw no signs — press it if you see congestion',
-    noAiHint: 'AI could not assess — leaving it unpressed means the road is clear',
-    aiFlaggedHint: 'AI suspects congestion — leaving it unpressed means the road is clear',
-    createHotspot: 'Add a traffic jam point to the map so vehicles take a detour',
-    createHotspotHint: 'Shown on the Live Map for {{minutes}} minutes; skipped if a traffic jam point already exists within {{radius}} m.',
+    noEvidenceHint: 'AI does not suspect congestion',
+    // AI suspects but the Operator does not press "Congested" → approving saves "road clear".
+    aiFlaggedHint: 'AI suspects congestion',
   },
   engine: {
     label: 'AI model',

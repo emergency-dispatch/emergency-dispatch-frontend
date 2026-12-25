@@ -10,9 +10,7 @@ import {
   Lock,
   MapPin,
   Siren,
-  TrafficCone,
 } from 'lucide-react';
-import { INCIDENT_HOTSPOT_DEDUP_RADIUS_M, INCIDENT_HOTSPOT_TTL_MINUTES } from '../../../data/dispatchConfig';
 import { IncidentAuditTimeline } from './IncidentAuditTimeline';
 import { AiInsightBlock, CancelCaseFields, ReporterEvidence } from './IncidentDossierSections';
 import { LinkedReportsPanel } from './LinkedReportsPanel';
@@ -154,8 +152,6 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
   const phone = useRevealPhone(incident?.id ?? null, onRevealPhone);
   // Thẩm định ùn tắc chưa lưu — gửi kèm verify (confirmedTrafficJamStatus).
   const [trafficJamDecision, setTrafficJamDecision] = useState<TrafficJamDecision | null>(null);
-  // Xác nhận ùn tắc → mặc định tạo luôn điểm ùn tắc trên bản đồ; Operator bỏ tick nếu không cần giao xe phân luồng.
-  const [createTrafficHotspot, setCreateTrafficHotspot] = useState(true);
 
   // Sync severity khi mở drawer mới HOẶC khi AI xong (aiPending → false).
   // Dùng ref để không ghi đè khi Operator đã tự tay chọn cấp khác.
@@ -178,7 +174,6 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
     setTransferStationId('');
     setTransferReason('');
     setTrafficJamDecision(null);
-    setCreateTrafficHotspot(true);
   }, [incident?.id]);
 
   // AI vừa xong phân tích (aiPending false → severity mới) — cập nhật nếu Operator chưa override.
@@ -260,14 +255,8 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
     !!incident.trafficJam &&
     !incident.trafficJam.reviewed &&
     (['Suspected', 'Disputed'] as const).some((st) => st === incident.trafficJam?.status);
-  const aiUnverifiedJam = !incident.trafficJam?.reviewed && incident.trafficJam?.status === 'Unverified';
-  const trafficJamHint = aiFlaggedJam
-    ? t('incidents.traffic.aiFlaggedHint')
-    : incident.trafficJam && !aiUnverifiedJam
-      ? undefined
-      : noPhoto || incident.aiFailed
-        ? t('incidents.traffic.noAiHint')
-        : t('incidents.traffic.noEvidenceHint');
+  // Chỉ hai nhãn: AI nghi / AI không nghi (kể cả AI lỗi, không có ảnh). Đã chốt thì TrafficJamReview tự ẩn nhãn.
+  const trafficJamHint = aiFlaggedJam ? t('incidents.traffic.aiFlaggedHint') : t('incidents.traffic.noEvidenceHint');
   const pendingTrafficJam =
     trafficJamDecision === 'Confirmed' && trafficJamDecision !== incident.trafficJam?.status
       ? trafficJamDecision
@@ -285,7 +274,8 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
       pendingTrafficJam,
       // Chỉ gửi khi Operator đổi loại chi tiết (backend lấy nhóm theo danh mục).
       confirmedTypeCode && confirmedTypeCode !== incident.incidentTypeCode ? confirmedTypeCode : undefined,
-      pendingTrafficJam === 'Confirmed' && createTrafficHotspot
+      // Bấm "Có ùn tắc" → tạo luôn điểm ùn tắc tại sự cố (không hỏi lại), giống nút "Có ùn tắc" ở Chi tiết ca (Live Map).
+      pendingTrafficJam === 'Confirmed'
     );
   };
 
@@ -675,34 +665,13 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
                     <TrafficJamReview
                       trafficJam={trafficJamView}
                       hint={trafficJamHint}
+                      hintSuspected={aiFlaggedJam}
                       currentOperatorId={currentOperatorId}
                       decision={trafficJamDecision}
                       onDecisionChange={setTrafficJamDecision}
                       readOnly={!canAct}
                       compact
                     />
-                  )}
-                  {showTrafficJam && canAct && pendingTrafficJam === 'Confirmed' && (
-                    <label className="flex items-start gap-2 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={createTrafficHotspot}
-                        onChange={(e) => setCreateTrafficHotspot(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-orange-600"
-                      />
-                      <span className="min-w-0">
-                        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-800">
-                          <TrafficCone className="w-3.5 h-3.5 text-orange-600 shrink-0" />
-                          {t('incidents.traffic.createHotspot')}
-                        </span>
-                        <span className="block text-[11px] text-slate-500 mt-0.5">
-                          {t('incidents.traffic.createHotspotHint', {
-                            minutes: INCIDENT_HOTSPOT_TTL_MINUTES,
-                            radius: INCIDENT_HOTSPOT_DEDUP_RADIUS_M,
-                          })}
-                        </span>
-                      </span>
-                    </label>
                   )}
                 </div>
               </>
