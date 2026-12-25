@@ -119,6 +119,8 @@ describe('CompletionReportsPage – báo cáo nghiệm thu (Admin, §36)', () =>
     expect(within(first).getByText(t('admin.monitoring.completion.table.handover', { to: 'Bệnh viện Thủ Đức' }), { exact: false })).toBeInTheDocument();
     expect(within(first).getByText(t('admin.monitoring.completion.table.victims', { count: 2 }), { exact: false })).toBeInTheDocument();
     expect(within(first).getByText('Trần Nhân Viên')).toBeInTheDocument();
+    // Ảnh hiện trường thu nhỏ hiển thị trực tiếp trên dòng biên bản
+    expect(first.querySelector('img')).toHaveAttribute('src', 'https://cdn.test/a.jpg');
     // Hai biên bản cùng sự cố → nhãn "2 tổ"
     expect(within(first).getByRole('button', { name: t('admin.monitoring.completion.table.teams', { count: 2 }) })).toBeInTheDocument();
   });

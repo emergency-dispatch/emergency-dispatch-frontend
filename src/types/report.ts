@@ -76,6 +76,8 @@ export interface IncidentHistoryItemDto {
   stations: string[];
   /** Biển số các xe tham gia. */
   units: string[];
+  /** Ảnh đại diện hiện trường (nếu sự cố có ảnh đính kèm). */
+  thumbnailUrl?: string | null;
 }
 
 export interface StationReportStatDto {

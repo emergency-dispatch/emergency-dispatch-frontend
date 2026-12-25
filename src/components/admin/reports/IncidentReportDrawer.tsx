@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, CircleDot, Lock, X } from 'lucide-react';
 import { labelClass } from '../common/styles';
 import {
@@ -30,6 +30,8 @@ const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, ch
 /** Chi tiết một sự cố trong báo cáo: phân loại, trùng lặp, chi viện, các mốc thời gian — chỉ đọc. */
 export const IncidentReportDrawer: React.FC<IncidentReportDrawerProps> = ({ item, onClose, onOpenAudit, onOpenCompletion }) => {
   const { t } = useTranslation();
+  const [photoError, setPhotoError] = useState(false);
+  useEffect(() => setPhotoError(false), [item.id, item.thumbnailUrl]);
   const severity = severityMeta(item.severity);
   const completed = item.status === 'Completed';
   const cancelled = item.status === 'Cancelled';
@@ -79,6 +81,21 @@ export const IncidentReportDrawer: React.FC<IncidentReportDrawerProps> = ({ item
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {item.thumbnailUrl && !photoError && (
+            <a
+              href={item.thumbnailUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="block rounded-xl overflow-hidden border border-slate-200 bg-slate-100"
+            >
+              <img
+                src={item.thumbnailUrl}
+                alt={item.title}
+                onError={() => setPhotoError(true)}
+                className="w-full h-44 object-cover hover:scale-[1.01] transition-transform"
+              />
+            </a>
+          )}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${severity.badgeClass}`}>{severity.label}</span>
             {completed ? (

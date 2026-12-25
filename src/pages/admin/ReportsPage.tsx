@@ -1,6 +1,35 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpRight, BarChart3, ChevronDown, FileSpreadsheet, FileText, ListFilter, Loader2, Search, SlidersHorizontal, Truck, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  BarChart3,
+  Building2,
+  Car,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
+  Copy,
+  FileSpreadsheet,
+  FileText,
+  Flame,
+  Layers,
+  Link2,
+  ListFilter,
+  Loader2,
+  MapPin,
+  MapPinOff,
+  RefreshCw,
+  Search,
+  ShieldPlus,
+  SlidersHorizontal,
+  Sparkles,
+  TrendingUp,
+  Truck,
+  X,
+  XCircle,
+  Zap,
+} from 'lucide-react';
 import { IncidentReportDrawer } from '../../components/admin/reports/IncidentReportDrawer';
 import { ReportAnalyticsOverview, ReportFleetPanel } from '../../components/admin/reports/ReportAnalyticsPanel';
 import {
@@ -24,7 +53,11 @@ import {
   exportFilteredReportCsv,
   filterReportItems,
   hasClientOnlyReportFilter,
+  invalidateReportDatasetCache,
   loadRichReportDataset,
+  subscribeReportDatasetEnriched,
+  type RichIncidentRecord,
+  type RichReportDataset,
 } from '../../services/admin/reportAnalytics';
 import { stationAdminService } from '../../services/admin/stationAdminService';
 import { getApiErrorMessage } from '../../services/apiClient';
@@ -50,6 +83,64 @@ const STATUSES = [
 
 type ReportTab = 'incidents' | 'analytics' | 'fleet';
 
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** Ngày giờ rút gọn: bỏ năm hiện tại để bảng đỡ rối (hover vẫn hiện đầy đủ dd/MM/yyyy HH:mm). */
+function formatShortDateTime(iso: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  const datePart = sameYear
+    ? `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`
+    : `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${String(d.getFullYear()).slice(-2)}`;
+  return `${datePart} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/** Ảnh thu nhỏ hiện trường (nếu có) kèm biểu tượng loại sự cố; tự chuyển sang icon màu nếu ảnh lỗi / không có ảnh. */
+const IncidentVisualThumb: React.FC<{ item: RichIncidentRecord }> = ({ item }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  const typeLabel = eventTypeLabel(item.eventType);
+  const meta =
+    item.eventType === 'FireExplosion'
+      ? { Icon: Flame, box: 'bg-red-50 border-red-200/80 text-red-600', badge: 'bg-red-600 text-white' }
+      : item.eventType === 'TrafficAccident'
+        ? { Icon: Car, box: 'bg-amber-50 border-amber-200/80 text-amber-600', badge: 'bg-amber-500 text-white' }
+        : { Icon: AlertTriangle, box: 'bg-slate-100 border-slate-200 text-slate-500', badge: 'bg-slate-600 text-white' };
+  const Icon = meta.Icon;
+
+  if (item.thumbnailUrl && !imgFailed) {
+    return (
+      <div
+        className="relative w-11 h-11 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0"
+        title={typeLabel}
+      >
+        <img
+          src={item.thumbnailUrl}
+          alt=""
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-cover"
+        />
+        <span
+          className={`absolute bottom-0.5 right-0.5 w-4 h-4 rounded-md flex items-center justify-center shadow-xs ring-1 ring-white ${meta.badge}`}
+        >
+          <Icon className="w-2.5 h-2.5" />
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${meta.box}`}
+      title={typeLabel}
+    >
+      <Icon className="w-5 h-5" />
+    </div>
+  );
+};
+
 const StatCard: React.FC<{
   label: string;
   value: React.ReactNode;
@@ -64,7 +155,7 @@ const StatCard: React.FC<{
   const body = (
     <>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[10px] font-mono-data uppercase tracking-wider text-slate-500">{label}</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
         {onClick && (
           <ArrowUpRight
             className={`w-3.5 h-3.5 shrink-0 transition-opacity ${
@@ -73,7 +164,7 @@ const StatCard: React.FC<{
           />
         )}
       </div>
-      <p className={`text-2xl font-black font-mono-data tabular-nums mt-0.5 ${tone}`}>{value}</p>
+      <p className={`text-2xl font-extrabold tabular-nums tracking-tight mt-1 ${tone}`}>{value}</p>
       {hint && <p className="text-[11px] text-slate-500 mt-0.5 truncate">{hint}</p>}
     </>
   );
@@ -164,11 +255,20 @@ const ReportsPage: React.FC = () => {
     ],
   );
 
-  // Tải 1 lần theo khoảng ngày từ các API hiện có (không sửa BE), lọc & tổng hợp tức thì phía client.
+  // Tải pha 1 theo khoảng ngày (lưu cache 60s), tự cập nhật mượt khi pha 2 (audit-trail) xong ở nền.
+  const datasetKey = `${fromDate}#${toDate}`;
   const dataset = useServiceQuery(
     () => loadRichReportDataset(fromDate || undefined, toDate || undefined),
-    `${fromDate}#${toDate}`,
+    datasetKey,
   );
+  const [enrichedOverride, setEnrichedOverride] = useState<{ key: string; data: RichReportDataset } | null>(null);
+  useEffect(() => {
+    return subscribeReportDatasetEnriched((key, data) => {
+      if (key === datasetKey) setEnrichedOverride({ key, data });
+    });
+  }, [datasetKey]);
+
+  const activeDataset = enrichedOverride?.key === datasetKey ? enrichedOverride.data : dataset.data;
   const stations = useServiceQuery(() => stationAdminService.list({ pageIndex: 1, pageSize: 500 }), 'report-stations');
 
   const stationNameById = useMemo(
@@ -177,10 +277,16 @@ const ReportsPage: React.FC = () => {
   );
 
   const filteredItems = useMemo(
-    () => filterReportItems(dataset.data?.items ?? [], filter, stationNameById),
-    [dataset.data, filter, stationNameById],
+    () => filterReportItems(activeDataset?.items ?? [], filter, stationNameById),
+    [activeDataset, filter, stationNameById],
   );
-  const s = useMemo(() => (dataset.data ? buildReportSummary(filteredItems) : null), [dataset.data, filteredItems]);
+  const s = useMemo(() => (activeDataset ? buildReportSummary(filteredItems) : null), [activeDataset, filteredItems]);
+
+  const handleRefresh = () => {
+    invalidateReportDatasetCache(datasetKey);
+    setEnrichedOverride(null);
+    dataset.reload();
+  };
   const total = filteredItems.length;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const safePageIndex = Math.min(pageIndex, totalPages);
@@ -525,16 +631,16 @@ const ReportsPage: React.FC = () => {
             type="button"
             aria-expanded={showAllStats}
             onClick={() => setShowAllStats((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 hover:text-slate-900 hover:border-slate-300 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 hover:text-slate-900 hover:border-slate-300 transition-colors cursor-pointer whitespace-nowrap"
           >
             {showAllStats ? t('admin.monitoring.reports.collapseStats') : t('admin.monitoring.reports.expandStats')}
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAllStats ? 'rotate-180' : ''}`} />
+            <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${showAllStats ? 'rotate-180' : ''}`} />
           </button>
         </div>
       </div>
 
       {dataset.error && <Notice notice={{ kind: 'error', message: dataset.error }} />}
-      {dataset.data?.truncated && (
+      {activeDataset?.truncated && (
         <div
           role="status"
           className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-800"
@@ -543,7 +649,7 @@ const ReportsPage: React.FC = () => {
         </div>
       )}
 
-      <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
           {(
             [
@@ -558,13 +664,13 @@ const ReportsPage: React.FC = () => {
               role="tab"
               aria-selected={activeTab === id}
               onClick={() => setActiveTab(id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === id
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon className="w-3.5 h-3.5 shrink-0" />
               {label}
               {badge !== null && (
                 <span className="font-mono-data text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
@@ -575,8 +681,17 @@ const ReportsPage: React.FC = () => {
           ))}
         </div>
 
-        <div className="lg:ml-auto flex flex-wrap items-center gap-2">
-          <p className="text-xs text-slate-500 hidden xl:block mr-1">{t('admin.monitoring.reports.exportNote')}</p>
+        <div className="ml-auto flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={dataset.loading}
+            title={t('admin.monitoring.refresh')}
+            aria-label={t('admin.monitoring.refresh')}
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-600 hover:border-slate-400 hover:text-slate-900 transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${dataset.loading ? 'animate-spin' : ''}`} />
+          </button>
           {(
             [
               ['Csv', t('admin.monitoring.reports.exportCsv'), FileSpreadsheet],
@@ -595,11 +710,11 @@ const ReportsPage: React.FC = () => {
                     ? t('admin.monitoring.reports.nothingToExport')
                     : pdfBlocked
                       ? t('admin.monitoring.reports.pdfClientFilterHint')
-                      : undefined
+                      : t('admin.monitoring.reports.exportNote')
                 }
-                className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:border-red-400 hover:text-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 whitespace-nowrap shrink-0 hover:border-red-400 hover:text-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
-                {exporting === format ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Icon className="w-3.5 h-3.5" />}
+                {exporting === format ? <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" /> : <Icon className="w-3.5 h-3.5 shrink-0" />}
                 {label}
               </button>
             );
@@ -608,6 +723,13 @@ const ReportsPage: React.FC = () => {
       </div>
 
       <Notice notice={notice} onClose={() => setNotice(null)} />
+
+      {dataset.loading && !s && activeTab !== 'incidents' && (
+        <div className="rounded-xl border border-slate-200 bg-white p-10 flex items-center justify-center gap-2.5 text-sm text-slate-500">
+          <Loader2 className="w-4 h-4 animate-spin text-red-500" />
+          <span>{t('admin.common.loading')}</span>
+        </div>
+      )}
 
       {activeTab === 'analytics' && s && (
         <ReportAnalyticsOverview
@@ -655,29 +777,34 @@ const ReportsPage: React.FC = () => {
               dataset.loading ? 'opacity-60' : ''
             }`}
           >
-            <table className="w-full text-sm min-w-[1100px]">
+            <table className="w-full text-sm min-w-[760px]">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-left">
-                  <th className={thClass}>{t('admin.monitoring.reports.table.reportedAt')}</th>
                   <th className={thClass}>{t('admin.monitoring.reports.table.incident')}</th>
-                  <th className={thClass}>{t('admin.monitoring.reports.table.typeAndFlags')}</th>
                   <th className={thClass}>{t('admin.monitoring.reports.severity')}</th>
                   <th className={thClass}>{t('admin.monitoring.reports.result')}</th>
                   <th className={thClass}>{t('admin.monitoring.reports.table.stationsUnits')}</th>
-                  <th className={`${thClass} text-right`}>{t('admin.monitoring.reports.table.response')}</th>
-                  <th className={`${thClass} text-right`}>{t('admin.monitoring.reports.table.resolution')}</th>
+                  <th className={`${thClass} text-right`}>{t('admin.monitoring.reports.table.reportedAt')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {pageItems.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="px-4 py-10 text-center text-slate-400 text-sm">
+                    <td colSpan={5} className="px-4 py-10 text-center text-slate-400 text-sm">
                       {dataset.loading ? t('admin.common.loading') : t('admin.monitoring.reports.table.empty')}
                     </td>
                   </tr>
                 )}
                 {pageItems.map((item) => {
                   const sev = severityMeta(item.severity);
+                  const sevLevel = Number(item.severity.replace('Level', ''));
+                  const shortSeverity =
+                    sevLevel === 1 || sevLevel === 2 || sevLevel === 3
+                      ? t('admin.monitoring.incident.levelShort', { level: sevLevel })
+                      : '—';
+                  const stationLabel = item.stations[0] || item.responsibleStationName || '—';
+                  const extraStations = item.stations.length > 1 ? item.stations.length - 1 : 0;
+                  const extraUnits = item.units.length > 1 ? item.units.length - 1 : 0;
                   return (
                     <tr
                       key={item.id}
@@ -689,91 +816,170 @@ const ReportsPage: React.FC = () => {
                         }
                       }}
                       tabIndex={0}
-                      className={`cursor-pointer focus:outline-none focus:bg-red-50/50 ${
-                        selected?.id === item.id ? 'bg-red-50/60' : 'hover:bg-slate-50'
+                      className={`cursor-pointer focus:outline-none focus:bg-red-50/50 transition-colors ${
+                        selected?.id === item.id ? 'bg-red-50/60' : 'hover:bg-slate-50/90'
                       }`}
                     >
-                      <td className="px-4 py-3 font-mono-data text-xs text-slate-600 whitespace-nowrap">
-                        {formatDateTime(item.reportedAt)}
-                      </td>
-                      <td className="px-4 py-3 max-w-[280px]">
-                        <div className="font-semibold text-slate-900 truncate">{item.title}</div>
-                        <div className="text-[11px] text-slate-500 truncate">
-                          {item.code && <span className="font-mono-data text-slate-600">{item.code} · </span>}
-                          {item.locationAddress}
+                      <td className="px-4 py-3 max-w-[360px]">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <IncidentVisualThumb item={item} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-semibold text-slate-900 truncate">{item.title}</span>
+                              {item.isDuplicate && item.duplicateOfCode && (
+                                <span
+                                  title={t('admin.monitoring.reports.badges.duplicateOf', { code: item.duplicateOfCode })}
+                                  className="inline-flex items-center px-1.5 py-0.5 rounded bg-violet-50 border border-violet-200 text-violet-700 shrink-0"
+                                >
+                                  <Copy className="w-3 h-3" />
+                                </span>
+                              )}
+                              {(item.linkedReportCount ?? 0) > 0 && (
+                                <span
+                                  title={t('admin.monitoring.reports.badges.linkedCount', { count: item.linkedReportCount ?? 0 })}
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-violet-50 border border-violet-200 text-[10px] font-bold text-violet-700 font-mono-data shrink-0"
+                                >
+                                  <Layers className="w-3 h-3" />+{item.linkedReportCount}
+                                </span>
+                              )}
+                              {(item.hasReinforcement || (item.backupRequestCount ?? 0) > 0) && (
+                                <span
+                                  title={t('admin.monitoring.reports.badges.reinforcement')}
+                                  className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-700 shrink-0"
+                                >
+                                  <ShieldPlus className="w-3 h-3" />
+                                </span>
+                              )}
+                              {(item.escalationCount ?? 0) > 0 && (
+                                <span
+                                  title={t('admin.monitoring.reports.badges.escalation', { count: item.escalationCount ?? 0 })}
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-[10px] font-bold text-red-700 font-mono-data shrink-0"
+                                >
+                                  <TrendingUp className="w-3 h-3" />×{item.escalationCount}
+                                </span>
+                              )}
+                              {item.autoDispatchState === 'Dispatched' && (
+                                <span
+                                  title={t('admin.monitoring.reports.badges.autoDispatch')}
+                                  className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 shrink-0"
+                                >
+                                  <Sparkles className="w-3 h-3" />
+                                </span>
+                              )}
+                              {item.isOutOfServiceArea && (
+                                <span
+                                  title={t('admin.monitoring.reports.badges.outOfArea')}
+                                  className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 shrink-0"
+                                >
+                                  <MapPinOff className="w-3 h-3" />
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500 min-w-0">
+                              {item.code && (
+                                <span className="font-mono-data text-slate-600 shrink-0">{item.code}</span>
+                              )}
+                              {item.locationAddress && (
+                                <span className="inline-flex items-center gap-1 min-w-0 truncate" title={item.locationAddress}>
+                                  <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                                  <span className="truncate">{item.locationAddress}</span>
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-xs max-w-[210px]">
-                        <div className="font-medium text-slate-700 truncate">
-                          {item.eventType ? eventTypeLabel(item.eventType) : '—'}
-                        </div>
-                        <div className="flex flex-wrap gap-1 mt-1">
-                          {item.isDuplicate && item.duplicateOfCode && (
-                            <span className="px-1.5 py-0.5 rounded bg-violet-50 border border-violet-200 text-[10px] font-semibold text-violet-700 font-mono-data">
-                              {t('admin.monitoring.reports.badges.duplicateOf', { code: item.duplicateOfCode })}
-                            </span>
-                          )}
-                          {(item.linkedReportCount ?? 0) > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-violet-50 border border-violet-200 text-[10px] font-semibold text-violet-700">
-                              {t('admin.monitoring.reports.badges.linkedCount', { count: item.linkedReportCount ?? 0 })}
-                            </span>
-                          )}
-                          {(item.hasReinforcement || (item.backupRequestCount ?? 0) > 0) && (
-                            <span className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-[10px] font-semibold text-sky-700">
-                              {t('admin.monitoring.reports.badges.reinforcement')}
-                            </span>
-                          )}
-                          {(item.escalationCount ?? 0) > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-[10px] font-semibold text-red-700">
-                              {t('admin.monitoring.reports.badges.escalation', { count: item.escalationCount ?? 0 })}
-                            </span>
-                          )}
-                          {item.autoDispatchState === 'Dispatched' && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-emerald-700">
-                              {t('admin.monitoring.reports.badges.autoDispatch')}
-                            </span>
-                          )}
-                          {item.isOutOfServiceArea && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-700">
-                              {t('admin.monitoring.reports.badges.outOfArea')}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold whitespace-nowrap ${sev.badgeClass}`}>
-                          {sev.label}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          title={sev.label}
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-bold ${sev.badgeClass}`}
+                        >
+                          {shortSeverity}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-xs">
+                      <td className="px-4 py-3 text-xs whitespace-nowrap">
                         {item.status === 'Completed' ? (
-                          <span className="font-semibold text-emerald-700">{t('admin.monitoring.reports.completed')}</span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 font-semibold text-emerald-700">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            {t('admin.monitoring.reports.completed')}
+                          </span>
                         ) : item.status === 'Linked' ? (
-                          <span className="font-semibold text-violet-700">{t('admin.monitoring.reports.badges.linked')}</span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-50 border border-violet-200/80 font-semibold text-violet-700">
+                            <Link2 className="w-3.5 h-3.5" />
+                            {t('admin.monitoring.reports.badges.linked')}
+                          </span>
                         ) : item.status === 'Cancelled' ? (
-                          <>
-                            <span className="font-semibold text-slate-600">{t('admin.monitoring.reports.cancelled')}</span>
+                          <div className="space-y-0.5">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 font-semibold text-slate-600">
+                              <XCircle className="w-3.5 h-3.5" />
+                              {t('admin.monitoring.incident.status.Cancelled')}
+                            </span>
                             {item.cancellationReason && (
-                              <div className="text-[11px] text-slate-500">{cancellationLabel(item.cancellationReason)}</div>
+                              <div className="text-[11px] text-slate-500 pl-0.5">
+                                {cancellationLabel(item.cancellationReason)}
+                              </div>
                             )}
-                          </>
+                          </div>
                         ) : (
-                          <span className="font-semibold text-sky-700">
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200/80 font-semibold text-sky-700">
+                            <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse" />
                             {t(`admin.monitoring.incident.status.${item.status}`, { defaultValue: item.status })}
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-600 max-w-[190px]">
-                        <div className="truncate">{item.stations.join(', ') || item.responsibleStationName || '—'}</div>
+                      <td className="px-4 py-3 text-xs text-slate-600 max-w-[180px]">
+                        <div className="flex items-center gap-1 min-w-0" title={item.stations.join(', ') || stationLabel}>
+                          <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span className="truncate">{stationLabel}</span>
+                          {extraStations > 0 && (
+                            <span className="text-[10px] font-mono-data px-1 rounded bg-slate-100 text-slate-600 shrink-0">
+                              +{extraStations}
+                            </span>
+                          )}
+                        </div>
                         {item.units.length > 0 && (
-                          <div className="text-[11px] text-slate-500 font-mono-data truncate">{item.units.join(', ')}</div>
+                          <div className="mt-1 flex items-center gap-1" title={item.units.join(', ')}>
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 text-[11px] font-mono-data text-slate-700">
+                              <Truck className="w-3 h-3 text-slate-500" />
+                              {item.units[0]}
+                            </span>
+                            {extraUnits > 0 && (
+                              <span className="text-[10px] font-mono-data font-bold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">
+                                +{extraUnits}
+                              </span>
+                            )}
+                          </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-xs font-mono-data tabular-nums text-slate-700 text-right whitespace-nowrap">
-                        {formatMinutes(item.responseMinutes)}
-                      </td>
-                      <td className="px-4 py-3 text-xs font-mono-data tabular-nums text-slate-700 text-right whitespace-nowrap">
-                        {formatMinutes(item.resolutionMinutes)}
+                      <td className="px-4 py-3 text-xs text-right whitespace-nowrap">
+                        <div
+                          className="font-mono-data text-slate-700"
+                          title={formatDateTime(item.reportedAt)}
+                        >
+                          {formatShortDateTime(item.reportedAt)}
+                        </div>
+                        {(item.responseMinutes !== null || item.resolutionMinutes !== null) && (
+                          <div className="mt-1 inline-flex items-center justify-end gap-2 text-[11px] tabular-nums text-slate-500">
+                            {item.responseMinutes !== null && (
+                              <span
+                                className="inline-flex items-center gap-0.5 text-sky-700"
+                                title={`${t('admin.monitoring.reports.table.response')}: ${formatMinutes(item.responseMinutes)}`}
+                              >
+                                <Zap className="w-3 h-3" />
+                                {formatMinutes(item.responseMinutes)}
+                              </span>
+                            )}
+                            {item.resolutionMinutes !== null && (
+                              <span
+                                className="inline-flex items-center gap-0.5"
+                                title={`${t('admin.monitoring.reports.table.resolution')}: ${formatMinutes(item.resolutionMinutes)}`}
+                              >
+                                <Clock className="w-3 h-3 text-slate-400" />
+                                {formatMinutes(item.resolutionMinutes)}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -782,7 +988,7 @@ const ReportsPage: React.FC = () => {
             </table>
           </div>
 
-          {dataset.data && (
+          {activeDataset && (
             <Pagination
               pageIndex={safePageIndex}
               totalPages={totalPages}

@@ -253,6 +253,21 @@ describe('ReportsPage', () => {
     expect(screen.getByText('Cháy nhà xưởng')).toBeInTheDocument();
     expect(screen.queryByText('Tin trùng cháy xưởng')).not.toBeInTheDocument();
   });
+
+  it('hiển thị ảnh thu nhỏ hiện trường trong danh sách sự cố và nút làm mới tải lại dữ liệu', async () => {
+    loadRichSpy.mockResolvedValue({
+      truncated: false,
+      items: [record({ thumbnailUrl: 'https://cdn.example.com/scene-fire.jpg' })],
+    });
+    renderPage('/admin/reports?status=Completed');
+    expect(await screen.findByText('Cháy kho')).toBeInTheDocument();
+    const img = document.querySelector('table img');
+    expect(img).toHaveAttribute('src', 'https://cdn.example.com/scene-fire.jpg');
+
+    const callsBefore = loadRichSpy.mock.calls.length;
+    await userEvent.click(screen.getByRole('button', { name: t('admin.monitoring.refresh') }));
+    await waitFor(() => expect(loadRichSpy.mock.calls.length).toBeGreaterThan(callsBefore));
+  });
 });
 
 describe('reportAnalytics', () => {

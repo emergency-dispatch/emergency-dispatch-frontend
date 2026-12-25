@@ -83,7 +83,7 @@ const DonutCard: React.FC<{ title: string; data: DonutDatum[]; emptyText: string
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-2xl font-black font-mono-data tabular-nums text-slate-900">{total}</span>
+              <span className="text-2xl font-extrabold tabular-nums tracking-tight text-slate-900">{total}</span>
             </div>
           </div>
 
@@ -754,7 +754,7 @@ export const ReportFleetPanel: React.FC<ReportFleetPanelProps> = ({ summary, onS
                     <td className="px-4 py-3 text-right font-mono-data tabular-nums text-rose-600">
                       {st.rejectedDispatches}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono-data tabular-nums text-slate-600">
+                    <td className="px-4 py-3 text-right tabular-nums text-slate-600">
                       {formatMinutes(st.avgResponseMinutes)}
                     </td>
                   </tr>
@@ -831,7 +831,7 @@ export const ReportFleetPanel: React.FC<ReportFleetPanelProps> = ({ summary, onS
                         {u.totalDistanceKm > 0 ? `${u.totalDistanceKm.toFixed(1)} km` : '—'}
                       </td>
                     )}
-                    <td className="px-4 py-3 text-right font-mono-data tabular-nums text-slate-600">
+                    <td className="px-4 py-3 text-right tabular-nums text-slate-600">
                       {formatMinutes(u.avgResponseMinutes)}
                     </td>
                   </tr>

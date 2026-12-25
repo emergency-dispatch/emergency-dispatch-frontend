@@ -23,6 +23,7 @@ import { completionReportAdminService } from './completionReportAdminService';
 import { normalizeText } from './listUtils';
 import { reportAdminService } from './reportAdminService';
 import { vehicleAdminService } from './vehicleAdminService';
+import { getFirstIncidentPhotoUrl } from '../../utils/incidentFormat';
 
 const CLOSED_AND_LINKED: ReadonlySet<BackendIncidentStatus> = new Set(['Completed', 'Cancelled', 'Linked']);
 const ACTIVE_STATUSES: ReadonlySet<BackendIncidentStatus> = new Set([
@@ -131,71 +132,50 @@ function extractAiScore(inc: IncidentResponseDto): number | null {
   return null;
 }
 
-/**
- * Tải và hợp nhất dữ liệu báo cáo toàn hệ thống từ các API hiện có của backend (không sửa BE):
- * - /reports/incidents (lịch sử đã đóng kèm trạm/xe/thời gian phản ứng & xử lý)
- * - /Incidents (toàn bộ sự cố gồm Linked, Active, Completed, Cancelled, eventType, source, AI, ngoài KCN)
- * - /dispatch/completion-reports (chi tiết từng xe & mốc dispatchedAt/arrivedAt/completedAt)
- * - /rescue-units (trạm gốc & loại xe để phân tách Xử lý chính vs Chi viện liên trạm)
- * - /audit-trail (yêu cầu chi viện, leo thang, từ chối lệnh)
- */
-export async function loadRichReportDataset(
-  fromDate?: string,
-  toDate?: string,
-): Promise<RichReportDataset> {
-  if (fromDate && toDate && fromDate > toDate) {
-    throw new Error(i18n.t('admin.common.invalidDateRange'));
+const REPORT_CACHE_TTL_MS = 60_000;
+
+interface CoreFetchResult {
+  historyItems: IncidentHistoryItemDto[];
+  allIncidents: IncidentResponseDto[];
+  completionReports: CompletionReportHistoryItemDto[];
+  vehicles: RescueUnitResponseDto[];
+  truncated: boolean;
+}
+
+interface AuditFetchResult {
+  reqCreated: AuditTrailEntryDto[];
+  reqFulfilled: AuditTrailEntryDto[];
+  escalated: AuditTrailEntryDto[];
+  rejected: AuditTrailEntryDto[];
+}
+
+const reportDatasetCache = new Map<string, { data: RichReportDataset; enriched: boolean; ts: number }>();
+const reportDatasetInFlight = new Map<string, Promise<RichReportDataset>>();
+const reportDatasetListeners = new Set<(key: string, data: RichReportDataset) => void>();
+
+/** Đăng ký nhận bản cập nhật bổ sung (chi viện / leo thang / từ chối lệnh từ audit-trail) sau khi pha tải chính đã hiển thị. */
+export function subscribeReportDatasetEnriched(
+  listener: (key: string, data: RichReportDataset) => void,
+): () => void {
+  reportDatasetListeners.add(listener);
+  return () => {
+    reportDatasetListeners.delete(listener);
+  };
+}
+
+/** Xóa cache báo cáo (khi Admin bấm Làm mới hoặc trong test). */
+export function invalidateReportDatasetCache(key?: string): void {
+  if (key !== undefined) {
+    reportDatasetCache.delete(key);
+    reportDatasetInFlight.delete(key);
+  } else {
+    reportDatasetCache.clear();
+    reportDatasetInFlight.clear();
   }
+}
 
-  const fromIso = fromDate ? startOfDay(fromDate) : undefined;
-  const toIso = toDate ? endOfDay(toDate) : undefined;
-
-  const [
-    historyRes,
-    incidentsRes,
-    completionsRes,
-    vehiclesRes,
-    reqCreatedRes,
-    reqFulfilledRes,
-    escalatedRes,
-    rejectedRes,
-  ] = await Promise.allSettled([
-    fetchAllPages(
-      (pageIndex) => reportAdminService.listIncidents({ fromDate, toDate, status: 'All' }, { pageIndex, pageSize: 100 }),
-      5,
-    ),
-    fetchAllPages(
-      (pageIndex) =>
-        unwrapApi(
-          apiClient.get<ApiResponse<PaginatedResultDto<IncidentResponseDto>>>('/Incidents', {
-            params: { fromDate: fromIso, toDate: toIso, pageIndex, pageSize: 200 },
-          }),
-        ),
-      3,
-    ),
-    fetchAllPages(
-      (pageIndex) => completionReportAdminService.list({ fromDate, toDate }, { pageIndex, pageSize: 100 }),
-      3,
-    ),
-    vehicleAdminService.listAll(),
-    // ponytail: tối đa 5 trang × 100 bản ghi mỗi loại; cần API tổng hợp phía BE nếu dữ liệu lớn hơn.
-    ...(['FieldRequestCreated', 'FieldRequestFulfilled', 'Escalated', 'AssignmentRejected'] as const).map((action) =>
-      fetchAllPages((pageIndex) => auditTrailService.list({ action, fromDate, toDate }, { pageIndex, pageSize: 100 }), 5),
-    ),
-  ]);
-
-  // Nếu cả /reports/incidents và /Incidents đều lỗi thì ném lỗi gốc để UI hiển thị Notice.
-  if (historyRes.status === 'rejected' && incidentsRes.status === 'rejected') {
-    throw historyRes.reason;
-  }
-
-  const historyItems = historyRes.status === 'fulfilled' ? historyRes.value.items : [];
-  const allIncidents = incidentsRes.status === 'fulfilled' ? incidentsRes.value.items : [];
-  const completionReports = completionsRes.status === 'fulfilled' ? completionsRes.value.items : [];
-  const vehicles = vehiclesRes.status === 'fulfilled' ? vehiclesRes.value : [];
-  const truncated =
-    (historyRes.status === 'fulfilled' && historyRes.value.truncated) ||
-    (incidentsRes.status === 'fulfilled' && incidentsRes.value.truncated);
+function assembleRichDataset(core: CoreFetchResult, audit?: AuditFetchResult): RichReportDataset {
+  const { historyItems, allIncidents, completionReports, vehicles, truncated } = core;
 
   const vehicleByPlate = new Map<string, RescueUnitResponseDto>();
   const vehicleById = new Map<string, RescueUnitResponseDto>();
@@ -217,45 +197,37 @@ export async function loadRichReportDataset(
     completionsByIncident.set(cr.incidentId, arr);
   }
 
-  // Gom sự kiện audit theo incidentId
+  // Gom sự kiện audit theo incidentId (pha 2; pha 1 rỗng để UI dựng ngay không phải chờ 4 query audit nặng)
   const backupCountByInc = new Map<string, number>();
   const firstBackupAtByInc = new Map<string, number>();
-  if (reqCreatedRes.status === 'fulfilled') {
-    for (const e of reqCreatedRes.value.items) {
-      // Chỉ tính yêu cầu loại Backup (chi viện); loại Other là báo vấn đề khác.
-      if (parseJsonField(e.newStateJson, 'type') === 'Other') continue;
-      backupCountByInc.set(e.incidentId, (backupCountByInc.get(e.incidentId) ?? 0) + 1);
-      const ts = new Date(e.timestamp).getTime();
-      const prev = firstBackupAtByInc.get(e.incidentId);
-      if (prev === undefined || ts < prev) firstBackupAtByInc.set(e.incidentId, ts);
-    }
+  for (const e of audit?.reqCreated ?? []) {
+    // Chỉ tính yêu cầu loại Backup (chi viện); loại Other là báo vấn đề khác.
+    if (parseJsonField(e.newStateJson, 'type') === 'Other') continue;
+    backupCountByInc.set(e.incidentId, (backupCountByInc.get(e.incidentId) ?? 0) + 1);
+    const ts = new Date(e.timestamp).getTime();
+    const prev = firstBackupAtByInc.get(e.incidentId);
+    if (prev === undefined || ts < prev) firstBackupAtByInc.set(e.incidentId, ts);
   }
 
   const backupFulfilledByInc = new Map<string, number>();
-  if (reqFulfilledRes.status === 'fulfilled') {
-    for (const e of reqFulfilledRes.value.items) {
-      backupFulfilledByInc.set(e.incidentId, (backupFulfilledByInc.get(e.incidentId) ?? 0) + 1);
-    }
+  for (const e of audit?.reqFulfilled ?? []) {
+    backupFulfilledByInc.set(e.incidentId, (backupFulfilledByInc.get(e.incidentId) ?? 0) + 1);
   }
 
   const escalationByInc = new Map<string, number>();
-  if (escalatedRes.status === 'fulfilled') {
-    for (const e of escalatedRes.value.items) {
-      escalationByInc.set(e.incidentId, (escalationByInc.get(e.incidentId) ?? 0) + 1);
-    }
+  for (const e of audit?.escalated ?? []) {
+    escalationByInc.set(e.incidentId, (escalationByInc.get(e.incidentId) ?? 0) + 1);
   }
 
   const rejectedCountByInc = new Map<string, number>();
   const rejectedPlatesByInc = new Map<string, string[]>();
-  if (rejectedRes.status === 'fulfilled') {
-    for (const e of rejectedRes.value.items) {
-      rejectedCountByInc.set(e.incidentId, (rejectedCountByInc.get(e.incidentId) ?? 0) + 1);
-      const plate = parsePlateFromAudit(e);
-      if (plate) {
-        const arr = rejectedPlatesByInc.get(e.incidentId) ?? [];
-        arr.push(plate);
-        rejectedPlatesByInc.set(e.incidentId, arr);
-      }
+  for (const e of audit?.rejected ?? []) {
+    rejectedCountByInc.set(e.incidentId, (rejectedCountByInc.get(e.incidentId) ?? 0) + 1);
+    const plate = parsePlateFromAudit(e);
+    if (plate) {
+      const arr = rejectedPlatesByInc.get(e.incidentId) ?? [];
+      arr.push(plate);
+      rejectedPlatesByInc.set(e.incidentId, arr);
     }
   }
 
@@ -412,6 +384,7 @@ export async function loadRichReportDataset(
       closedByName: h?.closedByName ?? inc?.cancelledByName ?? null,
       stations: [...stationNames],
       units: [...unitPlates],
+      thumbnailUrl: getFirstIncidentPhotoUrl(inc?.mediaItems),
       stationIds: [...stationIds],
       unitIds: [...unitIds],
       wasAiOverridden,
@@ -422,6 +395,111 @@ export async function loadRichReportDataset(
 
   merged.sort((a, b) => new Date(b.reportedAt).getTime() - new Date(a.reportedAt).getTime());
   return { items: merged, truncated };
+}
+
+/**
+ * Tải và hợp nhất dữ liệu báo cáo toàn hệ thống từ các API hiện có của backend (không sửa BE):
+ * - Pha 1 (trả ngay để dựng giao diện tức thì): /reports/incidents, /Incidents, /dispatch/completion-reports, /rescue-units.
+ * - Pha 2 (chạy nền ngay sau pha 1 để không nghẽn DB pool): /audit-trail (chi viện, leo thang, từ chối lệnh),
+ *   lưu cache 60s để chuyển qua lại giữa các trang Giám sát mở tức thì.
+ */
+export async function loadRichReportDataset(
+  fromDate?: string,
+  toDate?: string,
+): Promise<RichReportDataset> {
+  if (fromDate && toDate && fromDate > toDate) {
+    throw new Error(i18n.t('admin.common.invalidDateRange'));
+  }
+
+  const cacheKey = `${fromDate ?? ''}#${toDate ?? ''}`;
+  const cached = reportDatasetCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < REPORT_CACHE_TTL_MS) {
+    return cached.data;
+  }
+
+  const inFlight = reportDatasetInFlight.get(cacheKey);
+  if (inFlight) return inFlight;
+
+  const fromIso = fromDate ? startOfDay(fromDate) : undefined;
+  const toIso = toDate ? endOfDay(toDate) : undefined;
+
+  const task = (async () => {
+    const [historyRes, incidentsRes, completionsRes, vehiclesRes] = await Promise.allSettled([
+      fetchAllPages(
+        (pageIndex) => reportAdminService.listIncidents({ fromDate, toDate, status: 'All' }, { pageIndex, pageSize: 100 }),
+        5,
+      ),
+      fetchAllPages(
+        (pageIndex) =>
+          unwrapApi(
+            apiClient.get<ApiResponse<PaginatedResultDto<IncidentResponseDto>>>('/Incidents', {
+              params: { fromDate: fromIso, toDate: toIso, pageIndex, pageSize: 200 },
+            }),
+          ),
+        3,
+      ),
+      fetchAllPages(
+        (pageIndex) => completionReportAdminService.list({ fromDate, toDate }, { pageIndex, pageSize: 100 }),
+        3,
+      ),
+      vehicleAdminService.listAll(),
+    ]);
+
+    // Nếu cả /reports/incidents và /Incidents đều lỗi thì ném lỗi gốc để UI hiển thị Notice.
+    if (historyRes.status === 'rejected' && incidentsRes.status === 'rejected') {
+      throw historyRes.reason;
+    }
+
+    const core: CoreFetchResult = {
+      historyItems: historyRes.status === 'fulfilled' ? historyRes.value.items : [],
+      allIncidents: incidentsRes.status === 'fulfilled' ? incidentsRes.value.items : [],
+      completionReports: completionsRes.status === 'fulfilled' ? completionsRes.value.items : [],
+      vehicles: vehiclesRes.status === 'fulfilled' ? vehiclesRes.value : [],
+      truncated:
+        (historyRes.status === 'fulfilled' && historyRes.value.truncated) ||
+        (incidentsRes.status === 'fulfilled' && incidentsRes.value.truncated),
+    };
+
+    const initialDataset = assembleRichDataset(core);
+    reportDatasetCache.set(cacheKey, { data: initialDataset, enriched: false, ts: Date.now() });
+
+    // Pha 2: tải nền 4 truy vấn audit-trail (tối đa 3 trang × 100/loại) sau khi pha 1 xong để không tranh chấp kết nối BE.
+    // ponytail: tối đa 3 trang × 100 bản ghi mỗi loại; cần API tổng hợp phía BE nếu dữ liệu lớn hơn.
+    void Promise.allSettled(
+      (['FieldRequestCreated', 'FieldRequestFulfilled', 'Escalated', 'AssignmentRejected'] as const).map((action) =>
+        fetchAllPages((pageIndex) => auditTrailService.list({ action, fromDate, toDate }, { pageIndex, pageSize: 100 }), 3),
+      ),
+    ).then(([reqCreatedRes, reqFulfilledRes, escalatedRes, rejectedRes]) => {
+      const audit: AuditFetchResult = {
+        reqCreated: reqCreatedRes.status === 'fulfilled' ? reqCreatedRes.value.items : [],
+        reqFulfilled: reqFulfilledRes.status === 'fulfilled' ? reqFulfilledRes.value.items : [],
+        escalated: escalatedRes.status === 'fulfilled' ? escalatedRes.value.items : [],
+        rejected: rejectedRes.status === 'fulfilled' ? rejectedRes.value.items : [],
+      };
+      const hasAnyAudit =
+        audit.reqCreated.length > 0 ||
+        audit.reqFulfilled.length > 0 ||
+        audit.escalated.length > 0 ||
+        audit.rejected.length > 0;
+      const enrichedDataset = hasAnyAudit ? assembleRichDataset(core, audit) : initialDataset;
+      // Chỉ cập nhật cache nếu key chưa bị invalidate bởi nút Làm mới.
+      if (reportDatasetCache.has(cacheKey)) {
+        reportDatasetCache.set(cacheKey, { data: enrichedDataset, enriched: true, ts: Date.now() });
+        if (hasAnyAudit) {
+          for (const listener of reportDatasetListeners) {
+            listener(cacheKey, enrichedDataset);
+          }
+        }
+      }
+    });
+
+    return initialDataset;
+  })().finally(() => {
+    reportDatasetInFlight.delete(cacheKey);
+  });
+
+  reportDatasetInFlight.set(cacheKey, task);
+  return task;
 }
 
 /** Lọc danh sách sự cố theo mọi tiêu chí Admin chọn (trạng thái, trùng, trạm, xe, loại, lý do hủy, kênh, chi viện, leo thang, AI). */
