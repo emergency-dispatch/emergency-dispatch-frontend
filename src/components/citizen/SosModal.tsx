@@ -537,7 +537,7 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
 
     const controller = new AbortController();
     searchAbortRef.current = controller;
-    const hardTimeout = setTimeout(() => controller.abort(), 8000);
+    const hardTimeout = setTimeout(() => controller.abort(), 5500);
 
     setIsSearchingSuggestions(false);
     setIsSearchingLocation(true);
@@ -974,9 +974,28 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose, onOpenRepor
                           placeholder={t('citizen.sos.searchAddressPlaceholder')}
                           className="w-full pl-3.5 pr-8 py-2 sm:py-2.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:border-red-500 font-mono shadow-xs"
                         />
-                        {isSearchingSuggestions && (
+                        {isSearchingSuggestions ? (
                           <Loader2 className="w-3.5 h-3.5 text-slate-400 animate-spin absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        )}
+                        ) : locationAddress ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              searchAbortRef.current?.abort();
+                              autoSuggestAbortRef.current?.abort();
+                              setLocationAddress('');
+                              setAddressSuggestions([]);
+                              setShowSuggestions(false);
+                              setSearchFeedback('');
+                              setIsSearchingLocation(false);
+                              setIsSearchingSuggestions(false);
+                              isAddressManuallyEditedRef.current = true;
+                            }}
+                            aria-label="Xóa địa chỉ"
+                            className="p-0.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        ) : null}
 
                         {/* Floating Address Suggestions Dropdown */}
                         {showSuggestions && addressSuggestions.length > 0 && (

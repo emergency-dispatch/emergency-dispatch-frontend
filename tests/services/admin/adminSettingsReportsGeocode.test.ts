@@ -362,6 +362,56 @@ describe('geocodeService', () => {
     expect(hits[0]).toMatchObject({ lat: 10.8441, lng: 106.8089 });
   });
 
+  it('searchCitizenAddress: trả về NGAY khi Mapbox xong dù Photon/Nominatim treo, và tái sử dụng cache gợi ý khi bấm Tìm', async () => {
+    let abortedSlowCount = 0;
+    fetchMock.mockImplementation((url: string, init?: { signal?: AbortSignal }) => {
+      if (url.includes('searchbox')) {
+        return json({
+          features: [
+            {
+              geometry: { coordinates: [106.795, 10.848] },
+              properties: { feature_type: 'address', name: '123 Lê Văn Việt', full_address: '123 Lê Văn Việt, Hiệp Phú, Thủ Đức' },
+            },
+          ],
+        });
+      }
+      // Giả lập Photon & Nominatim treo vô hạn cho tới khi bị hủy bởi race
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          abortedSlowCount += 1;
+          reject(new DOMException('aborted', 'AbortError'));
+        });
+      });
+    });
+
+    const query = 'Số 123 Đường Lê Văn Việt, Phường Hiệp Phú, TP. Thủ Đức, TP.HCM';
+    const t0 = Date.now();
+    const res = await searchCitizenAddress(query, new AbortController().signal, { allowNominatim: true });
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(res[0]).toMatchObject({ lat: 10.848, lng: 106.795 });
+    expect(abortedSlowCount).toBe(2);
+
+    // Lần 2 (dùng lại cache từ gợi ý |0 khi bấm Tìm |1) → 0 network call
+    resetCitizenSearchCache();
+    fetchMock.mockClear();
+    const suggestHits = await searchCitizenAddress('Đường D2, Tăng Nhơn Phú A, Thủ Đức', new AbortController().signal, {
+      allowNominatim: false,
+    });
+    expect(suggestHits.length).toBeGreaterThan(0);
+    const callsAfterSuggest = fetchMock.mock.calls.length;
+    // Bấm Tìm cùng chuỗi có khớp tên đường (Mapbox trả "123 Lê Văn Việt" chưa khớp "D2" → thử chuỗi khớp)
+    resetCitizenSearchCache();
+    fetchMock.mockClear();
+    await searchCitizenAddress('123 Lê Văn Việt, Hiệp Phú, Thủ Đức', new AbortController().signal, { allowNominatim: false });
+    const callsBeforeSubmit = fetchMock.mock.calls.length;
+    const submitHits = await searchCitizenAddress('123 Lê Văn Việt, Hiệp Phú, Thủ Đức', new AbortController().signal, {
+      allowNominatim: true,
+    });
+    expect(submitHits[0]).toMatchObject({ lat: 10.848, lng: 106.795 });
+    expect(fetchMock.mock.calls.length).toBe(callsBeforeSubmit);
+    expect(callsAfterSuggest).toBeGreaterThan(0);
+  });
+
   describe('searchAddressInArea', () => {
     const area = { lat: 10.84, lng: 106.8, radiusKm: 3 };
 
